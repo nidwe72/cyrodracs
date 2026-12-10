@@ -33,6 +33,29 @@ Overview of all specification documents and their implementation status.
 - **G1.6.8 / G1.6.9 / G7.8** (`gridElement.md`): embedded-GRID
   hug-content sizing, row-count badge, pending-row dot-path resolution.
 
+### Next feature: Lenses (Objektive)
+
+- **🔜 Lens domain + bulk import** (not yet specified). Add lenses to
+  the domain model and import an existing list of **~8,000 lenses from
+  ~300 producers** (added to the roadmap 2026-12-10). Open questions
+  for the spec:
+  - Entity shape: `CameraLens` (name, producer, lens mount(s), focal
+    length / range, max aperture, release year, …) — which attributes
+    does the source list actually carry?
+  - Producer matching: ~300 source producers vs. the handful in
+    `CameraProducer` today — match by name, create missing ones,
+    handle spelling variants / aliases.
+  - Mount matching: link lenses to `CameraLensMount` (one or many per
+    lens; adapters out of scope?).
+  - Import mechanism: one-off import (CSV / JSON → SQL or a Java
+    importer) vs. a repeatable importer that can be re-run on an
+    updated list (idempotency, natural keys).
+  - Scale: first real data volume in the app — check ENTITY_LIST
+    paging, column-filter / picker performance (CF3.4.x DISTINCT
+    queries), and indexes on SQLite.
+  - AppConfig: ViewNode, DataForm, EntityProvider/Renderer for lenses;
+    possibly a lenses GRID on the producer and mount editors.
+
 ### Small open items (no new spec needed)
 
 - **`*NodeId` SDL exclusion → duplicate AppConfig child rows**
@@ -41,6 +64,15 @@ Overview of all specification documents and their implementation status.
   the existing one. Preferred fix: option 1 (per-class whitelist in
   `JavaSchemaGenerator` exposing the `*NodeId` fields), followed by a
   one-off cleanup of the accumulated duplicate child rows.
+
+- **`filteredEntitySelect.md` F7.1 example out of date.** The camera-form
+  tree example still shows the producer element as `producer` with
+  `entityProviderRef: "allCameraProducers"` / `entityRendererRef:
+  "producerCaption"` and `reloadOnChangeOf: ["producer"]`. The real
+  config uses element `cameraProducer` (binding `producer`, provider
+  `cameraProducers`, renderer `cameraProducerName`, mandatory) and
+  `reloadOnChangeOf: ["cameraProducer"]` — see `CameraFormSeederTest`.
+  Update the example (and F7.2 wording) to match.
 
 ### Other open tracks
 
