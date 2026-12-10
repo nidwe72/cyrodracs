@@ -34,3 +34,6 @@ build/
 
 ### SQLite databases ###
 *.db
+
+### Logs ###
+*.log
