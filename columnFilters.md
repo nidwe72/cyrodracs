@@ -40,6 +40,11 @@ remain pending.
 | `columnFilterMetadata` GraphQL query (CF3) | v1 | Done |
 | Picker base + projection (CF3.4 / CF3.4.1) | v1 | Done |
 | Picker candidate restriction by distinct row values (CF3.4.3) | v1 | Done |
+| Pending rows in the picker candidate set (CF3.4.4) | v1 | Done |
+| ENUM dropdown restriction by distinct row values + `restrictByVisibleRows` opt-out (CF3.4.5) | v1 | Done |
+| Pending-row augmentation for ENUM dropdowns (CF3.4.6) | v1 | Done |
+| Client-side sort of pending rows on embedded GRIDs (CF2.5) | v1 | Done |
+| `TableColumn.key` dot-path autoproposal (CF3.6) | v1 | Done |
 | `EntityRenderer.searchFields` + `.sortFields` (CF3.5) | v1 | Done |
 | `viewData` / GRID data query — `userFilter` + `userSort` args (CF4) | v1 | Done |
 | Filter + sort merge in backend services (CF5) | v1 | Done |
@@ -1236,25 +1241,13 @@ junction tables than CF3.4.1's projection ever could on those tables.
 
 #### Known limitations
 
-- **ENUM columns are not restricted by visible rows.** ENUM picker
-  semantics in v1 are **static** — every declared enum constant is
-  always offered, regardless of which values currently appear in the
-  surface's rows. This is asymmetric with ENTITY_REF columns (which
-  CF3.4.3 *does* tighten) and admins WILL ask why their `Inventor`
-  picker collapses to two candidates while a sibling enum picker keeps
-  offering every constant. The asymmetry is intentional in v1: ENUM
-  values are a small fixed set, the cost of "show all constants" is
-  trivial, and the static behavior is predictable. Restricting ENUM
-  values via the same DISTINCT-from-rows approach is a defensible
-  future polish, not in scope here.
-
-  *Canonical use case for the future work* —
-  `Camera.photoEquipmentMarketSegment` (`PhotoEquipmentMarketSegment`,
-  see `domainEntities.md` Task D3). Filtering the `cameras`
-  ENTITY_LIST by producer should produce a visibly-restricted segment
-  dropdown (Polaroid → mostly `ENTRY_LEVEL`; Hasselblad → mostly
-  `PROFESSIONAL`; Fuji spans 3–4 tiers). Today the dropdown ignores
-  the row filter and offers all four constants regardless.
+- ~~**ENUM columns are not restricted by visible rows.**~~ *Resolved by
+  CF3.4.5 / CF3.4.6 (shipped 2026-05-03).* ENUM dropdowns now apply the
+  same DISTINCT-from-rows restriction as ENTITY_REF pickers (including
+  pending-row augmentation in create-new mode), with a per-column admin
+  opt-out via `restrictByVisibleRows`. The canonical example —
+  `Camera.photoEquipmentMarketSegment` on the `cameras` ENTITY_LIST — is
+  seeded in the dev and test DBs.
 
 #### Future considerations
 
@@ -1286,6 +1279,8 @@ CF3.5.4, and the runtime already consumes it via
 implementation pass extends the existing seed accordingly.
 
 ### CF3.4.4 Pending Rows in the Picker Candidate Set
+
+> **Status: shipped 2026-05-02.**
 
 CF3.4.3 restricts the picker's candidate set to entity ids that
 appear in the GRID's **committed** rows (via the inner `SELECT
@@ -1589,6 +1584,8 @@ not at `columnFilterMetadata` cache time.
 
 ### CF3.4.5 ENUM Column Dropdown Restriction by Distinct Row Values
 
+> **Status: shipped 2026-05-03.**
+
 CF3.4.3 tightens **ENTITY_REF** column pickers to candidates that
 appear in visible rows. This subsection adds the symmetric capability
 for **ENUM** columns: the dropdown's options are restricted to enum
@@ -1868,6 +1865,8 @@ seed cameras get backfilled with their (correct, real-world)
 `photoEquipmentMarketSegment` values.
 
 ### CF3.4.6 Pending-Row Augmentation for ENUM Dropdowns
+
+> **Status: shipped 2026-05-03.**
 
 Mirrors CF3.4.4 (picker pending augmentation) for ENUM dropdowns
 with `restrictByVisibleRows = true`: pending rows in create-new mode
@@ -2151,7 +2150,10 @@ admin-editor surface for `EntityRenderer`.
 
 ### CF3.6 `TableColumn.key` Autoproposal
 
-> **🔜 Next: extend existing autocomplete to dot-paths — paired with
+> **Status: shipped 2026-05-02** (together with CF3.4.4). The text
+> below is kept as the design record.
+>
+> **Original plan: extend existing autocomplete to dot-paths — paired with
 > CF3.4.4.** A single-segment autocomplete for `TableColumn.key`
 > already exists in the admin editor (`_tableColumnKeyField()` in
 > `app_config_detail_panel.dart`); it offers proposals for the *first*

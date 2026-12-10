@@ -50,7 +50,7 @@ class GridDataEndToEndTest {
         for (var row : result.items()) {
             assertNotNull(row.get("id"), "Row should have id");
             assertNotNull(row.get("cameraLensMount"), "Row should have cameraLensMount column");
-            assertNotNull(row.get("cameraProducer"), "Row should have cameraProducer column");
+            assertNotNull(row.get("cameraLensMount.producer"), "Row should have Inventor (cameraLensMount.producer) column");
         }
 
         // Check that mount names are M42 and X-Mount (sorted by cameraLensMount.name ASC)

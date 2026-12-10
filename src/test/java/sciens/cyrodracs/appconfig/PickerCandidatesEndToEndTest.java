@@ -213,26 +213,6 @@ class PickerCandidatesEndToEndTest {
     }
 
     /**
-     * I4 — cameraProducer picker (degenerate / singleton). The GRID's filter
-     * pins cameraProducer = Fuji, so the picker collapses to {Fuji}.
-     * Accepted as correct, not a defect.
-     */
-    @Test
-    @Transactional(readOnly = true)
-    void cameraProducerPickerOnFujiCollapsesToFujiOnly() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
-
-        var result = pickerService.getCandidates(
-                null, "cameraProducer", "lensMountMappings",
-                "cameraProducer", null,
-                0, 20,
-                null, fuji.getId());
-
-        assertEquals(1, result.getTotalCount());
-        assertEquals("Fuji", result.getItems().get(0).getLabel());
-    }
-
-    /**
      * I7 — Typeahead matches via name. With the canonical {ZeissIkon, Fuji}
      * candidate set, typing "Fuji" narrows to one match.
      */

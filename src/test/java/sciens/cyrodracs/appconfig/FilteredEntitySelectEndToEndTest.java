@@ -117,7 +117,7 @@ class FilteredEntitySelectEndToEndTest {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("name", "X-T5");
         values.put("releaseYear", "2022-11");
-        values.put("producer", fuji.getId());
+        values.put("cameraProducer", fuji.getId());
         values.put("cameraLensMount2CameraProducer", xMountFuji.getId());
         data.setValues(values);
 
@@ -136,7 +136,7 @@ class FilteredEntitySelectEndToEndTest {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("name", "X100V");
         values.put("releaseYear", "2020-02");
-        values.put("producer", fuji.getId());
+        values.put("cameraProducer", fuji.getId());
         // cameraLensMount2CameraProducer intentionally omitted (null)
         data.setValues(values);
 
@@ -159,7 +159,7 @@ class FilteredEntitySelectEndToEndTest {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("name", "Invalid Camera");
         values.put("releaseYear", "2024-01");
-        values.put("producer", fuji.getId());
+        values.put("cameraProducer", fuji.getId());
         // K-mount/Pentax mapping — not valid for Fuji
         values.put("cameraLensMount2CameraProducer", kMountPentax.getId());
         data.setValues(values);
@@ -180,7 +180,7 @@ class FilteredEntitySelectEndToEndTest {
         Map<String, Object> values = new LinkedHashMap<>();
         // name intentionally omitted
         values.put("releaseYear", "2024-01");
-        values.put("producer", fuji.getId());
+        values.put("cameraProducer", fuji.getId());
         data.setValues(values);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -197,12 +197,12 @@ class FilteredEntitySelectEndToEndTest {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("name", "Orphan Camera");
         values.put("releaseYear", "2024-01");
-        // producer intentionally omitted
+        // cameraProducer intentionally omitted
         data.setValues(values);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> persistenceService.save(data));
-        assertTrue(ex.getMessage().contains("producer") && ex.getMessage().contains("mandatory"),
+        assertTrue(ex.getMessage().contains("cameraProducer") && ex.getMessage().contains("mandatory"),
                 "Error should mention mandatory producer field: " + ex.getMessage());
     }
 }

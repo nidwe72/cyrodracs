@@ -82,7 +82,7 @@ class GridConfigSeederTest {
         ensureChild(sortField, "SortDirection", "ASC", "ASC");
 
         // ── 5. DataFormElement: lensMountMappings (GRID) on the existing cameraProducer form ──
-        // Find the existing cameraProducer DataForm (NOT cameraProducer)
+        // Find the existing cameraProducer DataForm (the one the producers ViewNode opens)
         AppConfigObjectEntity producerForm = objectRepo.findAll().stream()
                 .filter(o -> "DataForm".equals(o.getType().getCode()) && "cameraProducer".equals(o.getCode()))
                 .findFirst()
@@ -100,17 +100,18 @@ class GridConfigSeederTest {
         ensureChild(colMount, "GridTableColumnHeader", "Lens Mount");
         ensureChild(colMount, "GridTableColumnRendererRef", "lensMountCaption");
 
-        AppConfigObjectEntity colProducer = ensureChild(gridElement, "GridTableColumn", "col_mountProducer");
-        ensureChild(colProducer, "GridTableColumnKey", "cameraProducer");
-        ensureChild(colProducer, "GridTableColumnHeader", "Producer");
-        ensureChild(colProducer, "GridTableColumnRendererRef", "producerCaption");
-
         // Inventor column — a 2-segment dot-path (cameraLensMount.producer) demonstrating
         // CF3.4.3's canonical worked example. The mount's original creator/inventor.
         AppConfigObjectEntity colInventor = ensureChild(gridElement, "GridTableColumn", "col_inventor");
         ensureChild(colInventor, "GridTableColumnKey", "cameraLensMount.producer");
         ensureChild(colInventor, "GridTableColumnHeader", "Inventor");
         ensureChild(colInventor, "GridTableColumnRendererRef", "producerCaption");
+
+        // Comment column — free-text STRING column (domainEntities.md Task D4), the
+        // directly-typeable surface for the CF1.5.1 pending-row client-side filter.
+        AppConfigObjectEntity colComment = ensureChild(gridElement, "GridTableColumn", "col_comment");
+        ensureChild(colComment, "GridTableColumnKey", "comment");
+        ensureChild(colComment, "GridTableColumnHeader", "Comment");
 
         // ── Verify ──
         assertNotNull(expr.getId());
@@ -132,7 +133,8 @@ class GridConfigSeederTest {
         DataFormElement grid = form.getElements().get("lensMountMappings");
         assertNotNull(grid);
         assertEquals(DataFormElementType.GRID, grid.getType());
-        assertEquals(3, grid.getTableColumns().size());
+        assertEquals(List.of("col_mount", "col_inventor", "col_comment"),
+                grid.getTableColumns().stream().map(TableColumn::getCode).toList());
 
         EntityRenderer producerCaption = config.getEntityRenderers().get("producerCaption");
         assertNotNull(producerCaption);
@@ -162,8 +164,13 @@ class GridConfigSeederTest {
                 // For non-collection types (enum values, string values), match by type only
                 // and update the code/enumValue if different
                 if (!type.isCollection()) {
-                    if (!code.equals(obj.getCode()) || !java.util.Objects.equals(enumValue, obj.getEnumValue())) {
-                        obj.setCode(code);
+                    // Enum-typed nodes: the enumValue is the payload; the code is a free label
+                    // (admin-editor-created nodes use e.g. "name_type"), so don't rewrite it.
+                    boolean differs = type.isEnumType()
+                            ? !java.util.Objects.equals(enumValue, obj.getEnumValue())
+                            : !code.equals(obj.getCode()) || !java.util.Objects.equals(enumValue, obj.getEnumValue());
+                    if (differs) {
+                        if (!type.isEnumType()) obj.setCode(code);
                         obj.setEnumValue(enumValue);
                         return objectRepo.save(obj);
                     }

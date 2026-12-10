@@ -37,7 +37,7 @@ class VisibilityEvaluationEndToEndTest {
     @Transactional
     void mountElementHiddenWhenNoProducer() {
         Map<String, ElementState> result = evaluationService.evaluate(
-                "camera", null, "producer", Map.of());
+                "camera", null, "cameraProducer", Map.of());
 
         ElementState mountState = result.get("cameraLensMount2CameraProducer");
         assertNotNull(mountState, "mount element should be in evaluation result");
@@ -50,7 +50,7 @@ class VisibilityEvaluationEndToEndTest {
         CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
 
         Map<String, ElementState> result = evaluationService.evaluate(
-                "camera", null, "producer",
+                "camera", null, "cameraProducer",
                 Map.of("producer", fuji.getId().toString()));
 
         ElementState mountState = result.get("cameraLensMount2CameraProducer");
@@ -74,8 +74,8 @@ class VisibilityEvaluationEndToEndTest {
         assertTrue(result.containsKey("cameraLensMount2CameraProducer"),
                 "initial load should evaluate mount element");
 
-        // Should include producer (has entityProviderRef)
-        assertTrue(result.containsKey("producer"),
+        // Should include the producer element (has entityProviderRef)
+        assertTrue(result.containsKey("cameraProducer"),
                 "initial load should evaluate producer element");
     }
 

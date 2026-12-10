@@ -109,12 +109,14 @@ class CameraFormSeederTest {
         ensureChild(elYear, "DataFormElementType", "DATE_PICKER__YEAR_MONTH", "DATE_PICKER__YEAR_MONTH");
         ensureChild(elYear, "DataBinding", "releaseYear");
 
-        // Element: producer (ENTITY_SELECT)
-        AppConfigObjectEntity elProducer = ensureChild(cameraForm, "DataFormElement", "producer");
+        // Element: cameraProducer (ENTITY_SELECT) — element code differs from the
+        // binding path; the form values are keyed by element code, the entity attribute
+        // is `producer`.
+        AppConfigObjectEntity elProducer = ensureChild(cameraForm, "DataFormElement", "cameraProducer");
         ensureChild(elProducer, "DataFormElementType", "ENTITY_SELECT", "ENTITY_SELECT");
         ensureChild(elProducer, "DataBinding", "producer");
-        ensureChild(elProducer, "EntityProviderRef", "allCameraProducers");
-        ensureChild(elProducer, "EntityRendererRef", "producerCaption");
+        ensureChild(elProducer, "EntityProviderRef", "cameraProducers");
+        ensureChild(elProducer, "EntityRendererRef", "cameraProducerName");
         ensureChild(elProducer, "Mandatory", "true");
 
         // Element: cameraLensMount2CameraProducer (ENTITY_SELECT, filtered, reloads when producer changes)
@@ -123,7 +125,7 @@ class CameraFormSeederTest {
         ensureChild(elMount, "DataBinding", "cameraLensMount2CameraProducer");
         ensureChild(elMount, "EntityProviderRef", "mountsForCamera");
         ensureChild(elMount, "EntityRendererRef", "mountMappingCaption");
-        ensureChild(elMount, "ReloadOnChangeOf", "producer");
+        ensureChild(elMount, "ReloadOnChangeOf", "cameraProducer");
         // VisibilityRule: only show when a producer is selected
         AppConfigObjectEntity visRule = ensureChild(elMount, "VisibilityRule", "mountVisibility");
         ensureChild(visRule, "VisibilityExpressionRef", "isCameraProducerSelected");
@@ -161,7 +163,8 @@ class CameraFormSeederTest {
         DataForm form = config.getDataForms().get("camera");
         assertNotNull(form, "DataForm 'camera' should exist");
         assertEquals(DataFormEntityType.CAMERA, form.getEntity());
-        assertEquals(4, form.getElements().size());
+        assertEquals(java.util.Set.of("name", "releaseYear", "cameraProducer", "cameraLensMount2CameraProducer"),
+                form.getElements().keySet());
 
         // Element: name
         DataFormElement nameEl = form.getElements().get("name");
@@ -170,11 +173,12 @@ class CameraFormSeederTest {
         assertEquals("name", nameEl.getDataBinding());
         assertTrue(nameEl.isMandatory(), "name should be mandatory");
 
-        // Element: producer
-        DataFormElement producerEl = form.getElements().get("producer");
+        // Element: cameraProducer
+        DataFormElement producerEl = form.getElements().get("cameraProducer");
         assertNotNull(producerEl);
         assertEquals(DataFormElementType.ENTITY_SELECT, producerEl.getType());
-        assertEquals("allCameraProducers", producerEl.getEntityProviderRef());
+        assertEquals("producer", producerEl.getDataBinding());
+        assertEquals("cameraProducers", producerEl.getEntityProviderRef());
         assertTrue(producerEl.isMandatory(), "producer should be mandatory");
 
         // Element: cameraLensMount2CameraProducer
@@ -184,7 +188,7 @@ class CameraFormSeederTest {
         assertEquals("mountsForCamera", mountEl.getEntityProviderRef());
         assertEquals("mountMappingCaption", mountEl.getEntityRendererRef());
         assertFalse(mountEl.isMandatory(), "lens mount should not be mandatory");
-        assertEquals(List.of("producer"), mountEl.getReloadOnChangeOf(),
+        assertEquals(List.of("cameraProducer"), mountEl.getReloadOnChangeOf(),
                 "lens mount should reload when producer changes");
         assertNotNull(mountEl.getVisibilityRule(), "lens mount should have a visibility rule");
         assertEquals("isCameraProducerSelected", mountEl.getVisibilityRule().getExpressionRef(),
@@ -204,8 +208,13 @@ class CameraFormSeederTest {
         for (AppConfigObjectEntity obj : existing) {
             if (obj.getType().getCode().equals(typeCode)) {
                 if (!type.isCollection()) {
-                    if (!code.equals(obj.getCode()) || !java.util.Objects.equals(enumValue, obj.getEnumValue())) {
-                        obj.setCode(code);
+                    // Enum-typed nodes: the enumValue is the payload; the code is a free label
+                    // (admin-editor-created nodes use e.g. "name_type"), so don't rewrite it.
+                    boolean differs = type.isEnumType()
+                            ? !java.util.Objects.equals(enumValue, obj.getEnumValue())
+                            : !code.equals(obj.getCode()) || !java.util.Objects.equals(enumValue, obj.getEnumValue());
+                    if (differs) {
+                        if (!type.isEnumType()) obj.setCode(code);
                         obj.setEnumValue(enumValue);
                         return objectRepo.save(obj);
                     }

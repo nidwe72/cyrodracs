@@ -349,6 +349,9 @@ enables the canonical demo for the future ENUM-restriction work
 
 ### Task D4 -- Add `comment` field to `CameraLensMount2CameraProducer`
 
+> **Status: Done** — entity field, `col_comment` GridTableColumn on
+> `lensMountMappings`, and seed data are in place (dev + test DB).
+
 **Goal:** Extend the mapping entity with an optional free-text
 `comment` field capturing the historical / contextual note about why
 or when a producer adopted a foreign lens mount. The field is
@@ -358,7 +361,7 @@ This task is also the **testability enabler** for `columnFilters.md`
 CF1.5.1 — the `lensMountMappings` GRID's existing columns are all
 ENTITY_REF (cameraLensMount, cameraProducer, cameraLensMount.producer),
 which makes pending-row client-side filtering hard to demonstrate
-end-to-end (the picker is empty in create-new mode pending CF3.4.4).
+end-to-end (before CF3.4.4 shipped, the picker was empty in create-new mode).
 A free-text STRING column adds a directly-typeable filter input that
 exercises CF1.5.1's STRING predicate path on pending rows on day one.
 

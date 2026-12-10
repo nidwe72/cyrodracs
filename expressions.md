@@ -2322,7 +2322,7 @@ POST /api/expressions/compile-check
     "baseClass": "FILTER",
     "expression": "@Override\npublic void execute() {\n  ...\n}",
     "usageContext": {
-        "dataFormCode": "cameraProducerForm",
+        "dataFormCode": "cameraProducer",
         "entityType": "CAMERA_PRODUCER"
     }
 }
@@ -2348,7 +2348,7 @@ Response (entity type mismatch warning):
 {
     "valid": true,
     "warnings": [
-        { "message": "Source calls getEditorEntity(Camera.class) but this expression is used in dataForm 'cameraProducerForm' which binds to CAMERA_PRODUCER. Expected getEditorEntity(CameraProducer.class)." }
+        { "message": "Source calls getEditorEntity(Camera.class) but this expression is used in dataForm 'cameraProducer' which binds to CAMERA_PRODUCER. Expected getEditorEntity(CameraProducer.class)." }
     ]
 }
 ```

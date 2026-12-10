@@ -17,36 +17,34 @@ Overview of all specification documents and their implementation status.
 | `filteredEntitySelect.md` | Filtered ENTITY_SELECT via FilterInjectable, reloadOnChangeOf, mandatory, save validation | Done |
 | `graphql.md` | GraphQL migration — code-first with JavaSchemaGenerator, partial data loading | Done |
 | `components.md` | Table component refactor — per-column widths, sticky header, two-row header (label+sort / filter), server-side sort; adopted `trina_grid` | Done |
-| `columnFilters.md` | User-driven column filters and sort for ENTITY_LIST and GRID tables, User entity, advanced filter editor, SavedFilter | v1 Done; v2/v3 Pending |
+| `columnFilters.md` | User-driven column filters and sort for ENTITY_LIST and GRID tables, User entity, advanced filter editor, SavedFilter | v1 Done (incl. CF3.4.3–CF3.4.6, CF3.6); v2/v3 Pending |
 | `entityTableUnification.md` | Future refactor — unify ENTITY_LIST and GRID under a single GRID abstraction | Future |
 
 ## Pending Items
 
-### Next implementation phase
+### Recently shipped (2026-04-28 – 2026-05-03)
 
-These two ride together as the immediate follow-up after the
-C1 / TrinaGrid migration. They're small, independent, and both
-close gaps the migration surfaced.
+- **CF3.4.3 – CF3.4.6** (`columnFilters.md`): picker / ENUM-dropdown
+  candidate restriction by distinct row values, pending-row augmentation
+  in create-new mode, admin opt-out `restrictByVisibleRows`.
+- **CF2.5** (`columnFilters.md`): client-side sort of pending rows.
+- **CF3.6** (`columnFilters.md`): dot-path autoproposal for
+  `TableColumn.key` / `GridTableColumn.key`.
+- **G1.6.8 / G1.6.9 / G7.8** (`gridElement.md`): embedded-GRID
+  hug-content sizing, row-count badge, pending-row dot-path resolution.
 
-- **🔜 CF3.4.3 — Picker Candidate Restriction by Distinct Row Values**
-  (`columnFilters.md`). Restrict ENTITY_REF column pickers to values
-  that actually appear in the GRID's current row set, rather than
-  every entity of the picker's target type. Closes the dominant
-  picker-precision gap (junction-table GRIDs, Janino-built filters)
-  that CF3.4.1's tree-rewrite cannot. Subsumes the half-spec'd
-  "Tabular ENTITY_SELECT" extension in the *Selectable GRID* item
-  below. **First of the two.**
-- **🔜 CF3.6 — `TableColumn.key` Autoproposal**
-  (`columnFilters.md`). Wire `TableColumn.key` /
-  `GridTableColumn.key` into `DataBindingService.bindingProposals`
-  so the AppConfig admin editor offers attribute-path completion
-  the same way `ContextBinding.target/source` (G6.4.1) and
-  `EntityRenderer.searchFields/sortFields` (CF3.5.3) already do.
-  **Second of the two.**
+### Small open items (no new spec needed)
+
+- **`*NodeId` SDL exclusion → duplicate AppConfig child rows**
+  (`appConfig.md`, *Maintenance* section). Every save in the admin
+  detail panel adds a new single-cardinality child instead of updating
+  the existing one. Preferred fix: option 1 (per-class whitelist in
+  `JavaSchemaGenerator` exposing the `*NodeId` fields), followed by a
+  one-off cleanup of the accumulated duplicate child rows.
 
 ### Other open tracks
 
-- **CF7 — Advanced Filter Editor v2** (`columnFilters.md`): Nested AND/OR editor in
+- **CF7 — Advanced Filter Editor v2** (`columnFilters.md`) — next larger feature: Nested AND/OR editor in
   EditorStack frame, session-only named filters, LITERAL + PARENT_ENTITY bindings.
   v1 (CF1–CF6) is shipped; see `columnFilters.md` "v1 implementation notes" for
   intentional v1 simplifications carried into v2 (picker concurrency, EditorStack-
@@ -90,8 +88,8 @@ close gaps the migration surfaced.
     with the GRID's existing base filter (static + `FilterInjectable`),
     which CF5.1 already handles.
   - **Entity-ref column pickers inside a selectable GRID** are
-    handled uniformly by CF3.4.3 (DISTINCT-from-current-rows) once
-    that section ships — the algorithm already covers static
+    handled uniformly by CF3.4.3 (DISTINCT-from-current-rows, shipped
+    2026-04-28) — the algorithm already covers static
     filters, FilterInjectable-built filters, and mixed cases via
     one query. No further extension specific to selectable GRIDs is
     needed.

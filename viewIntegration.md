@@ -100,7 +100,7 @@ AppConfig
     │       │   ├── type: ENTITY_LIST
     │       │   ├── label: "Camera Producers"
     │       │   ├── entityProvider: "allCameraProducers"
-    │       │   ├── dataForm: "cameraProducerForm"
+    │       │   ├── dataForm: "cameraProducer"
     │       │   └── tableColumns: [...]
     │       └── "lensMounts" (ViewNode)
     │           └── ...

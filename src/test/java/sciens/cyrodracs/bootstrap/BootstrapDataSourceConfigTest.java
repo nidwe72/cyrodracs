@@ -113,6 +113,8 @@ class BootstrapDataSourceConfigTest {
     private BootstrapDataSourceConfig buildConfig(String bootstrapPath) {
         BootstrapDataSourceConfig config = new BootstrapDataSourceConfig();
         ReflectionTestUtils.setField(config, "bootstrapPath", bootstrapPath);
+        // Mirrors the @Value default — the config is built without Spring, so no injection happens.
+        ReflectionTestUtils.setField(config, "defaultDbUrl", "jdbc:sqlite:./appConfig.db");
         return config;
     }
 

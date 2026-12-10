@@ -43,8 +43,9 @@ proprietary mounts (X-Mount, created by Fuji) and adopted foreign mounts (M42, c
 | Application-level cascade delete (`ViewDataService`) | Done (SQLite fix) |
 | Application-level unique constraint check (`DataFormPersistenceService`) | Done (SQLite fix) |
 | `ColumnRenderer.buildEntityContext` nested relationship support | Done (Mustache fix) |
-| Embedded-GRID vertical hug-content sizing (G1.6.8) | Pending — next implementation target |
-| Embedded-GRID row-count badge `(N)` / `(N of M)` (G1.6.9) | Pending — ships with G1.6.8 |
+| Embedded-GRID vertical hug-content sizing (G1.6.8) | Done (shipped 2026-05-02) |
+| Embedded-GRID row-count badge `(N)` / `(N of M)` (G1.6.9) | Done (shipped 2026-05-02) |
+| Pending-row dot-path resolution (G7.8) | Done (shipped 2026-05-02) |
 
 ---
 
@@ -111,7 +112,7 @@ parent `DataFormElement`, or the tree builder handles both parents.)
 ```
 AppConfig
 └── dataForms:
-    └── "cameraProducerForm" (DataForm)
+    └── "cameraProducer" (DataForm)
         ├── entity: CAMERA_PRODUCER
         └── elements:
             ├── "name" (DataFormElement)
@@ -753,7 +754,7 @@ frame represents one active editor context.
 
 ```
 EditorStack
-├── Frame 0: CameraProducer "Fuji" (dataForm: cameraProducerForm, entityId: 4)
+├── Frame 0: CameraProducer "Fuji" (dataForm: cameraProducer, entityId: 4)
 └── Frame 1: New CameraLensMount2CameraProducer (dataForm: lensMountMappingForm, entityId: null)
               contextBindings: { cameraProducer: 4 }
 ```
