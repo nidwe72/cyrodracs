@@ -33,6 +33,38 @@ Overview of all specification documents and their implementation status.
 - **G1.6.8 / G1.6.9 / G7.8** (`gridElement.md`): embedded-GRID
   hug-content sizing, row-count badge, pending-row dot-path resolution.
 
+### ⚠️ High priority: UI test automation (Playwright) + token-lean verification
+
+- **🔜 Playwright end-to-end tests** (added to the roadmap 2026-12-10,
+  high priority, not yet specified). Today a "does the app still work"
+  check after an implementation step is done by hand or ad hoc (e.g.
+  2026-12-10: release web build + headless Chrome screenshots driven by
+  a throwaway CDP script). Goal: a committed, repeatable E2E suite
+  against the real backend + Flutter web frontend.
+- **🔜 Discuss: how to test after implementation steps with few AI
+  tokens.** Verification by an AI assistant should not mean reading
+  screenshots and logs on every step. Points to discuss before the spec:
+  - One command (e.g. `./e2e.sh` / `npm test`) that builds, starts
+    backend + frontend against the **test DB**, runs the suite, stops
+    everything and prints only a short pass/fail summary.
+  - Screenshots, traces and logs only on failure, written to files —
+    read only when something is red.
+  - Assertions on data/text (row counts like "503 total", cell values)
+    instead of visual comparison by the assistant.
+  - Layering: backend JUnit (106 tests) + GraphQL smoke checks via
+    `curl` are cheapest; Playwright only for UI flows that need it.
+  - Which suite runs when: a fast smoke set after every step, the full
+    set before commits / on request.
+  - Capturing the launch recipe as a project skill so it is not
+    rediscovered each session.
+- **Open technical question:** Flutter web renders to a canvas, so
+  Playwright cannot find widgets via the DOM by default. Options:
+  enable Flutter semantics (`SemanticsBinding.instance.ensureSemantics()`
+  / `Semantics(identifier: …)` as stable test IDs), coordinate-based
+  clicks (fragile), or Flutter's own `integration_test` for widget-level
+  flows. To be decided in the spec.
+- Ordering relative to the Lenses feature: to be decided with the user.
+
 ### Next feature: Lenses (Objektive)
 
 - **🔜 Lens domain + bulk import** (not yet specified). Add lenses to
