@@ -12,6 +12,7 @@ Package root: `src/main/java/sciens/cyrodracs/`.
 - DB paths: `src/{main,test}/resources/application.properties` and the
   bootstrap DB in `../cyrodracs_db/`; dev and test DB are kept in sync by hand.
 - After changing spec-relevant behaviour, update the spec in `cyrodracs_docs`
-  and run `../cyrodracs_docs/build.sh check`.
+  and run `../cyrodracs_docs/build.sh check`; it also lists guide pages
+  whose code changed — update those too (`../cyrodracs_docs/CLAUDE.md`, "Done rule").
 
 Workspace overview: `../CLAUDE.md`.
