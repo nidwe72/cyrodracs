@@ -2,6 +2,7 @@ package sciens.cyrodracs.expression;
 
 import org.codehaus.janino.SimpleCompiler;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import sciens.cyrodracs.appconfig.Expression;
 import sciens.cyrodracs.appconfig.ExpressionType;
 import sciens.cyrodracs.appconfig.FilterNode;
@@ -10,25 +11,56 @@ import sciens.cyrodracs.appconfig.InjectableBaseClass;
 import java.util.Map;
 import java.util.concurrent.*;
 
+/**
+ * Compiles and runs injectable expressions (Janino).
+ *
+ * <p>Expressions are trusted code written by the administrator, with a
+ * read-only contract: they answer a question and never change data
+ * (bug-fix plan B4). The runner enforces what it can:
+ * <ul>
+ *   <li>It refuses to run outside a read-only transaction (checked on the
+ *       calling thread): an expression that calls a setter on the record it
+ *       is given can then never be written to the database.</li>
+ *   <li>It runs each expression on a bounded pool of daemon threads with a
+ *       time limit. An endless loop cannot be stopped (Java has no safe way
+ *       to kill a thread); it keeps its thread, and when all threads are
+ *       busy, further expressions fail at once with a message naming the
+ *       expression instead of piling up threads.</li>
+ * </ul>
+ * There is no sandbox: an expression can call any class on the class path.
+ */
 @Component
 public class InjectableExecutor {
 
+    /** Threads for running expressions; also the most runaway expressions tolerated. */
+    static final int POOL_SIZE = 4;
+    /** Time limit of one run. */
+    static final long TIMEOUT_MS = 100;
+
     private final Map<String, Class<?>> compilationCache = new ConcurrentHashMap<>();
+
+    private final ThreadPoolExecutor pool = new ThreadPoolExecutor(
+            POOL_SIZE, POOL_SIZE, 30, TimeUnit.SECONDS, new SynchronousQueue<>(),
+            runnable -> {
+                Thread t = new Thread(runnable, "expression-runner");
+                t.setDaemon(true);
+                return t;
+            });
 
     public String executeClass(Expression expr, ExpressionContext rawContext) {
         Class<?> compiled = getOrCompile(expr, true);
-        return executeAndExtractString(compiled, rawContext);
+        return executeAndExtractString(expr, compiled, rawContext);
     }
 
     public String executeSnippet(Expression expr, ExpressionContext rawContext) {
         Class<?> compiled = getOrCompile(expr, false);
-        return executeAndExtractString(compiled, rawContext);
+        return executeAndExtractString(expr, compiled, rawContext);
     }
 
     public FilterNode executeFilter(Expression expr, ExpressionContext rawContext) {
         boolean isClassBody = (expr.getType() == ExpressionType.INJECTABLE_CLASS);
         Class<?> compiled = getOrCompile(expr, isClassBody);
-        IInjectable injectable = instantiateAndExecute(compiled, rawContext);
+        IInjectable injectable = instantiateAndExecute(expr, compiled, rawContext);
         if (injectable instanceof FilterInjectable f) {
             return f.getResult();
         }
@@ -39,7 +71,7 @@ public class InjectableExecutor {
     public Boolean executeBoolean(Expression expr, ExpressionContext rawContext) {
         boolean isClassBody = (expr.getType() == ExpressionType.INJECTABLE_CLASS);
         Class<?> compiled = getOrCompile(expr, isClassBody);
-        IInjectable injectable = instantiateAndExecute(compiled, rawContext);
+        IInjectable injectable = instantiateAndExecute(expr, compiled, rawContext);
         if (injectable instanceof BooleanInjectable b) {
             return b.getResult();
         }
@@ -52,14 +84,25 @@ public class InjectableExecutor {
     }
 
     public void invalidateCache(String expressionCode) {
-        compilationCache.remove(expressionCode);
+        compilationCache.keySet().removeIf(key -> key.startsWith(expressionCode + "#"));
+    }
+
+    /**
+     * The cache key is the code plus a fingerprint of everything that is
+     * compiled (type, base class, body): a changed expression is compiled
+     * again even if a request still running on the old configuration
+     * filled the cache after a clear (bug-fix plan B1).
+     */
+    static String cacheKey(Expression expr) {
+        return expr.getCode() + "#" + java.util.Objects.hash(
+                expr.getType(), expr.getBaseClass(), expr.getExpression());
     }
 
     private Class<?> getOrCompile(Expression expr, boolean isClassBody) {
-        return compilationCache.computeIfAbsent(expr.getCode(), code ->
+        return compilationCache.computeIfAbsent(cacheKey(expr), key ->
             isClassBody
-                ? compileClassBody(code, expr.getBaseClass(), expr.getExpression())
-                : compileSnippetBody(code, expr.getBaseClass(), expr.getExpression())
+                ? compileClassBody(expr.getCode(), expr.getBaseClass(), expr.getExpression())
+                : compileSnippetBody(expr.getCode(), expr.getBaseClass(), expr.getExpression())
         );
     }
 
@@ -88,7 +131,21 @@ public class InjectableExecutor {
         }
     }
 
-    private IInjectable instantiateAndExecute(Class<?> compiled, ExpressionContext rawContext) {
+    /**
+     * Refuses to run an expression outside a read-only transaction. Every
+     * caller in the framework runs in one (form evaluation, grids, selects,
+     * pickers, the check before a save).
+     */
+    static void assertReadOnlyTransaction(Expression expr) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalStateException("Expression '" + expr.getCode()
+                    + "' may only run in a read-only transaction; it was called from code that can write data");
+        }
+    }
+
+    private IInjectable instantiateAndExecute(Expression expr, Class<?> compiled, ExpressionContext rawContext) {
+        assertReadOnlyTransaction(expr);
         try {
             IInjectable injectable = (IInjectable) compiled
                 .getDeclaredConstructor().newInstance();
@@ -96,15 +153,15 @@ public class InjectableExecutor {
             InjectionContext ctx = buildInjectionContext(rawContext);
             injectContext(injectable, ctx);
 
-            executeWithTimeout(injectable);
+            executeWithTimeout(expr, injectable);
             return injectable;
         } catch (ReflectiveOperationException e) {
             throw new RuntimeException("Failed to execute injectable: " + compiled.getName(), e);
         }
     }
 
-    private String executeAndExtractString(Class<?> compiled, ExpressionContext rawContext) {
-        IInjectable injectable = instantiateAndExecute(compiled, rawContext);
+    private String executeAndExtractString(Expression expr, Class<?> compiled, ExpressionContext rawContext) {
+        IInjectable injectable = instantiateAndExecute(expr, compiled, rawContext);
         if (injectable instanceof ScalarValueInjectable s) return s.getResult();
         if (injectable instanceof BooleanInjectable b) return String.valueOf(b.getResult());
         if (injectable instanceof ListValueInjectable l) return String.join(",", l.getResult());
@@ -127,20 +184,27 @@ public class InjectableExecutor {
         return new InjectionContextImpl(editorEntity, formState, routeParams, sessionData);
     }
 
-    private void executeWithTimeout(IInjectable injectable) {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+    private void executeWithTimeout(Expression expr, IInjectable injectable) {
+        Future<?> future;
         try {
-            Future<?> future = executor.submit(injectable::execute);
-            future.get(100, TimeUnit.MILLISECONDS);
+            future = pool.submit(injectable::execute);
+        } catch (RejectedExecutionException e) {
+            throw new RuntimeException("All expression threads are busy (earlier runs did not end, "
+                    + "maybe an endless loop); expression '" + expr.getCode() + "' could not run");
+        }
+        try {
+            future.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            throw new RuntimeException("Injectable execution exceeded 100ms timeout");
+            future.cancel(true);
+            throw new RuntimeException("Expression '" + expr.getCode() + "' took longer than "
+                    + TIMEOUT_MS + " ms; its result is not used (the thread was interrupted, a loop that ignores this keeps running)");
         } catch (ExecutionException e) {
-            throw new RuntimeException("Injectable execution failed", e.getCause());
+            throw new RuntimeException("Expression '" + expr.getCode() + "' failed: "
+                    + e.getCause().getMessage(), e.getCause());
         } catch (InterruptedException e) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
-            throw new RuntimeException("Injectable execution interrupted", e);
-        } finally {
-            executor.shutdownNow();
+            throw new RuntimeException("Expression '" + expr.getCode() + "' was interrupted", e);
         }
     }
 

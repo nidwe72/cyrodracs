@@ -1,0 +1,55 @@
+package sciens.cyrodracs.appconfig.value;
+
+import org.junit.jupiter.api.Test;
+import sciens.cyrodracs.camera.PhotoEquipmentMarketSegment;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Bug-fix plan B2 step 3: one converter for forms, expressions and filters. */
+class ValueConverterTest {
+
+    @Test
+    void wholeNumbersAcceptDecimalZero() {
+        assertEquals(12, ValueConverter.convert("12.0", Integer.class));
+        assertEquals(12L, ValueConverter.convert(12.0, Long.class));
+        assertEquals((short) 3, ValueConverter.convert("3", Short.class));
+        assertEquals(BigInteger.TEN, ValueConverter.convert("10.00", BigInteger.class));
+        assertThrows(IllegalArgumentException.class, () -> ValueConverter.convert("12.5", Integer.class));
+    }
+
+    @Test
+    void decimalsAndText() {
+        assertEquals(new BigDecimal("1.50"), ValueConverter.convert("1.50", BigDecimal.class));
+        assertEquals("", ValueConverter.convert("", String.class));
+        assertNull(ValueConverter.convert("  ", Integer.class));
+        assertNull(ValueConverter.convert(null, String.class));
+    }
+
+    @Test
+    void enumsAndDates() {
+        PhotoEquipmentMarketSegment any = PhotoEquipmentMarketSegment.values()[0];
+        assertEquals(any, ValueConverter.convert(any.name(), PhotoEquipmentMarketSegment.class));
+        assertEquals(LocalDate.of(2026, 12, 12), ValueConverter.convert("2026-12-12", LocalDate.class));
+        assertEquals(LocalDate.of(2026, 12, 12), ValueConverter.convert("2026-12-12T08:00", LocalDate.class));
+        assertEquals(java.sql.Date.valueOf("2026-12-12"), ValueConverter.convert("2026-12-12", java.sql.Date.class));
+        assertEquals(YearMonth.of(1940, 5), ValueConverter.convert("1940-05", YearMonth.class));
+        assertEquals(LocalTime.of(10, 30), ValueConverter.convert("10:30", LocalTime.class));
+        assertEquals(LocalDateTime.of(2026, 12, 12, 8, 5), ValueConverter.convert("2026-12-12T08:05", LocalDateTime.class));
+        assertEquals(OffsetDateTime.parse("2026-12-12T08:05+01:00"),
+                ValueConverter.convert("2026-12-12T08:05+01:00", OffsetDateTime.class));
+        assertEquals(Instant.parse("2026-12-12T07:05:00Z"),
+                ValueConverter.convert("2026-12-12T08:05+01:00", Instant.class));
+        assertNotNull(ValueConverter.convert("2026-12-12T08:05", Instant.class));
+    }
+
+    @Test
+    void unknownEnumValueIsAReadableError() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> ValueConverter.convert("NOPE", PhotoEquipmentMarketSegment.class));
+        assertTrue(e.getMessage().contains("NOPE"), e.getMessage());
+    }
+}

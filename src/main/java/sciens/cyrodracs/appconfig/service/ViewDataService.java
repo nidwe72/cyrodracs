@@ -69,8 +69,14 @@ public class ViewDataService {
 
         Class<?> entityClass = resolveClass(provider.getEntityType().getFqcn());
         int offset = page * pageSize;
+        // List views use only the provider's fixed conditions (no form, no expressions)
+        EntityProvider listProvider = new EntityProvider();
+        listProvider.setEntityType(provider.getEntityType());
+        listProvider.setFilter(FilterExecutor.listViewFilter(provider));
+        listProvider.setSortFields(provider.getSortFields());
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
-                provider, entityClass, offset, pageSize, userFilter, userSort);
+                listProvider, entityClass, offset, pageSize, userFilter,
+                FilterExecutor.sortByShownText(userSort, node.getTableColumns(), config.getEntityRenderers()));
 
         // Pre-compile renderers for columns that have them
         Map<String, Template> columnRenderers = new LinkedHashMap<>();

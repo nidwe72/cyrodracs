@@ -26,6 +26,13 @@ public class DataFormElement implements Coded {
     private Long mandatoryNodeId;
     /** Optional: controls whether this element is visible. Null = always visible. */
     private VisibilityRule visibilityRule;
+    /** May a form write this element? Always stored (F1); new elements start as false. */
+    private boolean editable;
+    /** Set by the integrity check when the binding names no attribute; such an element is never written. */
+    private String bindingProblem;
+    private Long editableNodeId;
+    /** Decides editability per record instead of {@link #editable} (F1). */
+    private EditabilityRule editabilityRule;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -67,6 +74,39 @@ public class DataFormElement implements Coded {
 
     public List<String> getReloadOnChangeOf() { return reloadOnChangeOf; }
     public void setReloadOnChangeOf(List<String> reloadOnChangeOf) { this.reloadOnChangeOf = reloadOnChangeOf; }
+
+    /** The attribute path the element reads and writes: its data binding, else its code. */
+    public String bindingPath() {
+        return dataBinding != null && !dataBinding.isEmpty() ? dataBinding : code;
+    }
+
+    /**
+     * The one rule "may a form write this element?" (editability, F1; the
+     * frontend has the same rule in {@code DataFormElement.isWritable}).
+     * GRID elements have no value of their own. Otherwise the element's
+     * {@link #isEditable() editable} value decides; with an
+     * {@link #getEditabilityRule() editability rule} the rule decides per
+     * record, in the check before a save, so the element counts as
+     * writable here. An editable dotted binding such as
+     * {@code producer.foundationYear} writes through to the related record.
+     * Not a getter on purpose: it is not part of the GraphQL schema.
+     */
+    public boolean canWrite() {
+        if (type == DataFormElementType.GRID || bindingProblem != null) return false;
+        return editabilityRule != null ? true : editable;
+    }
+
+    public String getBindingProblem() { return bindingProblem; }
+    public void setBindingProblem(String bindingProblem) { this.bindingProblem = bindingProblem; }
+
+    public boolean isEditable() { return editable; }
+    public void setEditable(boolean editable) { this.editable = editable; }
+
+    public Long getEditableNodeId() { return editableNodeId; }
+    public void setEditableNodeId(Long editableNodeId) { this.editableNodeId = editableNodeId; }
+
+    public EditabilityRule getEditabilityRule() { return editabilityRule; }
+    public void setEditabilityRule(EditabilityRule editabilityRule) { this.editabilityRule = editabilityRule; }
 
     public boolean isMandatory() { return mandatory; }
     public void setMandatory(boolean mandatory) { this.mandatory = mandatory; }

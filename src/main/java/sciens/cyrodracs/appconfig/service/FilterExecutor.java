@@ -4,6 +4,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.*;
 import org.springframework.stereotype.Component;
 import sciens.cyrodracs.appconfig.EntityProvider;
+import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.SortField;
@@ -167,6 +169,37 @@ public class FilterExecutor {
     }
 
     /**
+     * The row predicate of a provider in a list view: only its fixed
+     * conditions. List views (and their column pickers) have no form, so
+     * they ignore expression filters (bug-fix plan B4): the provider's
+     * filter expression is not run, and conditions whose value comes from
+     * an expression are left out (before, such a condition compared with
+     * {@code null}). Groups left empty disappear.
+     */
+    public static FilterNode listViewFilter(EntityProvider provider) {
+        return withoutExpressionConditions(provider.getFilter());
+    }
+
+    static FilterNode withoutExpressionConditions(FilterNode node) {
+        if (node == null || node.getExpressionRef() != null) return null;
+        if (node.getType() != FilterNodeType.AND_GROUP && node.getType() != FilterNodeType.OR_GROUP) {
+            return node;
+        }
+        List<FilterNode> kept = node.getChildren() == null ? List.of() : node.getChildren().stream()
+                .map(FilterExecutor::withoutExpressionConditions)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        if (kept.isEmpty()) return null;
+        if (node.getChildren() != null && kept.size() == node.getChildren().size()) return node;
+        FilterNode copy = new FilterNode();
+        copy.setId(node.getId());
+        copy.setCode(node.getCode());
+        copy.setType(node.getType());
+        copy.setChildren(kept);
+        return copy;
+    }
+
+    /**
      * Count-only query against the provider's effective filter (static +
      * injectable, no user filter). Used by the GRID's row-count baseline
      * (gridElement.md G1.6.9): the badge needs to know how many rows
@@ -288,10 +321,112 @@ public class FilterExecutor {
             case IN -> path.in(node.getValues().stream()
                     .map(v -> convertValue(v, javaType))
                     .toList());
+            // Backslash escapes a literal % or _ (the column filters send
+            // the typed text escaped, bug-fix plan B5)
             case LIKE -> cb.like(
                     cb.lower(path.as(String.class)),
-                    node.getValue() == null ? null : node.getValue().toLowerCase());
+                    node.getValue() == null ? null : node.getValue().toLowerCase(),
+                    LIKE_ESCAPE);
         };
+    }
+
+    /**
+     * Sorting by a column that shows a related record sorts by the text it
+     * shows (bug-fix plan B5): a sort field naming such a column (key
+     * {@code producer}, renderer {@code cameraProducerName} with sort field
+     * {@code name}) becomes the renderer's sort fields under the column key
+     * ({@code producer.name}). A descending user sort reverses the
+     * renderer's directions. Other sort fields stay as they are; a column
+     * without renderer sort fields still sorts by the related record's id.
+     */
+    public static List<SortField> sortByShownText(List<SortField> userSort, List<TableColumn> columns,
+                                                  java.util.Map<String, EntityRenderer> renderers) {
+        if (userSort == null || userSort.isEmpty()) return userSort;
+        List<SortField> result = new ArrayList<>();
+        for (SortField sort : userSort) {
+            EntityRenderer renderer = columns.stream()
+                    .filter(c -> sort.getField() != null && sort.getField().equals(c.getKey()))
+                    .map(c -> c.getEntityRendererRef() == null ? null : renderers.get(c.getEntityRendererRef()))
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst().orElse(null);
+            List<SortField> byShownText = renderer == null ? List.of() : shownTextSortFields(renderer);
+            if (byShownText.isEmpty()) {
+                result.add(sort);
+                continue;
+            }
+            boolean reverse = sort.getDirection() == SortDirection.DESC;
+            for (SortField byText : byShownText) {
+                SortField expanded = new SortField();
+                expanded.setField(sort.getField() + "." + byText.getField());
+                SortDirection own = byText.getDirection() == null ? SortDirection.ASC : byText.getDirection();
+                expanded.setDirection(reverse
+                        ? (own == SortDirection.ASC ? SortDirection.DESC : SortDirection.ASC)
+                        : own);
+                result.add(expanded);
+            }
+        }
+        return result;
+    }
+
+    private static final java.util.regex.Pattern TEMPLATE_VARIABLE =
+            java.util.regex.Pattern.compile("\\{\\{\\s*([A-Za-z_][\\w.]*)\\s*}}");
+
+    /**
+     * The fields that order records by a renderer's shown text: its sort
+     * fields, else the attributes its template shows, in the order they
+     * appear ({@code {{name}} ({{producer.name}})} → name, producer.name;
+     * section tags such as {@code {{#x}}} are skipped), ascending.
+     */
+    public static List<SortField> shownTextSortFields(EntityRenderer renderer) {
+        if (renderer.getSortFields() != null && !renderer.getSortFields().isEmpty()) {
+            return renderer.getSortFields();
+        }
+        List<SortField> fields = new ArrayList<>();
+        if (renderer.getTemplate() == null) return fields;
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        java.util.regex.Matcher m = TEMPLATE_VARIABLE.matcher(renderer.getTemplate());
+        Class<?> entity = null;
+        try {
+            if (renderer.getEntityType() != null) entity = Class.forName(renderer.getEntityType().getFqcn());
+        } catch (ClassNotFoundException ignored) {
+            // no fallback without a known entity class
+        }
+        if (entity == null) return fields;
+        while (m.find()) {
+            if (!seen.add(m.group(1)) || !isAttributePath(entity, m.group(1))) continue;
+            SortField f = new SortField();
+            f.setField(m.group(1));
+            f.setDirection(SortDirection.ASC);
+            fields.add(f);
+        }
+        return fields;
+    }
+
+    /** Does {@code path} name a field chain of {@code type} (fields of superclasses too)? */
+    private static boolean isAttributePath(Class<?> type, String path) {
+        Class<?> current = type;
+        for (String segment : path.split("\\.")) {
+            java.lang.reflect.Field field = null;
+            for (Class<?> c = current; c != null && field == null; c = c.getSuperclass()) {
+                try {
+                    field = c.getDeclaredField(segment);
+                } catch (NoSuchFieldException ignored) {
+                    // look in the superclass
+                }
+            }
+            if (field == null || java.util.Collection.class.isAssignableFrom(field.getType())) return false;
+            current = field.getType();
+        }
+        return true;
+    }
+
+        /** Escape character of LIKE patterns. */
+    public static final char LIKE_ESCAPE = '\\';
+
+    /** A LIKE pattern that matches {@code text} literally anywhere ({@code %text%}). */
+    public static String containsPattern(String text) {
+        String escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 
     /**
@@ -312,25 +447,7 @@ public class FilterExecutor {
         return join.get(segments[segments.length - 1]);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private Object convertValue(String value, Class<?> targetType) {
-        if (value == null) return null;
-        if (targetType == String.class) return value;
-        if (targetType == Long.class || targetType == long.class) return Long.valueOf(value);
-        if (targetType == Integer.class || targetType == int.class) return Integer.valueOf(value);
-        if (targetType == Double.class || targetType == double.class) return Double.valueOf(value);
-        if (targetType == Float.class || targetType == float.class) return Float.valueOf(value);
-        if (targetType == Boolean.class || targetType == boolean.class) return Boolean.valueOf(value);
-        if (targetType.isEnum()) return Enum.valueOf((Class<Enum>) targetType, value);
-        if (targetType == YearMonth.class) {
-            String s = value;
-            if (s.length() > 7 && s.charAt(4) == '-' && s.charAt(7) == '-') {
-                s = s.substring(0, 7);
-            }
-            return YearMonth.parse(s);
-        }
-        if (targetType == LocalDate.class) return LocalDate.parse(value);
-        if (targetType == LocalDateTime.class) return LocalDateTime.parse(value);
-        return value;
+        return sciens.cyrodracs.appconfig.value.ValueConverter.convert(value, targetType);
     }
 }

@@ -33,6 +33,8 @@ class FilteredEntitySelectEndToEndTest {
     @Autowired CameraProducerRepository producerRepo;
     @Autowired CameraLensMount2CameraProducerRepository mappingRepo;
     @Autowired CameraLensMountRepository mountRepo;
+    @Autowired sciens.cyrodracs.camera.CameraRepository cameraRepo;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     @BeforeEach
     void reloadConfig() {
@@ -40,7 +42,7 @@ class FilteredEntitySelectEndToEndTest {
     }
 
     @Test
-    @Transactional
+    // No write transaction around it: expressions run only in read-only ones (B4)
     void filteredOptionsReturnMountsForFuji() {
         CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
 
@@ -67,7 +69,7 @@ class FilteredEntitySelectEndToEndTest {
     }
 
     @Test
-    @Transactional
+    // No write transaction around it: expressions run only in read-only ones (B4)
     void filteredOptionsReturnMountsForPentax() {
         CameraProducer pentax = producerRepo.findByName("Pentax").orElseThrow();
 
@@ -88,7 +90,7 @@ class FilteredEntitySelectEndToEndTest {
     }
 
     @Test
-    @Transactional
+    // No write transaction around it: expressions run only in read-only ones (B4)
     void filteredOptionsReturnEmptyWhenNoProducer() {
         // No producer in formState → editor entity has null producer → filter returns null → no results
         List<EntityOption> options = entitySelectService.getOptions(
@@ -105,7 +107,6 @@ class FilteredEntitySelectEndToEndTest {
     }
 
     @Test
-    @Transactional
     void savesCameraWithValidLensMount() {
         CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
         CameraLensMount xMount = mountRepo.findByName("X-Mount").orElseThrow();
@@ -121,8 +122,12 @@ class FilteredEntitySelectEndToEndTest {
         values.put("cameraLensMount2CameraProducer", xMountFuji.getId());
         data.setValues(values);
 
-        DataFormData saved = persistenceService.save(data);
+        // The filter expression runs in the check before the save, in its own
+        // read-only transaction (B4); the save itself runs no expression.
+        persistenceService.checkBeforeSave(data);
+        DataFormData saved = tx.execute(s -> persistenceService.save(data));
         assertNotNull(saved.getEntityId(), "Camera should be persisted with an ID");
+        tx.executeWithoutResult(s -> cameraRepo.deleteById(saved.getEntityId()));
     }
 
     @Test
@@ -145,7 +150,6 @@ class FilteredEntitySelectEndToEndTest {
     }
 
     @Test
-    @Transactional
     void rejectsCameraWithInvalidLensMount() {
         // Try to save a Fuji camera with a Pentax-only lens mount mapping
         CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
@@ -165,7 +169,7 @@ class FilteredEntitySelectEndToEndTest {
         data.setValues(values);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> persistenceService.save(data));
+                () -> persistenceService.checkBeforeSave(data));
         assertTrue(ex.getMessage().contains("cameraLensMount2CameraProducer"),
                 "Error should reference the field: " + ex.getMessage());
     }

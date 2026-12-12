@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.*;
+import sciens.cyrodracs.appconfig.value.FormValues;
 import sciens.cyrodracs.expression.EditorEntityBuilder;
 import sciens.cyrodracs.expression.ExpressionContext;
 import sciens.cyrodracs.expression.ExpressionResolver;
@@ -18,12 +19,15 @@ public class DataFormEvaluationService {
     private final EntitySelectService entitySelectService;
     private final EditorEntityBuilder editorEntityBuilder;
     private final EntityManager entityManager;
+    private final ColumnRenderer columnRenderer;
 
     public DataFormEvaluationService(AppConfigStore appConfigStore,
                                      ExpressionResolver expressionResolver,
                                      EntitySelectService entitySelectService,
                                      EditorEntityBuilder editorEntityBuilder,
-                                     EntityManager entityManager) {
+                                     EntityManager entityManager,
+                                     ColumnRenderer columnRenderer) {
+        this.columnRenderer = columnRenderer;
         this.appConfigStore = appConfigStore;
         this.expressionResolver = expressionResolver;
         this.entitySelectService = entitySelectService;
@@ -50,7 +54,9 @@ public class DataFormEvaluationService {
             // Initial load: evaluate all elements with visibility or provider
             toEvaluate = form.getElements().values().stream()
                     .filter(el -> el.getVisibilityRule() != null
-                               || el.getEntityProviderRef() != null)
+                               || el.getEditabilityRule() != null
+                               || el.getEntityProviderRef() != null
+                               || isDottedValue(el))
                     .toList();
         } else {
             toEvaluate = resolveAffectedElements(form, changedElement);
@@ -73,6 +79,9 @@ public class DataFormEvaluationService {
         ctx.put("formState", formState != null ? formState : Map.of());
 
         Map<String, ElementState> result = new LinkedHashMap<>();
+        Object storedEditor = null;
+        ExpressionContext storedCtx = new ExpressionContext();
+        storedCtx.put("formState", formState != null ? formState : Map.of());
 
         for (DataFormElement el : toEvaluate) {
             ElementState state = new ElementState();
@@ -84,6 +93,19 @@ public class DataFormEvaluationService {
                 state.setVisible(visible != null && visible);
             }
 
+            // Editability decided per record (F1), as the check before a
+            // save decides it: an existing record as stored, a new one as
+            // the form values make it
+            if (el.getEditabilityRule() != null && el.getEditabilityRule().getExpressionRef() != null) {
+                if (storedEditor == null && entityId != null && form.getEntity() != null) {
+                    storedEditor = entityManager.find(resolveClass(form.getEntity().getFqcn()), entityId);
+                    storedCtx.put("editor", storedEditor);
+                }
+                Boolean editable = expressionResolver.resolveBoolean(
+                        el.getEditabilityRule().getExpressionRef(), entityId != null ? storedCtx : ctx);
+                state.setEditable(editable != null && editable);
+            }
+
             // Options (for ENTITY_SELECT elements with a provider)
             if (el.getEntityProviderRef() != null && el.getEntityRendererRef() != null) {
                 List<EntityOption> options = entitySelectService.getOptions(
@@ -92,9 +114,26 @@ public class DataFormEvaluationService {
                 state.setOptions(options);
             }
 
+            // Value of a dotted element, read from the editor entity built
+            // from the form state: follows a changed related select at once.
+            if (isDottedValue(el)) {
+                state.setValue(editorEntity == null ? null
+                        : FormValues.toClient(columnRenderer.resolveValue(editorEntity, el.bindingPath())));
+            }
+
             result.put(el.getCode(), state);
         }
         return result;
+    }
+
+    /**
+     * A read-only element showing an attribute of a related record: its
+     * value follows the related select. An editable one keeps what the
+     * user types.
+     */
+    private static boolean isDottedValue(DataFormElement el) {
+        return el.getType() != DataFormElementType.GRID && el.bindingPath().contains(".")
+                && !el.isEditable() && el.getEditabilityRule() == null;
     }
 
     /**

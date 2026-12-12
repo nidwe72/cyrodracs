@@ -138,8 +138,11 @@ public class EnumValuesService {
         // Flag true → restricted DISTINCT + pending union + declared intersect.
         ExpressionContext expressionContext = buildExpressionContext(
                 config, dataFormCode, editorEntityId);
-        FilterNode materialisedBase = filterExecutor.materialiseFilter(
-                surface.provider, expressionContext);
+        // A list view ignores expression filters (fixed conditions only);
+        // a grid in a form runs them with the edited record.
+        FilterNode materialisedBase = hasView
+                ? FilterExecutor.listViewFilter(surface.provider)
+                : filterExecutor.materialiseFilter(surface.provider, expressionContext);
         FilterNode otherUserFilters = PickerCandidatesService.stripPickerOwnFilter(
                 userFilter, columnKey);
         FilterNode totalRowFilter = FilterExecutor.mergeFilters(

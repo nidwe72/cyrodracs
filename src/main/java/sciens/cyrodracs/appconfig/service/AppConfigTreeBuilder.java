@@ -23,9 +23,14 @@ import sciens.cyrodracs.appconfig.InjectableBaseClass;
 import sciens.cyrodracs.appconfig.AddAction;
 import sciens.cyrodracs.appconfig.ContextBinding;
 import sciens.cyrodracs.appconfig.VisibilityRule;
+import sciens.cyrodracs.appconfig.EditabilityRule;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 
+import org.springframework.data.domain.Sort;
+import sciens.cyrodracs.appconfig.ConfigIssue;
+
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,27 +45,63 @@ public class AppConfigTreeBuilder {
         this.objectRepo = objectRepo;
     }
 
+    /** Builds the tree; problems are skipped (see {@link #build()} for them). */
     @Transactional(readOnly = true)
     public AppConfig buildTree() {
-        List<AppConfigObjectEntity> all = objectRepo.findAll();
-        if (all.isEmpty()) return null;
-
-        Map<Long, List<AppConfigObjectEntity>> childrenByParentId = all.stream()
-                .filter(o -> o.getParentObjectId() != null)
-                .collect(Collectors.groupingBy(AppConfigObjectEntity::getParentObjectId));
-
-        AppConfigObjectEntity root = all.stream()
-                .filter(o -> o.getParentObjectId() == null)
-                .findFirst()
-                .orElse(null);
-
-        if (root == null) return null;
-
-        return buildAppConfig(root, childrenByParentId);
+        return build().config();
     }
 
-    private AppConfig buildAppConfig(AppConfigObjectEntity entity,
-                                     Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+    /**
+     * Builds the configuration tree from the stored rows, leniently: an
+     * unknown enum value, a row without type, a duplicate code or a broken
+     * reference is skipped and reported as a {@link ConfigIssue} instead of
+     * failing (bug-fix plan B1). Rows are read in id order, the order of
+     * creation, which is the official order of elements, columns and views.
+     */
+    @Transactional(readOnly = true)
+    public BuildResult build() {
+        List<AppConfigObjectEntity> all = objectRepo.findAll(Sort.by("id"));
+        BuildContext ctx = new BuildContext(all.stream()
+                .filter(o -> o.getParentObjectId() != null)
+                .collect(Collectors.groupingBy(AppConfigObjectEntity::getParentObjectId,
+                        LinkedHashMap::new, Collectors.toList())));
+
+        List<AppConfigObjectEntity> roots = all.stream()
+                .filter(o -> o.getParentObjectId() == null)
+                .toList();
+        if (roots.isEmpty()) return new BuildResult(null, ctx.issues);
+        AppConfigObjectEntity root = roots.get(0);
+        for (AppConfigObjectEntity other : roots.subList(1, roots.size())) {
+            ctx.issues.add(ConfigIssue.warning("SEVERAL_ROOTS", other.getId(),
+                    "Row " + other.getId() + " ('" + other.getCode() + "', " + ctx.typeOf(other)
+                    + ") has no parent; only row " + root.getId() + " is the root, it is ignored"));
+        }
+        return new BuildResult(buildAppConfig(root, ctx), List.copyOf(ctx.issues));
+    }
+
+    /**
+     * A built configuration, the problems found while building it (a change
+     * may not add new ones) and the integrity check warnings
+     * ({@link ConfigIntegrityChecker}; never blocking).
+     */
+    public record BuildResult(AppConfig config, List<ConfigIssue> issues, List<ConfigIssue> checks) {
+        public BuildResult(AppConfig config, List<ConfigIssue> issues) {
+            this(config, issues, List.of());
+        }
+
+        public BuildResult withChecks(List<ConfigIssue> checks) {
+            return new BuildResult(config, issues, List.copyOf(checks));
+        }
+
+        /** Problems and warnings together. */
+        public List<ConfigIssue> all() {
+            List<ConfigIssue> all = new ArrayList<>(issues);
+            all.addAll(checks);
+            return all;
+        }
+    }
+
+    private AppConfig buildAppConfig(AppConfigObjectEntity entity, BuildContext ctx) {
         AppConfig config = new AppConfig();
         config.setId(entity.getId());
         config.setCode(entity.getCode());
@@ -71,23 +112,24 @@ public class AppConfigTreeBuilder {
         Map<String, ViewNode> viewTree = new LinkedHashMap<>();
         Map<String, Expression> expressions = new LinkedHashMap<>();
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String typeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String typeCode = ctx.typeOf(child);
             if ("DataForm".equals(typeCode)) {
-                DataForm form = buildDataForm(child, childrenByParentId);
-                dataForms.put(form.getCode(), form);
+                DataForm form = buildDataForm(child, ctx);
+                ctx.putUnique(dataForms, form.getCode(), form, "form", child);
             } else if ("EntityProvider".equals(typeCode)) {
-                EntityProvider provider = buildEntityProvider(child, childrenByParentId);
-                entityProviders.put(provider.getCode(), provider);
+                EntityProvider provider = buildEntityProvider(child, ctx);
+                ctx.putUnique(entityProviders, provider.getCode(), provider, "provider", child);
             } else if ("EntityRenderer".equals(typeCode)) {
-                EntityRenderer renderer = buildEntityRenderer(child, childrenByParentId);
-                entityRenderers.put(renderer.getCode(), renderer);
+                EntityRenderer renderer = buildEntityRenderer(child, ctx);
+                ctx.putUnique(entityRenderers, renderer.getCode(), renderer, "renderer", child);
             } else if ("ViewNode".equals(typeCode)) {
-                ViewNode viewNode = buildViewNode(child, childrenByParentId);
+                // Uniqueness of view codes is checked at every level in buildViewNode
+                ViewNode viewNode = buildViewNode(child, ctx);
                 viewTree.put(viewNode.getCode(), viewNode);
             } else if ("Expression".equals(typeCode)) {
-                Expression expr = buildExpression(child, childrenByParentId);
-                expressions.put(expr.getCode(), expr);
+                Expression expr = buildExpression(child, ctx);
+                ctx.putUnique(expressions, expr.getCode(), expr, "expression", child);
             }
         }
         config.setDataForms(dataForms);
@@ -95,23 +137,24 @@ public class AppConfigTreeBuilder {
         config.setEntityRenderers(entityRenderers);
         config.setViewTree(viewTree);
         config.setExpressions(expressions);
-        validateReloadOnChangeOfReferences(dataForms);
+        dropBrokenReloadOnChangeOfReferences(dataForms, ctx);
         return config;
     }
 
     private DataForm buildDataForm(AppConfigObjectEntity entity,
-                                   Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                   BuildContext ctx) {
         DataForm form = new DataForm();
         form.setId(entity.getId());
         form.setCode(entity.getCode());
 
         Map<String, DataFormElement> elements = new LinkedHashMap<>();
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            if ("DataFormElement".equals(child.getType().getCode())) {
-                DataFormElement element = buildDataFormElement(child, childrenByParentId);
-                elements.put(element.getCode(), element);
-            } else if ("DataFormEntityType".equals(child.getType().getCode()) && child.getEnumValue() != null) {
-                form.setEntity(DataFormEntityType.valueOf(child.getEnumValue()));
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            if ("DataFormElement".equals(ctx.typeOf(child))) {
+                DataFormElement element = buildDataFormElement(child, ctx);
+                ctx.putUnique(elements, element.getCode(), element,
+                        "element of form '" + entity.getCode() + "'", child);
+            } else if ("DataFormEntityType".equals(ctx.typeOf(child)) && child.getEnumValue() != null) {
+                form.setEntity(ctx.enumOf(DataFormEntityType.class, child));
                 form.setEntityNodeId(child.getId());
             }
         }
@@ -120,15 +163,15 @@ public class AppConfigTreeBuilder {
     }
 
     private DataFormElement buildDataFormElement(AppConfigObjectEntity entity,
-                                                 Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                                 BuildContext ctx) {
         DataFormElement element = new DataFormElement();
         element.setId(entity.getId());
         element.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("DataFormElementType".equals(childTypeCode) && child.getEnumValue() != null) {
-                element.setType(DataFormElementType.valueOf(child.getEnumValue()));
+                element.setType(ctx.enumOf(DataFormElementType.class, child));
                 element.setTypeNodeId(child.getId());
             } else if ("DataBinding".equals(childTypeCode)) {
                 element.setDataBinding(child.getCode());
@@ -140,7 +183,7 @@ public class AppConfigTreeBuilder {
                 element.setEntityRendererRef(child.getCode());
                 element.setEntityRendererRefNodeId(child.getId());
             } else if ("GridTableColumn".equals(childTypeCode)) {
-                element.getTableColumns().add(buildTableColumn(child, childrenByParentId,
+                element.getTableColumns().add(buildTableColumn(child, ctx,
                         "GridTableColumnKey", "GridTableColumnHeader", "GridTableColumnRendererRef",
                         "GridTableColumnRestrictByVisibleRows"));
             } else if ("ReloadOnChangeOf".equals(childTypeCode)) {
@@ -149,22 +192,36 @@ public class AppConfigTreeBuilder {
                 element.setMandatory("true".equalsIgnoreCase(child.getCode()));
                 element.setMandatoryNodeId(child.getId());
             } else if ("VisibilityRule".equals(childTypeCode)) {
-                element.setVisibilityRule(buildVisibilityRule(child, childrenByParentId));
+                element.setVisibilityRule(buildVisibilityRule(child, ctx));
+            } else if ("Editable".equals(childTypeCode)) {
+                element.setEditable("true".equalsIgnoreCase(child.getCode()));
+                element.setEditableNodeId(child.getId());
+            } else if ("EditabilityRule".equals(childTypeCode)) {
+                EditabilityRule rule = new EditabilityRule();
+                rule.setId(child.getId());
+                rule.setCode(child.getCode());
+                for (AppConfigObjectEntity ref : ctx.childrenOf(child.getId())) {
+                    if ("EditabilityExpressionRef".equals(ctx.typeOf(ref))) {
+                        rule.setExpressionRef(ref.getCode());
+                        rule.setExpressionRefNodeId(ref.getId());
+                    }
+                }
+                element.setEditabilityRule(rule);
             } else if ("AddAction".equals(childTypeCode)) {
-                element.setAddAction(buildAddAction(child, childrenByParentId));
+                element.setAddAction(buildAddAction(child, ctx));
             }
         }
         return element;
     }
 
     private AddAction buildAddAction(AppConfigObjectEntity entity,
-                                      Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                      BuildContext ctx) {
         AddAction action = new AddAction();
         action.setId(entity.getId());
         action.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("AddActionTarget".equals(childTypeCode)) {
                 action.setTargetDataFormRef(child.getCode());
                 action.setTargetDataFormRefNodeId(child.getId());
@@ -172,20 +229,20 @@ public class AppConfigTreeBuilder {
                 action.setChildLabel(child.getCode());
                 action.setChildLabelNodeId(child.getId());
             } else if ("ContextBinding".equals(childTypeCode)) {
-                action.getContextBindings().add(buildContextBinding(child, childrenByParentId));
+                action.getContextBindings().add(buildContextBinding(child, ctx));
             }
         }
         return action;
     }
 
     private ContextBinding buildContextBinding(AppConfigObjectEntity entity,
-                                                Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                                BuildContext ctx) {
         ContextBinding binding = new ContextBinding();
         binding.setId(entity.getId());
         binding.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("ContextBindingTarget".equals(childTypeCode)) {
                 binding.setTarget(child.getCode());
                 binding.setTargetNodeId(child.getId());
@@ -198,44 +255,44 @@ public class AppConfigTreeBuilder {
     }
 
     private EntityProvider buildEntityProvider(AppConfigObjectEntity entity,
-                                               Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                               BuildContext ctx) {
         EntityProvider provider = new EntityProvider();
         provider.setId(entity.getId());
         provider.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("EntityProviderEntityType".equals(childTypeCode) && child.getEnumValue() != null) {
-                provider.setEntityType(DataFormEntityType.valueOf(child.getEnumValue()));
+                provider.setEntityType(ctx.enumOf(DataFormEntityType.class, child));
                 provider.setEntityTypeNodeId(child.getId());
             } else if ("FilterNode".equals(childTypeCode)) {
-                provider.setFilter(buildFilterNode(child, childrenByParentId));
+                provider.setFilter(buildFilterNode(child, ctx));
             } else if ("FilterInjectableRef".equals(childTypeCode)) {
                 provider.setFilterInjectableRef(child.getCode());
                 provider.setFilterInjectableRefNodeId(child.getId());
             } else if ("SortField".equals(childTypeCode)) {
-                provider.getSortFields().add(buildSortField(child, childrenByParentId));
+                provider.getSortFields().add(buildSortField(child, ctx));
             }
         }
         return provider;
     }
 
     private FilterNode buildFilterNode(AppConfigObjectEntity entity,
-                                        Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                        BuildContext ctx) {
         FilterNode node = new FilterNode();
         node.setId(entity.getId());
         node.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("FilterNodeType".equals(childTypeCode) && child.getEnumValue() != null) {
-                node.setType(FilterNodeType.valueOf(child.getEnumValue()));
+                node.setType(ctx.enumOf(FilterNodeType.class, child));
                 node.setTypeNodeId(child.getId());
             } else if ("FilterField".equals(childTypeCode)) {
                 node.setField(child.getCode());
                 node.setFieldNodeId(child.getId());
             } else if ("FilterOperator".equals(childTypeCode) && child.getEnumValue() != null) {
-                node.setOperator(FilterOperator.valueOf(child.getEnumValue()));
+                node.setOperator(ctx.enumOf(FilterOperator.class, child));
                 node.setOperatorNodeId(child.getId());
             } else if ("FilterValue".equals(childTypeCode)) {
                 node.setValue(child.getCode());
@@ -247,32 +304,32 @@ public class AppConfigTreeBuilder {
                 node.setExpressionRefNodeId(child.getId());
             } else if ("FilterNode".equals(childTypeCode)) {
                 // Recursive: child FilterNodes for AND_GROUP / OR_GROUP
-                node.getChildren().add(buildFilterNode(child, childrenByParentId));
+                node.getChildren().add(buildFilterNode(child, ctx));
             }
         }
         return node;
     }
 
     private SortField buildSortField(AppConfigObjectEntity entity,
-                                      Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
-        return buildSortField(entity, childrenByParentId, "SortFieldField", "SortDirection");
+                                      BuildContext ctx) {
+        return buildSortField(entity, ctx, "SortFieldField", "SortDirection");
     }
 
     private SortField buildSortField(AppConfigObjectEntity entity,
-                                      Map<Long, List<AppConfigObjectEntity>> childrenByParentId,
+                                      BuildContext ctx,
                                       String fieldTypeCode,
                                       String directionTypeCode) {
         SortField sortField = new SortField();
         sortField.setId(entity.getId());
         sortField.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if (fieldTypeCode.equals(childTypeCode)) {
                 sortField.setField(child.getCode());
                 sortField.setFieldNodeId(child.getId());
             } else if (directionTypeCode.equals(childTypeCode) && child.getEnumValue() != null) {
-                sortField.setDirection(SortDirection.valueOf(child.getEnumValue()));
+                sortField.setDirection(ctx.enumOf(SortDirection.class, child));
                 sortField.setDirectionNodeId(child.getId());
             }
         }
@@ -280,15 +337,15 @@ public class AppConfigTreeBuilder {
     }
 
     private EntityRenderer buildEntityRenderer(AppConfigObjectEntity entity,
-                                                Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                                BuildContext ctx) {
         EntityRenderer renderer = new EntityRenderer();
         renderer.setId(entity.getId());
         renderer.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("EntityRendererEntityType".equals(childTypeCode) && child.getEnumValue() != null) {
-                renderer.setEntityType(DataFormEntityType.valueOf(child.getEnumValue()));
+                renderer.setEntityType(ctx.enumOf(DataFormEntityType.class, child));
                 renderer.setEntityTypeNodeId(child.getId());
             } else if ("EntityRendererTemplate".equals(childTypeCode)) {
                 renderer.setTemplate(child.getCode());
@@ -297,7 +354,7 @@ public class AppConfigTreeBuilder {
                 renderer.getSearchFields().add(child.getCode());
             } else if ("EntityRendererSortField".equals(childTypeCode)) {
                 renderer.getSortFields().add(buildSortField(
-                        child, childrenByParentId,
+                        child, ctx,
                         "EntityRendererSortFieldField",
                         "EntityRendererSortFieldDirection"));
             }
@@ -306,15 +363,21 @@ public class AppConfigTreeBuilder {
     }
 
     private ViewNode buildViewNode(AppConfigObjectEntity entity,
-                                    Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                    BuildContext ctx) {
         ViewNode node = new ViewNode();
         node.setId(entity.getId());
         node.setCode(entity.getCode());
+        // View codes are unique in the whole tree: menus and test IDs use them
+        if (!ctx.viewCodes.add(entity.getCode())) {
+            ctx.issues.add(ConfigIssue.warning("DUPLICATE_CODE", entity.getId(),
+                    "Two views have the code '" + entity.getCode() + "'; row " + entity.getId()
+                    + " hides the earlier one"));
+        }
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("ViewNodeType".equals(childTypeCode) && child.getEnumValue() != null) {
-                node.setType(ViewNodeType.valueOf(child.getEnumValue()));
+                node.setType(ctx.enumOf(ViewNodeType.class, child));
                 node.setTypeNodeId(child.getId());
             } else if ("ViewNodeLabel".equals(childTypeCode)) {
                 node.setLabel(child.getCode());
@@ -330,9 +393,9 @@ public class AppConfigTreeBuilder {
                 node.setContentNodeId(child.getId());
             } else if ("ViewNode".equals(childTypeCode)) {
                 // Recursive: child ViewNodes (GROUP children)
-                node.getChildren().add(buildViewNode(child, childrenByParentId));
+                node.getChildren().add(buildViewNode(child, ctx));
             } else if ("TableColumn".equals(childTypeCode)) {
-                node.getTableColumns().add(buildTableColumn(child, childrenByParentId,
+                node.getTableColumns().add(buildTableColumn(child, ctx,
                         "TableColumnKey", "TableColumnHeader", "TableColumnRendererRef",
                         "TableColumnRestrictByVisibleRows"));
             }
@@ -341,7 +404,7 @@ public class AppConfigTreeBuilder {
     }
 
     private TableColumn buildTableColumn(AppConfigObjectEntity entity,
-                                          Map<Long, List<AppConfigObjectEntity>> childrenByParentId,
+                                          BuildContext ctx,
                                           String keyTypeCode, String headerTypeCode,
                                           String rendererRefTypeCode,
                                           String restrictByVisibleRowsTypeCode) {
@@ -352,8 +415,8 @@ public class AppConfigTreeBuilder {
         // initialiser in TableColumn). Only flipped here when an explicit
         // child node is present.
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if (keyTypeCode.equals(childTypeCode)) {
                 column.setKey(child.getCode());
                 column.setKeyNodeId(child.getId());
@@ -372,21 +435,21 @@ public class AppConfigTreeBuilder {
     }
 
     private Expression buildExpression(AppConfigObjectEntity entity,
-                                       Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                       BuildContext ctx) {
         Expression expr = new Expression();
         expr.setId(entity.getId());
         expr.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("ExpressionType".equals(childTypeCode) && child.getEnumValue() != null) {
-                expr.setType(ExpressionType.valueOf(child.getEnumValue()));
+                expr.setType(ctx.enumOf(ExpressionType.class, child));
                 expr.setTypeNodeId(child.getId());
             } else if ("ExpressionBody".equals(childTypeCode)) {
                 expr.setExpression(child.getCode());
                 expr.setExpressionNodeId(child.getId());
             } else if ("InjectableBaseClass".equals(childTypeCode) && child.getEnumValue() != null) {
-                expr.setBaseClass(InjectableBaseClass.valueOf(child.getEnumValue()));
+                expr.setBaseClass(ctx.enumOf(InjectableBaseClass.class, child));
                 expr.setBaseClassNodeId(child.getId());
             } else if ("ExpressionDescription".equals(childTypeCode)) {
                 expr.setDescription(child.getCode());
@@ -397,13 +460,13 @@ public class AppConfigTreeBuilder {
     }
 
     private VisibilityRule buildVisibilityRule(AppConfigObjectEntity entity,
-                                               Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+                                               BuildContext ctx) {
         VisibilityRule rule = new VisibilityRule();
         rule.setId(entity.getId());
         rule.setCode(entity.getCode());
 
-        for (AppConfigObjectEntity child : childrenOf(entity.getId(), childrenByParentId)) {
-            String childTypeCode = child.getType().getCode();
+        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
+            String childTypeCode = ctx.typeOf(child);
             if ("VisibilityExpressionRef".equals(childTypeCode)) {
                 rule.setExpressionRef(child.getCode());
                 rule.setExpressionRefNodeId(child.getId());
@@ -414,30 +477,72 @@ public class AppConfigTreeBuilder {
 
 
     /**
-     * Validates that all reloadOnChangeOf entries reference existing sibling
-     * DataFormElement codes within the same DataForm.
+     * A reloadOnChangeOf entry must name a sibling element of the same form.
+     * A broken entry is dropped and reported (deleting an element removes
+     * the entries naming it, see AppConfigMutationService.deleteNode).
      */
-    private void validateReloadOnChangeOfReferences(Map<String, DataForm> dataForms) {
+    private void dropBrokenReloadOnChangeOfReferences(Map<String, DataForm> dataForms, BuildContext ctx) {
         for (var formEntry : dataForms.entrySet()) {
-            DataForm form = formEntry.getValue();
-            Map<String, DataFormElement> elements = form.getElements();
+            Map<String, DataFormElement> elements = formEntry.getValue().getElements();
             for (var elEntry : elements.entrySet()) {
                 DataFormElement element = elEntry.getValue();
-                for (String ref : element.getReloadOnChangeOf()) {
-                    if (!elements.containsKey(ref)) {
-                        throw new IllegalStateException(
-                                "DataForm '" + formEntry.getKey()
-                                + "', element '" + elEntry.getKey()
-                                + "': reloadOnChangeOf references non-existent sibling '"
-                                + ref + "'");
-                    }
-                }
+                element.getReloadOnChangeOf().removeIf(ref -> {
+                    if (elements.containsKey(ref)) return false;
+                    ctx.issues.add(ConfigIssue.warning("BROKEN_RELOAD_ON_CHANGE_OF", element.getId(),
+                            "Form '" + formEntry.getKey() + "', element '" + elEntry.getKey()
+                            + "': reloadOnChangeOf names '" + ref
+                            + "', which is not an element of this form; ignored"));
+                    return true;
+                });
             }
         }
     }
 
-    private List<AppConfigObjectEntity> childrenOf(Long parentId,
-                                                    Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
-        return childrenByParentId.getOrDefault(parentId, List.of());
+    /** State of one build: the rows by parent and the problems found. */
+    static final class BuildContext {
+        private final Map<Long, List<AppConfigObjectEntity>> childrenByParentId;
+        final List<ConfigIssue> issues = new ArrayList<>();
+        final java.util.Set<String> viewCodes = new java.util.HashSet<>();
+
+        BuildContext(Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+            this.childrenByParentId = childrenByParentId;
+        }
+
+        List<AppConfigObjectEntity> childrenOf(Long parentId) {
+            return childrenByParentId.getOrDefault(parentId, List.of());
+        }
+
+        /** The row's type code, or "" (reported) when the type row is missing. */
+        String typeOf(AppConfigObjectEntity row) {
+            if (row.getType() == null || row.getType().getCode() == null) {
+                issues.add(ConfigIssue.warning("MISSING_TYPE", row.getId(),
+                        "Row " + row.getId() + " ('" + row.getCode() + "') has no type; ignored"));
+                return "";
+            }
+            return row.getType().getCode();
+        }
+
+        /** The row's enum value as {@code type}, or null (reported) when unknown. */
+        <E extends Enum<E>> E enumOf(Class<E> type, AppConfigObjectEntity row) {
+            try {
+                return Enum.valueOf(type, row.getEnumValue());
+            } catch (IllegalArgumentException e) {
+                issues.add(ConfigIssue.warning("UNKNOWN_ENUM_VALUE", row.getId(),
+                        "Row " + row.getId() + " (" + typeOf(row) + "): '" + row.getEnumValue()
+                        + "' is not a value of " + type.getSimpleName() + "; ignored"));
+                return null;
+            }
+        }
+
+        /** Puts by code; a second entry with the same code is reported (the later one wins). */
+        <T> void putUnique(Map<String, T> map, String code, T value, String kind,
+                           AppConfigObjectEntity row) {
+            if (map.containsKey(code)) {
+                issues.add(ConfigIssue.warning("DUPLICATE_CODE", row.getId(),
+                        "Two " + kind + "s have the code '" + code + "'; row " + row.getId()
+                        + " hides the earlier one"));
+            }
+            map.put(code, value);
+        }
     }
 }

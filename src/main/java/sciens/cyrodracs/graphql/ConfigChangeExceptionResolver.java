@@ -1,0 +1,39 @@
+package sciens.cyrodracs.graphql;
+
+import graphql.GraphQLError;
+import graphql.GraphqlErrorBuilder;
+import graphql.schema.DataFetchingEnvironment;
+import org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter;
+import org.springframework.graphql.execution.ErrorType;
+import org.springframework.stereotype.Component;
+import sciens.cyrodracs.appconfig.service.AppConfigChangeService.ConfigChangeRejectedException;
+
+/**
+ * Sends a rejected configuration change to the client as a readable
+ * BAD_REQUEST error with the problems in its message (instead of the
+ * generic INTERNAL_ERROR).
+ */
+@Component
+public class ConfigChangeExceptionResolver extends DataFetcherExceptionResolverAdapter {
+
+    @Override
+    protected GraphQLError resolveToSingleError(Throwable ex, DataFetchingEnvironment env) {
+        if (ex instanceof ConfigChangeRejectedException rejected) {
+            return GraphqlErrorBuilder.newError(env)
+                    .errorType(ErrorType.BAD_REQUEST)
+                    .message(rejected.getMessage())
+                    .build();
+        }
+        // A refused mutation (wrong parent type, unknown node, empty code, …):
+        // every mutation signals invalid input with IllegalArgumentException
+        if (ex instanceof IllegalArgumentException bad
+                && env.getParentType() instanceof graphql.schema.GraphQLObjectType parent
+                && "Mutation".equals(parent.getName())) {
+            return GraphqlErrorBuilder.newError(env)
+                    .errorType(ErrorType.BAD_REQUEST)
+                    .message(bad.getMessage())
+                    .build();
+        }
+        return null;
+    }
+}

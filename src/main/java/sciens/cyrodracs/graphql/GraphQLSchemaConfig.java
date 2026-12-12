@@ -24,6 +24,7 @@ public class GraphQLSchemaConfig {
 
         // Register all domain types that appear in query/mutation results
         gen.addType(AppConfig.class);
+        gen.addType(sciens.cyrodracs.appconfig.ConfigIssue.class);
         gen.addType(DataForm.class);
         gen.addType(DataFormElement.class);
         gen.addType(EntityProvider.class);
@@ -87,6 +88,7 @@ public class GraphQLSchemaConfig {
     private static final String QUERY_SDL = """
             type Query {
                 appConfig: AppConfig
+                configIssues: [ConfigIssue]
                 appConfigTypes: [AppConfigTypeEntity]
                 appConfigTypeEnumValues(typeCode: String!): [String]
                 dataFormData(dataFormCode: String!, entityId: Int!): DataFormData
@@ -113,6 +115,7 @@ public class GraphQLSchemaConfig {
                 updateAppConfigNode(id: Int!, input: UpdateNodeInput!): AppConfig
                 copyAppConfigNode(id: Int!, newCode: String!): AppConfig
                 deleteAppConfigNode(id: Int!): AppConfig
+                setAppConfigChildValues(input: SetChildValuesInput!): AppConfig
                 addDataFormElement(input: AddDataFormElementInput!): AppConfig
                 updateDataFormElementFull(input: UpdateDataFormElementFullInput!): AppConfig
                 updateDataForm(input: UpdateDataFormInput!): AppConfig
@@ -237,6 +240,16 @@ public class GraphQLSchemaConfig {
                 values: JSON
                 pendingChildren: [PendingChildInput]
             }
+            input ChildValueInput {
+                typeCode: String!
+                code: String
+                enumValue: String
+            }
+            input SetChildValuesInput {
+                id: Int!
+                code: String
+                values: [ChildValueInput!]!
+            }
             input AddNodeInput {
                 parentObjectId: Int
                 typeCode: String!
@@ -251,6 +264,7 @@ public class GraphQLSchemaConfig {
                 parentFormId: Int!
                 code: String!
                 type: DataFormElementType
+                editable: Boolean
             }
             input UpdateDataFormElementFullInput {
                 elementId: Int!

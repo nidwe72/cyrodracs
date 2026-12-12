@@ -76,21 +76,6 @@ public class EditorEntityBuilder {
     }
 
     private Object convertValue(String value, Class<?> targetType) {
-        if (value == null) return null;
-        if (targetType == String.class) return value;
-        if (targetType == Long.class || targetType == long.class) return Long.valueOf(value);
-        if (targetType == Integer.class || targetType == int.class) return Integer.valueOf(value);
-        if (targetType == Double.class || targetType == double.class) return Double.valueOf(value);
-        if (targetType == Float.class || targetType == float.class) return Float.valueOf(value);
-        if (targetType == Boolean.class || targetType == boolean.class) return Boolean.valueOf(value);
-        if (targetType == YearMonth.class) {
-            if (value.length() > 7 && value.charAt(4) == '-' && value.charAt(7) == '-') {
-                return YearMonth.parse(value.substring(0, 7));
-            }
-            return YearMonth.parse(value);
-        }
-        if (targetType == LocalDate.class) return LocalDate.parse(value);
-        if (targetType == LocalDateTime.class) return LocalDateTime.parse(value);
-        return value;
+        return sciens.cyrodracs.appconfig.value.ValueConverter.convert(value, targetType);
     }
 }

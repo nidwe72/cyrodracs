@@ -32,8 +32,10 @@ class AppConfigMutationServiceTest {
 
     @Test
     void addsNodeWithParent() {
+        AppConfigTypeEntity rootType = typeEntity(1L, "AppConfig");
         AppConfigTypeEntity type = typeEntity(2L, "DataForm");
-        AppConfigObjectEntity parent = objectEntity(1L, null, "default");
+        type.setParentType(rootType);
+        AppConfigObjectEntity parent = objectEntity(1L, rootType, "default");
 
         when(typeRepo.findByCode("DataForm")).thenReturn(Optional.of(type));
         when(objectRepo.findById(1L)).thenReturn(Optional.of(parent));
@@ -60,8 +62,10 @@ class AppConfigMutationServiceTest {
 
     @Test
     void addsEnumNode() {
+        AppConfigTypeEntity elementType = typeEntity(3L, "DataFormElement");
         AppConfigTypeEntity type = typeEntity(4L, "DataFormElementType");
-        AppConfigObjectEntity parent = objectEntity(3L, null, "firstName");
+        type.setParentType(elementType);
+        AppConfigObjectEntity parent = objectEntity(3L, elementType, "firstName");
 
         when(typeRepo.findByCode("DataFormElementType")).thenReturn(Optional.of(type));
         when(objectRepo.findById(3L)).thenReturn(Optional.of(parent));
@@ -70,6 +74,19 @@ class AppConfigMutationServiceTest {
         service.addNode(new AddNodeRequest(3L, "DataFormElementType", "firstName_type", "INPUT_STRING"));
 
         verify(objectRepo).save(argThat(e -> "INPUT_STRING".equals(e.getEnumValue())));
+    }
+
+    @Test
+    void refusesWrongParentType() {
+        AppConfigTypeEntity viewType = typeEntity(5L, "ViewNode");
+        AppConfigTypeEntity elementType = typeEntity(3L, "DataFormElement");
+        elementType.setParentType(typeEntity(2L, "DataForm"));
+        when(typeRepo.findByCode("DataFormElement")).thenReturn(Optional.of(elementType));
+        when(objectRepo.findById(7L)).thenReturn(Optional.of(objectEntity(7L, viewType, "cameras")));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.addNode(new AddNodeRequest(7L, "DataFormElement", "x", null)));
+        assertTrue(e.getMessage().contains("under ViewNode 'cameras'"), e.getMessage());
     }
 
     @Test

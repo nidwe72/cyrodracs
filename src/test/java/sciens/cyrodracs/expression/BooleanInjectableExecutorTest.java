@@ -1,5 +1,7 @@
 package sciens.cyrodracs.expression;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sciens.cyrodracs.appconfig.Expression;
 import sciens.cyrodracs.appconfig.ExpressionType;
@@ -12,6 +14,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class BooleanInjectableExecutorTest {
 
     private final InjectableExecutor executor = new InjectableExecutor();
+
+    /** Expressions only run in a read-only transaction; simulated here. */
+    @BeforeEach
+    void readOnlyTransaction() { ReadOnlyTx.begin(); }
+
+    @AfterEach
+    void endTransaction() { ReadOnlyTx.end(); }
 
     @Test
     void snippetReturnsTrue() {

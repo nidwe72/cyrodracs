@@ -9,6 +9,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.graphql.execution.GraphQlSource;
 import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 
+import graphql.GraphqlErrorBuilder;
+import org.springframework.graphql.execution.DataFetcherExceptionResolver;
+import org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter;
+import org.springframework.graphql.execution.ErrorType;
+
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -21,7 +27,8 @@ public class GraphQlSourceConfig {
 
     @Bean
     public GraphQlSource graphQlSource(@Qualifier("graphqlSchemaSDL") String graphqlSchemaSDL,
-                                        List<RuntimeWiringConfigurer> configurers) {
+                                        List<RuntimeWiringConfigurer> configurers,
+                                        List<DataFetcherExceptionResolver> resolvers) {
         // Parse SDL
         SchemaParser parser = new SchemaParser();
         TypeDefinitionRegistry registry = parser.parse(graphqlSchemaSDL);
@@ -37,7 +44,23 @@ public class GraphQlSourceConfig {
         SchemaGenerator generator = new SchemaGenerator();
         GraphQLSchema schema = generator.makeExecutableSchema(registry, wiring);
 
-        GraphQL graphQL = GraphQL.newGraphQL(schema).build();
+        // The exception resolvers (e.g. ConfigChangeExceptionResolver) must be
+        // wired in by hand: this bean replaces Spring's auto-configured source.
+        // Last comes a fallback that keeps the exception's message for the
+        // client (Spring's default would replace it by "INTERNAL_ERROR for …").
+        List<DataFetcherExceptionResolver> all = new ArrayList<>(resolvers);
+        all.add(new DataFetcherExceptionResolverAdapter() {
+            @Override
+            protected graphql.GraphQLError resolveToSingleError(Throwable ex, graphql.schema.DataFetchingEnvironment env) {
+                return GraphqlErrorBuilder.newError(env)
+                        .errorType(ErrorType.INTERNAL_ERROR)
+                        .message(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName())
+                        .build();
+            }
+        });
+        GraphQL graphQL = GraphQL.newGraphQL(schema)
+                .defaultDataFetcherExceptionHandler(DataFetcherExceptionResolver.createExceptionHandler(all))
+                .build();
 
         return new GraphQlSource() {
             @Override

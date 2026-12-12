@@ -187,8 +187,11 @@ public class PickerCandidatesService {
         // (5) If totalRowFilter is null → short-circuit to unrestricted.
         ExpressionContext expressionContext = buildExpressionContext(
                 config, dataFormCode, editorEntityId);
-        FilterNode materialisedBase = filterExecutor.materialiseFilter(
-                surface.provider, expressionContext);
+        // A list view ignores expression filters (fixed conditions only);
+        // a grid in a form runs them with the edited record.
+        FilterNode materialisedBase = hasView
+                ? FilterExecutor.listViewFilter(surface.provider)
+                : filterExecutor.materialiseFilter(surface.provider, expressionContext);
         FilterNode totalRowFilter = FilterExecutor.mergeFilters(
                 materialisedBase, otherUserFilters);
         FilterNode projected = totalRowFilter == null
@@ -447,7 +450,7 @@ public class PickerCandidatesService {
                                               EntityRenderer renderer, String term) {
         if (renderer == null || renderer.getSearchFields().isEmpty()) return null;
         if (term == null || term.isBlank()) return null;
-        String pattern = "%" + term.toLowerCase() + "%";
+        String pattern = FilterExecutor.containsPattern(term.toLowerCase());
         List<Predicate> ors = new ArrayList<>();
         for (String searchField : renderer.getSearchFields()) {
             Path<?> path = filterExecutor.walkPath(root, searchField);
@@ -455,7 +458,7 @@ public class PickerCandidatesService {
             // CAST-to-string at the query level (dialect-dependent on edge
             // types like Boolean — see CF3.5.1 cross-DB note).
             Expression<String> stringPath = cb.lower(path.as(String.class));
-            ors.add(cb.like(stringPath, pattern));
+            ors.add(cb.like(stringPath, pattern, FilterExecutor.LIKE_ESCAPE));
         }
         return ors.size() == 1 ? ors.get(0) : cb.or(ors.toArray(new Predicate[0]));
     }

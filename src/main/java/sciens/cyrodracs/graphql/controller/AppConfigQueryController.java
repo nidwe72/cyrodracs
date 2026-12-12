@@ -27,6 +27,12 @@ public class AppConfigQueryController {
         return store.getAppConfig();
     }
 
+    /** Problems in the live configuration (load problems and integrity checks). */
+    @QueryMapping
+    public List<sciens.cyrodracs.appconfig.ConfigIssue> configIssues() {
+        return store.getIssues();
+    }
+
     @QueryMapping
     public List<AppConfigTypeEntity> appConfigTypes() {
         return typeRepo.findAll();

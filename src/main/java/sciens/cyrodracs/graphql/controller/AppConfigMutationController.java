@@ -7,10 +7,13 @@ import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
+import sciens.cyrodracs.appconfig.service.AppConfigChangeService;
 import sciens.cyrodracs.appconfig.service.AppConfigMutationService;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
+import sciens.cyrodracs.appconfig.web.ChildValue;
 import sciens.cyrodracs.appconfig.web.UpdateNodeRequest;
 
+import java.util.List;
 import java.util.Map;
 
 @Controller
@@ -19,17 +22,24 @@ public class AppConfigMutationController {
     private final AppConfigMutationService mutationService;
     private final AppConfigStore store;
     private final AppConfigObjectRepository objectRepo;
+    private final AppConfigChangeService changes;
 
     public AppConfigMutationController(AppConfigMutationService mutationService,
                                         AppConfigStore store,
-                                        AppConfigObjectRepository objectRepo) {
+                                        AppConfigObjectRepository objectRepo,
+                                        AppConfigChangeService changes) {
         this.mutationService = mutationService;
         this.store = store;
         this.objectRepo = objectRepo;
+        this.changes = changes;
     }
 
-    private AppConfig reloadAndReturn() {
-        store.reload();
+    /**
+     * Every mutation runs as one change: written, checked and swapped in
+     * together, or rejected and rolled back (AppConfigChangeService).
+     */
+    private AppConfig change(Runnable work) {
+        changes.apply(work);
         return store.getAppConfig();
     }
 
@@ -37,34 +47,47 @@ public class AppConfigMutationController {
 
     @MutationMapping
     public AppConfig addAppConfigNode(@Argument Map<String, Object> input) {
-        mutationService.addNode(new AddNodeRequest(
+        return change(() -> mutationService.addNode(new AddNodeRequest(
                 input.get("parentObjectId") != null ? ((Number) input.get("parentObjectId")).longValue() : null,
                 (String) input.get("typeCode"),
                 (String) input.get("code"),
                 (String) input.get("enumValue")
-        ));
-        return reloadAndReturn();
+        )));
     }
 
     @MutationMapping
     public AppConfig updateAppConfigNode(@Argument Long id, @Argument Map<String, Object> input) {
-        mutationService.updateNode(id, new UpdateNodeRequest(
+        return change(() -> mutationService.updateNode(id, new UpdateNodeRequest(
                 (String) input.get("code"),
                 (String) input.get("enumValue")
-        ));
-        return reloadAndReturn();
+        )));
     }
 
     @MutationMapping
     public AppConfig copyAppConfigNode(@Argument Long id, @Argument String newCode) {
-        mutationService.copyNode(id, newCode);
-        return reloadAndReturn();
+        return change(() -> mutationService.copyNode(id, newCode));
     }
 
     @MutationMapping
     public AppConfig deleteAppConfigNode(@Argument Long id) {
-        mutationService.deleteNode(id);
-        return reloadAndReturn();
+        return change(() -> mutationService.deleteNode(id));
+    }
+
+    /**
+     * Sets single-value children of a node in one change (bug-fix plan B3);
+     * an empty value deletes the child. The config editor saves every node
+     * kind through this.
+     */
+    @MutationMapping
+    @SuppressWarnings("unchecked")
+    public AppConfig setAppConfigChildValues(@Argument Map<String, Object> input) {
+        Long id = ((Number) input.get("id")).longValue();
+        String code = (String) input.get("code");
+        List<ChildValue> values = ((List<Map<String, Object>>) input.get("values")).stream()
+                .map(v -> new ChildValue((String) v.get("typeCode"), (String) v.get("code"),
+                        (String) v.get("enumValue")))
+                .toList();
+        return change(() -> mutationService.setChildValues(id, code, values));
     }
 
     // ── Coarse-grained operations ───────────────────────────────
@@ -74,21 +97,23 @@ public class AppConfigMutationController {
         Long parentFormId = ((Number) input.get("parentFormId")).longValue();
         String code = (String) input.get("code");
         String type = (String) input.get("type");
+        boolean editable = Boolean.TRUE.equals(input.get("editable"));
 
-        mutationService.addNode(new AddNodeRequest(parentFormId, "DataFormElement", code, null));
-        store.reload();
-
-        if (type != null) {
+        return change(() -> {
+            mutationService.addNode(new AddNodeRequest(parentFormId, "DataFormElement", code, null));
             var parent = objectRepo.findById(parentFormId).orElseThrow();
             var element = objectRepo.findByParentObject(parent).stream()
                     .filter(e -> "DataFormElement".equals(e.getType().getCode()) && code.equals(e.getCode()))
-                    .findFirst().orElse(null);
-            if (element != null) {
+                    .reduce((first, second) -> second).orElse(null);
+            if (element == null) return;
+            if (type != null) {
                 mutationService.addNode(new AddNodeRequest(element.getId(), "DataFormElementType", code + "_type", type));
-                store.reload();
             }
-        }
-        return store.getAppConfig();
+            if (editable) {
+                mutationService.setChildValues(element.getId(), null,
+                        List.of(new ChildValue("Editable", "true", null)));
+            }
+        });
     }
 
     @MutationMapping
@@ -102,13 +127,13 @@ public class AppConfigMutationController {
 
         String elementCode = code != null ? code : objectRepo.findById(elementId).orElseThrow().getCode();
 
-        if (code != null) mutationService.updateNode(elementId, new UpdateNodeRequest(code, null));
-        if (type != null) upsertChild(elementId, "DataFormElementType", elementCode + "_type", type);
-        if (dataBinding != null) upsertChild(elementId, "DataBinding", dataBinding, null);
-        if (entityProviderRef != null) upsertChild(elementId, "EntityProviderRef", entityProviderRef, null);
-        if (entityRendererRef != null) upsertChild(elementId, "EntityRendererRef", entityRendererRef, null);
-
-        return reloadAndReturn();
+        return change(() -> {
+            if (code != null) mutationService.updateNode(elementId, new UpdateNodeRequest(code, null));
+            if (type != null) upsertChild(elementId, "DataFormElementType", elementCode + "_type", type);
+            if (dataBinding != null) upsertChild(elementId, "DataBinding", dataBinding, null);
+            if (entityProviderRef != null) upsertChild(elementId, "EntityProviderRef", entityProviderRef, null);
+            if (entityRendererRef != null) upsertChild(elementId, "EntityRendererRef", entityRendererRef, null);
+        });
     }
 
     @MutationMapping
@@ -119,10 +144,10 @@ public class AppConfigMutationController {
 
         String formCode = code != null ? code : objectRepo.findById(formId).orElseThrow().getCode();
 
-        if (code != null) mutationService.updateNode(formId, new UpdateNodeRequest(code, null));
-        if (entity != null) upsertChild(formId, "DataFormEntityType", formCode + "_entity", entity);
-
-        return reloadAndReturn();
+        return change(() -> {
+            if (code != null) mutationService.updateNode(formId, new UpdateNodeRequest(code, null));
+            if (entity != null) upsertChild(formId, "DataFormEntityType", formCode + "_entity", entity);
+        });
     }
 
     @MutationMapping
@@ -133,10 +158,10 @@ public class AppConfigMutationController {
 
         String providerCode = code != null ? code : objectRepo.findById(providerId).orElseThrow().getCode();
 
-        if (code != null) mutationService.updateNode(providerId, new UpdateNodeRequest(code, null));
-        if (entityType != null) upsertChild(providerId, "EntityProviderEntityType", providerCode + "_entityType", entityType);
-
-        return reloadAndReturn();
+        return change(() -> {
+            if (code != null) mutationService.updateNode(providerId, new UpdateNodeRequest(code, null));
+            if (entityType != null) upsertChild(providerId, "EntityProviderEntityType", providerCode + "_entityType", entityType);
+        });
     }
 
     @MutationMapping
@@ -148,26 +173,17 @@ public class AppConfigMutationController {
 
         String rendererCode = code != null ? code : objectRepo.findById(rendererId).orElseThrow().getCode();
 
-        if (code != null) mutationService.updateNode(rendererId, new UpdateNodeRequest(code, null));
-        if (entityType != null) upsertChild(rendererId, "EntityRendererEntityType", rendererCode + "_entityType", entityType);
-        if (template != null) upsertChild(rendererId, "EntityRendererTemplate", template, null);
-
-        return reloadAndReturn();
+        return change(() -> {
+            if (code != null) mutationService.updateNode(rendererId, new UpdateNodeRequest(code, null));
+            if (entityType != null) upsertChild(rendererId, "EntityRendererEntityType", rendererCode + "_entityType", entityType);
+            if (template != null) upsertChild(rendererId, "EntityRendererTemplate", template, null);
+        });
     }
 
     // ── Helper ──────────────────────────────────────────────────
 
+    /** Sets one single-value child (an empty value deletes it); see setChildValues. */
     private void upsertChild(Long parentId, String typeCode, String code, String enumValue) {
-        var parent = objectRepo.findById(parentId).orElseThrow();
-        var existing = objectRepo.findByParentObject(parent).stream()
-                .filter(e -> typeCode.equals(e.getType().getCode()))
-                .findFirst().orElse(null);
-
-        if (existing != null) {
-            String updateCode = enumValue == null ? code : null;
-            mutationService.updateNode(existing.getId(), new UpdateNodeRequest(updateCode, enumValue));
-        } else {
-            mutationService.addNode(new AddNodeRequest(parentId, typeCode, code, enumValue));
-        }
+        mutationService.setChildValues(parentId, null, List.of(new ChildValue(typeCode, code, enumValue)));
     }
 }

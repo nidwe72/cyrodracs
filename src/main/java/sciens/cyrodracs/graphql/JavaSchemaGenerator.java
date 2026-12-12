@@ -189,6 +189,8 @@ public class JavaSchemaGenerator {
             if (clazz == double.class || clazz == Double.class) return "Float";
             if (clazz == float.class || clazz == Float.class) return "Float";
             if (clazz == YearMonth.class) return "YearMonth";
+            // Any value (e.g. ElementState.value) → JSON
+            if (clazz == Object.class) return "JSON";
 
             // Enums
             if (clazz.isEnum()) {

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.DataFormElementType;
@@ -16,6 +17,7 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,14 +45,14 @@ class AppConfigTreeBuilderTest {
 
     @Test
     void returnsNullWhenNoObjectsExist() {
-        when(objectRepo.findAll()).thenReturn(List.of());
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(List.of());
         assertNull(builder.buildTree());
     }
 
     @Test
     void returnsRootWithNoDataFormsWhenOnlyRootExists() {
         AppConfigObjectEntity root = objectEntity(1L, appConfigType, "default", null);
-        when(objectRepo.findAll()).thenReturn(List.of(root));
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(List.of(root));
 
         AppConfig config = builder.buildTree();
 
@@ -79,7 +81,7 @@ class AppConfigTreeBuilderTest {
         AppConfigObjectEntity elem3 = objectEntity(8L, dataFormElementType, "keyword", form2);
         AppConfigObjectEntity elem3Type = enumTypeEntity(9L, dataFormElementEnumType, "keyword_type", elem3, "INPUT_STRING");
 
-        when(objectRepo.findAll()).thenReturn(
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(
                 List.of(root, form1, form2, elem1, elem1Type, elem2, elem2Type, elem3, elem3Type));
 
         AppConfig config = builder.buildTree();
@@ -115,7 +117,7 @@ class AppConfigTreeBuilderTest {
         AppConfigObjectEntity elem = objectEntity(3L, dataFormElementType, "field1", form);
         // No DataFormElementType child added
 
-        when(objectRepo.findAll()).thenReturn(List.of(root, form, elem));
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(List.of(root, form, elem));
 
         AppConfig config = builder.buildTree();
         assertNull(config.getDataForms().get("myForm").getElements().get("field1").getType());

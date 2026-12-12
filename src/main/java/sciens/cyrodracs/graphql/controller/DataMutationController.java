@@ -5,7 +5,7 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.DataFormData;
 import sciens.cyrodracs.appconfig.PendingChild;
-import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
+import sciens.cyrodracs.appconfig.service.DataFormSaveService;
 import sciens.cyrodracs.appconfig.service.GridDataService;
 import sciens.cyrodracs.appconfig.service.ViewDataService;
 import sciens.cyrodracs.camera.*;
@@ -17,20 +17,20 @@ import java.util.Map;
 @Controller
 public class DataMutationController {
 
-    private final DataFormPersistenceService persistenceService;
+    private final DataFormSaveService saveService;
     private final ViewDataService viewDataService;
     private final GridDataService gridDataService;
     private final CameraRepository cameraRepo;
     private final CameraProducerRepository producerRepo;
     private final CameraLensMountRepository lensMountRepo;
 
-    public DataMutationController(DataFormPersistenceService persistenceService,
+    public DataMutationController(DataFormSaveService saveService,
                                    ViewDataService viewDataService,
                                    GridDataService gridDataService,
                                    CameraRepository cameraRepo,
                                    CameraProducerRepository producerRepo,
                                    CameraLensMountRepository lensMountRepo) {
-        this.persistenceService = persistenceService;
+        this.saveService = saveService;
         this.viewDataService = viewDataService;
         this.gridDataService = gridDataService;
         this.cameraRepo = cameraRepo;
@@ -52,9 +52,7 @@ public class DataMutationController {
                 data.setPendingChildren(pendingRaw.stream().map(this::toPendingChild).toList());
             }
 
-            DataFormData saved = data.getPendingChildren() != null && !data.getPendingChildren().isEmpty()
-                    ? persistenceService.saveWithChildren(data)
-                    : persistenceService.save(data);
+            DataFormData saved = saveService.save(data);
 
             return Map.of("success", true, "data", saved);
         } catch (Exception e) {

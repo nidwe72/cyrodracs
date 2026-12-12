@@ -214,6 +214,16 @@ public class AppConfigTypeSeeder {
         ensureType("VisibilityExpressionRef", visibilityRuleType, "expressionRef", false, false,
                 "java.lang.String");
 
+        // Editability (F1): a stored value per element, or a rule
+        boolean editableIsNew = typeRepo.findByCode("Editable").isEmpty();
+        AppConfigTypeEntity editableType = ensureType("Editable", dataFormElementType, "editable", false, false,
+                "java.lang.Boolean");
+        AppConfigTypeEntity editabilityRuleType = ensureType("EditabilityRule", dataFormElementType,
+                "editabilityRule", false, false, "sciens.cyrodracs.appconfig.EditabilityRule");
+        ensureType("EditabilityExpressionRef", editabilityRuleType, "expressionRef", false, false,
+                "java.lang.String");
+        if (editableIsNew) migrateEditable(dataFormElementType, editableType);
+
         // FilterNode.expressionRef
         ensureType("FilterExpressionRef", filterNodeType, "expressionRef", false, false,
                 "java.lang.String");
@@ -237,6 +247,30 @@ public class AppConfigTypeSeeder {
 
         ensureType("ExpressionDescription", expressionType, "description", false, false,
                 "java.lang.String");
+    }
+
+    /**
+     * Runs once per database, when the type {@code Editable} is created
+     * (F1): every existing form element gets an explicit value that keeps
+     * its behaviour so far: editable, except dotted bindings, which were
+     * read-only. New elements start as not editable.
+     */
+    private void migrateEditable(AppConfigTypeEntity elementType, AppConfigTypeEntity editableType) {
+        for (AppConfigObjectEntity element : objectRepo.findAll()) {
+            if (element.getType() == null || !element.getType().getId().equals(elementType.getId())) continue;
+            String binding = element.getCode();
+            for (AppConfigObjectEntity child : objectRepo.findByParentObject(element)) {
+                if (child.getType() != null && "DataBinding".equals(child.getType().getCode())
+                        && child.getCode() != null && !child.getCode().isEmpty()) {
+                    binding = child.getCode();
+                }
+            }
+            AppConfigObjectEntity value = new AppConfigObjectEntity();
+            value.setType(editableType);
+            value.setParentObject(element);
+            value.setCode(binding != null && binding.contains(".") ? "false" : "true");
+            objectRepo.save(value);
+        }
     }
 
     private AppConfigTypeEntity ensureType(String code, AppConfigTypeEntity parent,

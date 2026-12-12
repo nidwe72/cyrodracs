@@ -6,7 +6,6 @@ public class ColumnFilterMeta {
 
     private String columnKey;
     private ColumnFilterType filterType;
-    private String entityProviderRef;
     private String entityRendererRef;
     private List<String> enumValues;
     /** CF3.4.5 — surfaces the column's restrictByVisibleRows flag to the
@@ -20,9 +19,6 @@ public class ColumnFilterMeta {
 
     public ColumnFilterType getFilterType() { return filterType; }
     public void setFilterType(ColumnFilterType filterType) { this.filterType = filterType; }
-
-    public String getEntityProviderRef() { return entityProviderRef; }
-    public void setEntityProviderRef(String entityProviderRef) { this.entityProviderRef = entityProviderRef; }
 
     public String getEntityRendererRef() { return entityRendererRef; }
     public void setEntityRendererRef(String entityRendererRef) { this.entityRendererRef = entityRendererRef; }

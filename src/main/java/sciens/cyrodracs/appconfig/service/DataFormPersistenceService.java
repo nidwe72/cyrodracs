@@ -1,6 +1,9 @@
 package sciens.cyrodracs.appconfig.service;
 
 import jakarta.persistence.EntityManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import sciens.cyrodracs.appconfig.value.FormValues;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.AppConfig;
@@ -10,6 +13,9 @@ import sciens.cyrodracs.appconfig.DataFormData;
 import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.EntityProvider;
+import sciens.cyrodracs.appconfig.FilterNode;
+import sciens.cyrodracs.appconfig.FilterNodeType;
+import sciens.cyrodracs.appconfig.FilterOperator;
 import sciens.cyrodracs.appconfig.PendingChild;
 import sciens.cyrodracs.expression.ExpressionContext;
 
@@ -25,15 +31,26 @@ import java.util.Map;
 @Service
 public class DataFormPersistenceService {
 
+    private static final Logger log = LoggerFactory.getLogger(DataFormPersistenceService.class);
+
     private final AppConfigStore appConfigStore;
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
+    private final ColumnRenderer columnRenderer;
+
+    private sciens.cyrodracs.expression.ExpressionResolver expressionResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExpressionResolver(sciens.cyrodracs.expression.ExpressionResolver expressionResolver) {
+        this.expressionResolver = expressionResolver;
+    }
 
     public DataFormPersistenceService(AppConfigStore appConfigStore, EntityManager entityManager,
-                                      FilterExecutor filterExecutor) {
+                                      FilterExecutor filterExecutor, ColumnRenderer columnRenderer) {
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
+        this.columnRenderer = columnRenderer;
     }
 
     @Transactional
@@ -81,13 +98,81 @@ public class DataFormPersistenceService {
 
         applyValues(entity, form, data.getValues());
         checkMandatoryFields(entity, form);
-        checkFilteredEntitySelectValues(entity, form);
+        // The filtered selects were checked before, by checkBeforeSave
         checkUniqueConstraints(entity, entityClass, data.getEntityId());
         entity = entityManager.merge(entity);
 
         Long persistedId = getId(entity);
         data.setEntityId(persistedId);
         return data;
+    }
+
+    /**
+     * Checks the selected values of filtered selects before a save, in its
+     * own read-only transaction (bug-fix plan B4): the filter expressions
+     * get a temporary record built from the form values, never the record
+     * that is saved, and cannot change data. Pending child rows are
+     * checked too, with the (unsaved) parent as their bound value. Called
+     * by {@link DataFormSaveService} before {@link #save} /
+     * {@link #saveWithChildren}; a second transaction inside the save is
+     * not possible with the single SQLite connection.
+     */
+    @Transactional(readOnly = true)
+    public void checkBeforeSave(DataFormData data) {
+        try {
+            checkRecord(data.getDataFormCode(), data.getEntityId(), data.getValues(),
+                    data.getPendingChildren(), null, null);
+        } finally {
+            // Nothing of the temporary records may stay in the context
+            entityManager.clear();
+        }
+    }
+
+    private static Object newInstance(Class<?> entityClass) {
+        try {
+            return entityClass.getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException("Cannot instantiate " + entityClass.getName(), e);
+        }
+    }
+
+    private void checkRecord(String formCode, Long entityId, Map<String, Object> values,
+                             List<PendingChild> children, String boundField, Object boundParent) {
+        DataForm form = resolveDataForm(formCode);
+        Class<?> entityClass = resolveEntityClass(form);
+        Object entity;
+        if (entityId != null) {
+            entity = entityManager.find(entityClass, entityId);
+            if (entity == null) return; // reported by the save
+            // The form values are applied to the loaded record (lazy relations
+            // keep working). It is never written: the transaction is read-only
+            // (no flush) and the context is cleared afterwards.
+        } else {
+            entity = newInstance(entityClass);
+        }
+        if (values != null) {
+            // Editability rules see the stored record; a new record (a
+            // pending grid row too) has none, so they see it as the form
+            // values would make it, like the form's evaluation does.
+            Object ruleRecord = entity;
+            if (entityId == null) {
+                ruleRecord = newInstance(entityClass);
+                Map<String, Object> asTyped = new java.util.LinkedHashMap<>(values);
+                if (boundField != null) asTyped.put(boundField, boundParent);
+                applyValues(ruleRecord, form, asTyped);
+            }
+            dropValuesOfLockedElements(form, ruleRecord, values);
+        }
+        Map<String, Object> effective = new java.util.LinkedHashMap<>(values == null ? Map.of() : values);
+        if (boundField != null) effective.put(boundField, boundParent);
+        applyValues(entity, form, effective);
+        checkFilteredEntitySelectValues(entity, form, effective);
+        if (children != null) {
+            for (PendingChild child : children) {
+                checkRecord(child.getDataFormCode(), null, child.getValues(), child.getPendingChildren(),
+                        child.getContextBindingTarget(), entity);
+            }
+        }
     }
 
     @Transactional(readOnly = true)
@@ -108,9 +193,11 @@ public class DataFormPersistenceService {
         for (var entry : form.getElements().entrySet()) {
             // Skip GRID elements — they don't bind to entity fields
             if (entry.getValue().getType() == DataFormElementType.GRID) continue;
+            // A dotted path (producer.foundationYear) is read through the
+            // relation; an empty step gives null.
             String fieldCode = entry.getKey();
-            String bindingPath = resolveBindingPath(form, fieldCode);
-            Object value = getProperty(entity, bindingPath);
+            Object value = FormValues.toClient(
+                    columnRenderer.resolveValue(entity, entry.getValue().bindingPath()));
             data.getValues().put(fieldCode, value);
         }
         return data;
@@ -141,11 +228,21 @@ public class DataFormPersistenceService {
 
     private void applyValues(Object entity, DataForm form, Map<String, Object> values) {
         for (Map.Entry<String, Object> entry : values.entrySet()) {
-            // Skip GRID elements — they don't bind to entity fields
             DataFormElement element = form.getElements().get(entry.getKey());
-            if (element != null && element.getType() == DataFormElementType.GRID) continue;
+            // Not writable (GRID, dotted binding): dropped. The frontend never
+            // sends such fields; an old or foreign client might.
+            if (element != null && !element.canWrite()) {
+                log.debug("Form '{}': value for read-only element '{}' ignored",
+                        form.getCode(), entry.getKey());
+                continue;
+            }
+            if (element == null && entry.getKey().contains(".")) {
+                log.debug("Form '{}': value for dotted key '{}' ignored", form.getCode(), entry.getKey());
+                continue;
+            }
             String bindingPath = resolveBindingPath(form, entry.getKey());
-            setProperty(entity, bindingPath, entry.getValue());
+            Object value = FormValues.isBlank(entry.getValue()) ? null : entry.getValue();
+            setProperty(entity, bindingPath, value);
         }
     }
 
@@ -156,11 +253,11 @@ public class DataFormPersistenceService {
         for (var entry : form.getElements().entrySet()) {
             DataFormElement element = entry.getValue();
             if (!element.isMandatory()) continue;
-            if (element.getType() == DataFormElementType.GRID) continue;
+            if (!element.canWrite()) continue;
 
             String bindingPath = resolveBindingPath(form, entry.getKey());
             Object value = getProperty(entity, bindingPath);
-            if (value == null) {
+            if (FormValues.isBlank(value)) {
                 throw new IllegalArgumentException(
                         "Field '" + entry.getKey() + "' is mandatory and must not be empty");
             }
@@ -168,33 +265,58 @@ public class DataFormPersistenceService {
     }
 
     /**
-     * For each ENTITY_SELECT element whose EntityProvider has a filterInjectableRef,
-     * re-runs the FilterInjectable and verifies the selected value is in the result set.
-     * Skips if the field value is null (allowed unless mandatory, which is checked separately).
+     * Elements with an editability rule (F1): the rule decides for this
+     * record (an existing one as stored, before the form values are
+     * applied; a new one as the form values make it). A value sent
+     * for an element that is not editable is dropped from {@code values},
+     * so the save that follows does not write it (debug log only).
      */
-    private void checkFilteredEntitySelectValues(Object entity, DataForm form) {
+    private void dropValuesOfLockedElements(DataForm form, Object storedRecord, Map<String, Object> values) {
+        for (DataFormElement element : form.getElements().values()) {
+            if (element.getEditabilityRule() == null || !values.containsKey(element.getCode())) continue;
+            String ref = element.getEditabilityRule().getExpressionRef();
+            boolean editable = false;
+            if (ref != null && expressionResolver != null) {
+                ExpressionContext context = new ExpressionContext();
+                context.put("editor", storedRecord);
+                context.put("formState", formState(values));
+                editable = Boolean.TRUE.equals(expressionResolver.resolveBoolean(ref, context));
+            }
+            if (!editable) {
+                log.debug("Form '{}': value for element '{}' dropped, not editable for this record",
+                        form.getCode(), element.getCode());
+                values.remove(element.getCode());
+            }
+        }
+    }
+
+    /**
+     * For each ENTITY_SELECT element whose entity provider filters by an
+     * expression, checks that the selected record is among the provider's
+     * rows for this record: one query with the selected id added to the
+     * filter. Skips an empty value (mandatory is checked separately) and a
+     * value that is the unsaved parent of a pending row.
+     */
+    private void checkFilteredEntitySelectValues(Object entity, DataForm form, Map<String, Object> values) {
         AppConfig config = appConfigStore.getAppConfig();
         if (config == null) return;
 
         for (var entry : form.getElements().entrySet()) {
             DataFormElement element = entry.getValue();
             if (element.getType() != DataFormElementType.ENTITY_SELECT) continue;
+            if (!element.canWrite()) continue;
             if (element.getEntityProviderRef() == null) continue;
 
             EntityProvider provider = config.getEntityProviders().get(element.getEntityProviderRef());
-            if (provider == null || provider.getFilterInjectableRef() == null) continue;
+            if (provider == null || !ConfigIntegrityChecker.usesExpression(provider)) continue;
 
             String bindingPath = resolveBindingPath(form, entry.getKey());
-            Object fieldValue = getProperty(entity, bindingPath);
-            if (fieldValue == null) continue; // null is allowed (checked by mandatory separately)
+            Object selectedId = getProperty(entity, bindingPath);
+            if (selectedId == null) continue;
 
-            // fieldValue is either a JPA entity (from applyValues) or an ID
-            Long selectedId = (fieldValue instanceof Long) ? (Long) fieldValue : getId(fieldValue);
-
-            // Build ExpressionContext from the entity being saved
             ExpressionContext context = new ExpressionContext();
             context.put("editor", entity);
-            context.put("formState", Map.of());
+            context.put("formState", formState(values));
 
             Class<?> providerEntityClass;
             try {
@@ -203,18 +325,31 @@ public class DataFormPersistenceService {
                 continue;
             }
 
-            FilterExecutor.PagedResult result = filterExecutor.executePagedQuery(
-                    provider, providerEntityClass, 0, Integer.MAX_VALUE, context);
+            FilterNode isSelected = new FilterNode();
+            isSelected.setType(FilterNodeType.COMPARISON);
+            isSelected.setField("id");
+            isSelected.setOperator(FilterOperator.EQUALS);
+            isSelected.setValue(selectedId.toString());
 
-            boolean found = result.items().stream()
-                    .anyMatch(item -> selectedId.equals(getId(item)));
-
-            if (!found) {
+            long found = filterExecutor.executePagedQuery(provider, providerEntityClass, 0, 1,
+                    context, isSelected, null).totalCount();
+            if (found == 0) {
                 throw new IllegalArgumentException(
                         "Selected value for '" + entry.getKey()
                         + "' is not valid for the current context");
             }
         }
+    }
+
+    /** The form values as text, as expressions read them ({@code getFormValue}). */
+    private static Map<String, String> formState(Map<String, Object> values) {
+        Map<String, String> state = new java.util.LinkedHashMap<>();
+        values.forEach((k, v) -> {
+            if (v == null) return;
+            Object plain = FormValues.toClient(v);
+            if (plain != null) state.put(k, plain.toString());
+        });
+        return state;
     }
 
     /**
@@ -314,6 +449,18 @@ public class DataFormPersistenceService {
     }
 
     private void setProperty(Object entity, String fieldName, Object value) {
+        int dot = fieldName.lastIndexOf('.');
+        if (dot > 0) {
+            // An editable dotted binding writes through to the related record
+            // (F1); with an empty step there is nothing to write to.
+            Object owner = columnRenderer.resolveValue(entity, fieldName.substring(0, dot));
+            if (owner == null) {
+                log.debug("No related record for '{}': value not written", fieldName);
+                return;
+            }
+            setProperty(owner, fieldName.substring(dot + 1), value);
+            return;
+        }
         String setterName = "set" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
         for (Method method : entity.getClass().getMethods()) {
             if (method.getName().equals(setterName) && method.getParameterCount() == 1) {
@@ -338,6 +485,9 @@ public class DataFormPersistenceService {
     }
 
     private Object getProperty(Object entity, String fieldName) {
+        if (fieldName.contains(".")) {
+            return FormValues.toClient(columnRenderer.resolveValue(entity, fieldName));
+        }
         String getterName = "get" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
         for (Method method : entity.getClass().getMethods()) {
             if (method.getName().equals(getterName) && method.getParameterCount() == 0) {
@@ -370,6 +520,8 @@ public class DataFormPersistenceService {
 
     private Object resolveRelatedEntity(Class<?> entityClass, Object idValue) {
         if (idValue == null) return null;
+        // A record itself (the unsaved parent of a pending row, in the check)
+        if (entityClass.isInstance(idValue)) return idValue;
         Long id = Long.valueOf(idValue.toString());
         Object related = entityManager.find(entityClass, id);
         if (related == null) {
@@ -389,21 +541,6 @@ public class DataFormPersistenceService {
     }
 
     private Object convertValue(Object value, Class<?> targetType) {
-        if (value == null) return null;
-        if (targetType.isInstance(value)) return value;
-        if (targetType == String.class) return value.toString();
-        if (targetType == Long.class || targetType == long.class) return Long.valueOf(value.toString());
-        if (targetType == Integer.class || targetType == int.class) return Integer.valueOf(value.toString());
-        if (targetType == Double.class || targetType == double.class) return Double.valueOf(value.toString());
-        if (targetType == Boolean.class || targetType == boolean.class) return Boolean.valueOf(value.toString());
-        if (targetType == YearMonth.class) {
-            String s = value.toString();
-            // Accept full date (yyyy-MM-dd) by truncating to yyyy-MM
-            if (s.length() > 7 && s.charAt(4) == '-' && s.charAt(7) == '-') {
-                s = s.substring(0, 7);
-            }
-            return YearMonth.parse(s);
-        }
-        return value;
+        return sciens.cyrodracs.appconfig.value.ValueConverter.convert(value, targetType);
     }
 }

@@ -34,7 +34,7 @@ class VisibilityEvaluationEndToEndTest {
     }
 
     @Test
-    @Transactional
+    @Transactional(readOnly = true) // expressions run only in read-only transactions (B4)
     void mountElementHiddenWhenNoProducer() {
         Map<String, ElementState> result = evaluationService.evaluate(
                 "camera", null, "cameraProducer", Map.of());
@@ -45,7 +45,7 @@ class VisibilityEvaluationEndToEndTest {
     }
 
     @Test
-    @Transactional
+    @Transactional(readOnly = true) // expressions run only in read-only transactions (B4)
     void mountElementVisibleWhenProducerSelected() {
         CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
 
@@ -61,7 +61,7 @@ class VisibilityEvaluationEndToEndTest {
     }
 
     @Test
-    @Transactional
+    @Transactional(readOnly = true) // expressions run only in read-only transactions (B4)
     void initialLoadEvaluatesAllElementsWithRules() {
         // changedElement = null → initial load
         CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
@@ -80,7 +80,7 @@ class VisibilityEvaluationEndToEndTest {
     }
 
     @Test
-    @Transactional
+    @Transactional(readOnly = true) // expressions run only in read-only transactions (B4)
     void initialLoadWithEmptyFormStateHidesMount() {
         Map<String, ElementState> result = evaluationService.evaluate(
                 "camera", null, null, Map.of());

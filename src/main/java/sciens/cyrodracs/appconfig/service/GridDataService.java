@@ -99,7 +99,8 @@ public class GridDataService {
         Class<?> gridEntityClass = resolveClass(provider.getEntityType().getFqcn());
         int offset = page * pageSize;
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
-                provider, gridEntityClass, offset, pageSize, context, userFilter, userSort);
+                provider, gridEntityClass, offset, pageSize, context, userFilter,
+                FilterExecutor.sortByShownText(userSort, element.getTableColumns(), config.getEntityRenderers()));
 
         // Baseline count for the row-count badge (gridElement.md G1.6.9).
         // When userFilter is null, baseline equals totalCount (no second query
