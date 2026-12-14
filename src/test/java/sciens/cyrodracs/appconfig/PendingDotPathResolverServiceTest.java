@@ -88,7 +88,7 @@ class PendingDotPathResolverServiceTest {
         assertEquals(0, r.getPendingRowIndex());
         assertEquals("cameraLensMount.producer", r.getColumnKey());
         assertNotNull(r.getLeafId(), "Leaf id must resolve to ZeissIkon's id");
-        assertEquals("ZeissIkon", r.getDisplayValue(),
+        assertEquals("Zeiss Ikon", r.getDisplayValue(),
                 "Display rendered via producerCaption — M42's inventor is ZeissIkon");
     }
 
@@ -168,9 +168,9 @@ class PendingDotPathResolverServiceTest {
         var byIndex = new java.util.HashMap<Integer, ResolvedDotPathValue>();
         for (var r : results) byIndex.put(r.getPendingRowIndex(), r);
 
-        assertEquals("ZeissIkon", byIndex.get(0).getDisplayValue(),
+        assertEquals("Zeiss Ikon", byIndex.get(0).getDisplayValue(),
                 "Row 0 → M42 → ZeissIkon");
-        assertEquals("Fuji", byIndex.get(1).getDisplayValue(),
+        assertEquals("Fujifilm", byIndex.get(1).getDisplayValue(),
                 "Row 1 → X-Mount → Fuji");
     }
 

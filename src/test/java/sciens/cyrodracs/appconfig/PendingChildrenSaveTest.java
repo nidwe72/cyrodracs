@@ -97,7 +97,7 @@ class PendingChildrenSaveTest {
         assertNotNull(saved.getEntityId());
         createdProducers.add(saved.getEntityId());
         assertEquals(name, producers.findById(saved.getEntityId()).orElseThrow().getName());
-        assertEquals(List.of("K-mount", "M42"), mountsOf(saved.getEntityId()),
+        assertEquals(List.of("M42", "Pentax K"), mountsOf(saved.getEntityId()),
                 "both children got the new producer through the table's parentReference");
     }
 

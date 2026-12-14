@@ -82,7 +82,7 @@ class EditabilityTest {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("e2eName", cameras.findById(1L).orElseThrow().getName());
         values.put("e2eProducer", 2L);
-        values.put("e2eProducerFounded", "1889-02");
+        values.put("e2eProducerFounded", "1890");
         DataFormData data = new DataFormData();
         data.setDataFormCode("e2eFields");
         data.setEntityId(1L);
@@ -90,7 +90,7 @@ class EditabilityTest {
 
         tx.executeWithoutResult(status -> {
             persistence.save(data);
-            assertEquals(YearMonth.of(1889, 2), producers.findById(2L).orElseThrow().getFoundationYear());
+            assertEquals(1890, producers.findById(2L).orElseThrow().getCompany().getFoundedYear());
             status.setRollbackOnly(); // keep the test data unchanged
         });
         assertEquals(YearMonth.of(1889, 1), producers.findById(2L).orElseThrow().getFoundationYear());

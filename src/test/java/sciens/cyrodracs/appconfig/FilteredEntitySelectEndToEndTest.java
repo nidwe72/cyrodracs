@@ -81,12 +81,12 @@ class FilteredEntitySelectEndToEndTest {
                 "mountsForCamera", "mountMappingCaption",
                 "camera", null, formState);
 
-        // Pentax has 2 mappings: M42 and K-mount
+        // Pentax has 2 mappings: M42 and Pentax K
         assertEquals(2, options.size(), "Pentax should have 2 lens mount mappings");
 
         List<String> labels = options.stream().map(EntityOption::getLabel).toList();
-        assertTrue(labels.stream().anyMatch(l -> l.contains("K-mount")),
-                "Should contain K-mount: " + labels);
+        assertTrue(labels.stream().anyMatch(l -> l.contains("Pentax K")),
+                "Should contain Pentax K: " + labels);
         assertTrue(labels.stream().anyMatch(l -> l.contains("M42")),
                 "Should contain M42: " + labels);
     }

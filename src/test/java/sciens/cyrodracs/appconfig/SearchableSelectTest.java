@@ -68,6 +68,12 @@ class SearchableSelectTest {
         assertFalse(producers.isSearchable());
         assertEquals(13, producers.getOptions().size());
         assertNull(producers.getTotalCount());
+        // renderer cameraProducerName on the company (V0011): years only
+        // when the company has them, "Now" without a closing year
+        List<String> labels = producers.getOptions().stream().map(o -> o.getLabel()).toList();
+        assertTrue(labels.contains("testCP001"), labels.toString());
+        assertTrue(labels.contains("Ernemann (1889-1926)"), labels.toString());
+        assertTrue(labels.contains("Mamiya (1940-Now)"), labels.toString());
     }
 
     @Test

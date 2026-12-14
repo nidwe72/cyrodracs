@@ -119,7 +119,7 @@ class PickerCandidatesEndToEndTest {
         Set<String> labels = result.getItems().stream()
                 .map(PickerCandidate::getLabel)
                 .collect(Collectors.toSet());
-        assertEquals(Set.of("ZeissIkon", "Fuji"), labels);
+        assertEquals(Set.of("Zeiss Ikon", "Fujifilm"), labels);
     }
 
     /**
@@ -155,7 +155,7 @@ class PickerCandidatesEndToEndTest {
 
         assertEquals(1, result.getTotalCount(),
                 "CF3.4.3 inner DISTINCT should respect otherUserFilters: M42's only inventor is ZeissIkon");
-        assertEquals("ZeissIkon", result.getItems().get(0).getLabel());
+        assertEquals("Zeiss Ikon", result.getItems().get(0).getLabel());
     }
 
     /**
@@ -230,7 +230,7 @@ class PickerCandidatesEndToEndTest {
                 null, fuji.getId());
 
         assertEquals(1, result.getTotalCount());
-        assertEquals("Fuji", result.getItems().get(0).getLabel());
+        assertEquals("Fujifilm", result.getItems().get(0).getLabel());
     }
 
     /**
@@ -281,7 +281,7 @@ class PickerCandidatesEndToEndTest {
         // ZeissIkon's foundationYear is 1926. Only Fuji matches "1934".
         assertEquals(1, result.getTotalCount(),
                 "searchFields[foundationYear] should match Fuji even though the template only shows name");
-        assertEquals("Fuji", result.getItems().get(0).getLabel());
+        assertEquals("Fujifilm", result.getItems().get(0).getLabel());
     }
 
     // ─── CF3.4.4 — Pending Rows in the Picker Candidate Set ────────────────
@@ -345,7 +345,7 @@ class PickerCandidatesEndToEndTest {
         // M42 was invented by ZeissIkon; X-Mount was invented by Fuji.
         assertEquals(2, result.getTotalCount(),
                 "Dot-path augmentation: backend walks .producer to yield 2 inventors");
-        assertTrue(labels.contains("ZeissIkon") && labels.contains("Fuji"),
+        assertTrue(labels.contains("Zeiss Ikon") && labels.contains("Fujifilm"),
                 "Picker should surface ZeissIkon and Fuji as inventors: " + labels);
     }
 

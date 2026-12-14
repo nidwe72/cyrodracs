@@ -37,9 +37,9 @@ class FormValuesEndToEndTest {
 
     @Test
     void dottedBindingIsLoadedThroughTheRelation() {
-        // camera 1: producer Mamiya, founded 1940-05
+        // camera 1: producer Mamiya, its company founded 1940 (lens data)
         DataFormData data = persistence.load("e2eFields", 1L);
-        assertEquals(YearMonth.of(1940, 5), data.getValues().get("e2eProducerFounded"));
+        assertEquals(1940, data.getValues().get("e2eProducerFounded"));
         assertEquals(1L, data.getValues().get("e2eProducer"));
     }
 
@@ -50,7 +50,7 @@ class FormValuesEndToEndTest {
         ElementState founded = states.get("e2eProducerFounded");
         assertNotNull(founded);
         assertTrue(founded.isHasValue());
-        assertEquals(YearMonth.of(1889, 1), founded.getValue());
+        assertEquals(1889, founded.getValue(), "Ernemann's company");
     }
 
     @Test

@@ -48,7 +48,7 @@ class LensDataTest {
     @Test
     void sampleLenses() {
         CameraLens nikkor = lens("lens:af-nikkor-50mm-f1.4-1986@nikon-f");
-        assertEquals("F-Mount", nikkor.getMount().getName(), "matched to the existing mount");
+        assertEquals("Nikon F", nikkor.getMount().getName(), "the existing F-Mount, renamed in V0011");
         assertEquals(MountCertainty.CERTAIN, nikkor.getMountCertainty());
         CameraLensModel m = nikkor.getModel();
         assertEquals("AF Nikkor 50 mm f/1.4", m.getName());
