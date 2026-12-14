@@ -1,0 +1,138 @@
+package sciens.cyrodracs.camera;
+
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The lens entities of phase L1 (lenses.md L3) against the schema of
+ * migration V0007: a company with a name and both roles, a model and a lens
+ * with every new field and enum are saved, read back from the database and
+ * rolled back. Enums are stored by name (EnumType.STRING).
+ */
+@SpringBootTest
+@Transactional
+class LensEntitiesRoundTripTest {
+
+    @Autowired EntityManager em;
+    @Autowired CameraLensMountRepository mounts;
+    @Autowired CameraProducerRepository producers;
+
+    @Test
+    void aLensWithItsModelProducerAndCompanySurvivesARoundTrip() {
+        PhotoEquipmentCompany company = new PhotoEquipmentCompany();
+        company.setName("Test Optik");
+        company.setFullName("Test Optik (Testwerk)");
+        company.setFoundedYear(1919);
+        company.setSourceKey("maker:test-optik");
+        em.persist(company);
+
+        CompanyName name = new CompanyName();
+        name.setCompany(company);
+        name.setName("Testwerk K.K.");
+        name.setFromYear(1919);
+        name.setToYear(1946);
+        em.persist(name);
+
+        CameraLensProducer lensProducer = new CameraLensProducer();
+        lensProducer.setCompany(company);
+        lensProducer.setFromYear(1932);
+        em.persist(lensProducer);
+
+        CameraLensMount mount = mounts.findAll().get(0);
+        mount.setKind(CameraLensMountKind.BAYONET);
+        mount.setFlangeMm(46.5);
+        mount.setFromYear(1959);
+        mount.setSourceKey("mount:test-bayonet");
+
+        CameraProducer cameraRole = producers.findAll().get(0);
+        cameraRole.setCompany(company);
+        cameraRole.setFromYear(1948);
+
+        CameraLensModel model = new CameraLensModel();
+        model.setProducer(lensProducer);
+        model.setName("Test-Nikkor 50");
+        model.setFocal("50");
+        model.setFocalMin(50.0);
+        model.setFocalMax(50.0);
+        model.setAperture("1.4");
+        model.setApertureMin(1.4);
+        model.setApertureMax(16.0);
+        model.setKind(CameraLensKind.NORMAL);
+        model.setYear(1962);
+        model.setYearTo(1977);
+        model.setElementsGroups("7/5");
+        model.setMilestone(true);
+        model.setDoubtful(false);
+        model.setSourceKey("lens:test-50");
+        em.persist(model);
+
+        CameraLens lens = new CameraLens();
+        lens.setModel(model);
+        lens.setMount(mount);
+        lens.setMountCertainty(MountCertainty.PARTLY);
+        lens.setSourceKey("lens:test-50@test-bayonet");
+        em.persist(lens);
+
+        em.flush();
+        em.clear();
+
+        CameraLens back = em.find(CameraLens.class, lens.getId());
+        assertEquals(MountCertainty.PARTLY, back.getMountCertainty());
+        assertEquals("lens:test-50@test-bayonet", back.getSourceKey());
+        assertEquals(CameraLensMountKind.BAYONET, back.getMount().getKind());
+        assertEquals(46.5, back.getMount().getFlangeMm());
+        assertEquals("mount:test-bayonet", back.getMount().getSourceKey());
+
+        CameraLensModel m = back.getModel();
+        assertEquals("Test-Nikkor 50", m.getName());
+        assertEquals(CameraLensKind.NORMAL, m.getKind());
+        assertEquals(1.4, m.getApertureMin());
+        assertEquals(1962, m.getYear());
+        assertEquals(1977, m.getYearTo());
+        assertEquals("7/5", m.getElementsGroups());
+        assertTrue(m.getMilestone());
+        assertFalse(m.getDoubtful());
+        assertEquals("Test Optik (Testwerk)", m.getProducer().getCompany().getFullName());
+        assertEquals(1932, m.getProducer().getFromYear());
+
+        CameraProducer role = em.find(CameraProducer.class, cameraRole.getId());
+        assertEquals(company.getId(), role.getCompany().getId());
+        assertEquals(1948, role.getFromYear());
+        assertNotNull(role.getName(), "the old producer fields stay until L3c");
+
+        assertEquals("Testwerk K.K.", em.find(CompanyName.class, name.getId()).getName());
+
+        // Enums are stored by name (EnumValuesService needs that)
+        assertEquals("PARTLY", em.createNativeQuery(
+                "select mount_certainty from camera_lens where id = " + lens.getId()).getSingleResult());
+        assertEquals("NORMAL", em.createNativeQuery(
+                "select kind from camera_lens_model where id = " + model.getId()).getSingleResult());
+    }
+
+    @Test
+    void oneLensPerModelAndMount() {
+        CameraLensModel model = new CameraLensModel();
+        model.setName("Twice");
+        em.persist(model);
+        CameraLensMount mount = mounts.findAll().get(0);
+        CameraLens first = new CameraLens();
+        first.setModel(model);
+        first.setMount(mount);
+        em.persist(first);
+        CameraLens second = new CameraLens();
+        second.setModel(model);
+        second.setMount(mount);
+        // Identity ids: the insert happens at persist
+        RuntimeException e = assertThrows(RuntimeException.class, () -> {
+            em.persist(second);
+            em.flush();
+        });
+        assertTrue(String.valueOf(e.getMessage()).contains("camera_lens.model_id, camera_lens.mount_id"),
+                "unique index uk_camera_lens_model_mount (V0007): " + e.getMessage());
+    }
+}
