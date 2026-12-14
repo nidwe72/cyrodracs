@@ -1,5 +1,7 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.testsupport.KnownRows;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +46,7 @@ class FilteredEntitySelectEndToEndTest {
     @Test
     // No write transaction around it: expressions run only in read-only ones (B4)
     void filteredOptionsReturnMountsForFuji() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         Map<String, String> formState = Map.of("producer", fuji.getId().toString());
 
@@ -71,7 +73,7 @@ class FilteredEntitySelectEndToEndTest {
     @Test
     // No write transaction around it: expressions run only in read-only ones (B4)
     void filteredOptionsReturnMountsForPentax() {
-        CameraProducer pentax = producerRepo.findByName("Pentax").orElseThrow();
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         Map<String, String> formState = Map.of("producer", pentax.getId().toString());
 
@@ -108,8 +110,8 @@ class FilteredEntitySelectEndToEndTest {
 
     @Test
     void savesCameraWithValidLensMount() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
-        CameraLensMount xMount = mountRepo.findByName("X-Mount").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
         CameraLensMount2CameraProducer xMountFuji = mappingRepo
                 .findByCameraLensMountAndCameraProducer(xMount, fuji).orElseThrow();
 
@@ -134,7 +136,7 @@ class FilteredEntitySelectEndToEndTest {
     @Transactional
     void savesCameraWithNullLensMount() {
         // Fixed-lens camera — no lens mount mapping
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         DataFormData data = new DataFormData();
         data.setDataFormCode("camera");
@@ -152,9 +154,9 @@ class FilteredEntitySelectEndToEndTest {
     @Test
     void rejectsCameraWithInvalidLensMount() {
         // Try to save a Fuji camera with a Pentax-only lens mount mapping
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
-        CameraProducer pentax = producerRepo.findByName("Pentax").orElseThrow();
-        CameraLensMount kMount = mountRepo.findByName("K-mount").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
+        CameraLensMount kMount = mountRepo.findBySourceKey("mount:pentax-k").orElseThrow();
         CameraLensMount2CameraProducer kMountPentax = mappingRepo
                 .findByCameraLensMountAndCameraProducer(kMount, pentax).orElseThrow();
 
@@ -177,7 +179,7 @@ class FilteredEntitySelectEndToEndTest {
     @Test
     @Transactional
     void rejectsCameraWithMissingMandatoryName() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         DataFormData data = new DataFormData();
         data.setDataFormCode("camera");

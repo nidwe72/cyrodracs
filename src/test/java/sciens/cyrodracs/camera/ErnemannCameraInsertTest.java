@@ -93,14 +93,8 @@ class ErnemannCameraInsertTest {
         ALL_ERNEMANN_CAMERAS = List.copyOf(all);
     }
 
-    private CameraProducer findOrCreateErnemann() {
-        return producerRepo.findByName("Ernemann").orElseGet(() -> {
-            CameraProducer p = new CameraProducer();
-            p.setName("Ernemann");
-            p.setFoundationYear(YearMonth.of(1889, 1));
-            p.setShutdownYear(YearMonth.of(1926, 1));
-            return producerRepo.save(p);
-        });
+    private CameraProducer findErnemann() {
+        return producerRepo.findByCompanySourceKey("maker:ernemann").orElseThrow();
     }
 
     private Camera insertIfAbsent(CameraDef def, CameraProducer producer) {
@@ -115,7 +109,7 @@ class ErnemannCameraInsertTest {
 
     @Test
     void insertsAllErnemannCameras() {
-        CameraProducer ernemann = findOrCreateErnemann();
+        CameraProducer ernemann = findErnemann();
 
         List<Camera> result = new ArrayList<>();
         for (CameraDef def : ALL_ERNEMANN_CAMERAS) {
@@ -136,7 +130,7 @@ class ErnemannCameraInsertTest {
 
     @Test
     void secondRunCreatesNoDuplicates() {
-        CameraProducer ernemann = findOrCreateErnemann();
+        CameraProducer ernemann = findErnemann();
 
         for (CameraDef def : ALL_ERNEMANN_CAMERAS) {
             insertIfAbsent(def, ernemann);
@@ -154,7 +148,7 @@ class ErnemannCameraInsertTest {
 
     @Test
     void eachCameraHasCorrectReleaseYear() {
-        CameraProducer ernemann = findOrCreateErnemann();
+        CameraProducer ernemann = findErnemann();
         for (CameraDef def : ALL_ERNEMANN_CAMERAS) {
             insertIfAbsent(def, ernemann);
         }

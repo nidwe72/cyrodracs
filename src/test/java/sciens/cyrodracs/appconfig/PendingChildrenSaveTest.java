@@ -78,8 +78,8 @@ class PendingChildrenSaveTest {
         return c;
     }
 
-    private long mountId(String mount) {
-        return mounts.findByName(mount).orElseThrow().getId();
+    private long mountId(String sourceKey) {
+        return mounts.findBySourceKey(sourceKey).orElseThrow().getId();
     }
 
     private List<String> mountsOf(long producerId) {
@@ -92,8 +92,8 @@ class PendingChildrenSaveTest {
     @Test
     void aNewProducerIsSavedWithBothPendingMappings() {
         DataFormData saved = saveService.save(form("cameraProducer", Map.of("name", name),
-                child("lensMountMappingForm", "lensMountMappings", Map.of("cameraLensMount", mountId("M42"))),
-                child("lensMountMappingForm", "lensMountMappings", Map.of("cameraLensMount", mountId("K-mount")))));
+                child("lensMountMappingForm", "lensMountMappings", Map.of("cameraLensMount", mountId("mount:m42"))),
+                child("lensMountMappingForm", "lensMountMappings", Map.of("cameraLensMount", mountId("mount:pentax-k")))));
         assertNotNull(saved.getEntityId());
         createdProducers.add(saved.getEntityId());
         assertEquals(name, producers.findById(saved.getEntityId()).orElseThrow().getName());
@@ -106,7 +106,7 @@ class PendingChildrenSaveTest {
         // producer → new mount (table e2eOwnMounts, parentReference
         // "producer") → mapping of that mount to Nikon (table
         // e2eMountMappings, parentReference "cameraLensMount"); test forms
-        long nikon = producers.findByName("Nikon").orElseThrow().getId();
+        long nikon = producers.findByCompanySourceKey("maker:nikon").orElseThrow().getId();
         String mountName = name + "-mount";
         DataFormData saved = saveService.save(form("e2eParentForm", Map.of("e2eProducerName", name),
                 child("e2eMountForm", "e2eOwnMounts", Map.of("e2eMountName", mountName),
@@ -114,6 +114,7 @@ class PendingChildrenSaveTest {
         createdProducers.add(saved.getEntityId());
 
         tx.executeWithoutResult(s -> {
+            // the mount this test created, found by its unique test name
             CameraLensMount mount = mounts.findByName(mountName).orElseThrow();
             assertEquals(saved.getEntityId(), mount.getProducer().getId(), "the mount belongs to the new producer");
             List<CameraLensMount2CameraProducer> ofMount = mappings.findAll().stream()
@@ -128,8 +129,8 @@ class PendingChildrenSaveTest {
         // A pending camera of the new producer selects Pentax's K-mount
         // mapping: the camera form's filter (cameraMountFilter) only allows
         // mappings of the camera's producer, here the new one, which has none.
-        CameraProducer pentax = producers.findByName("Pentax").orElseThrow();
-        CameraLensMount kMount = mounts.findByName("K-mount").orElseThrow();
+        CameraProducer pentax = producers.findByCompanySourceKey("maker:pentax").orElseThrow();
+        CameraLensMount kMount = mounts.findBySourceKey("mount:pentax-k").orElseThrow();
         long kMountPentax = mappings.findByCameraLensMountAndCameraProducer(kMount, pentax).orElseThrow().getId();
         long producersBefore = producers.count();
         long camerasBefore = cameras.count();
@@ -141,6 +142,5 @@ class PendingChildrenSaveTest {
         assertTrue(ex.getMessage().contains("cameraLensMount2CameraProducer"), ex.getMessage());
         assertEquals(producersBefore, producers.count(), "the parent was not saved");
         assertEquals(camerasBefore, cameras.count(), "the child was not saved");
-        assertTrue(producers.findByName(name).isEmpty());
     }
 }

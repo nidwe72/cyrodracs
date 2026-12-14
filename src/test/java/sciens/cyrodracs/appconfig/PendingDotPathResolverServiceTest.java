@@ -1,5 +1,7 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.testsupport.KnownRows;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,7 +49,7 @@ class PendingDotPathResolverServiceTest {
     @Test
     @Transactional(readOnly = true)
     void directColumn_returnsDirectIdAndRendersDisplay() {
-        CameraLensMount m42 = mountRepo.findByName("M42").orElseThrow();
+        CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
 
         var results = service.resolve(
                 ROW_ENTITY_TYPE,
@@ -73,7 +75,7 @@ class PendingDotPathResolverServiceTest {
     @Test
     @Transactional(readOnly = true)
     void singleSegmentDotPath_resolvesM42ToZeissIkon() {
-        CameraLensMount m42 = mountRepo.findByName("M42").orElseThrow();
+        CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
 
         var results = service.resolve(
                 ROW_ENTITY_TYPE,
@@ -148,8 +150,8 @@ class PendingDotPathResolverServiceTest {
     @Test
     @Transactional(readOnly = true)
     void multiplePendingRows_singleDotPathColumn_batchedResolution() {
-        CameraLensMount m42 = mountRepo.findByName("M42").orElseThrow();
-        CameraLensMount xMount = mountRepo.findByName("X-Mount").orElseThrow();
+        CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
+        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
 
         var results = service.resolve(
                 ROW_ENTITY_TYPE,
@@ -180,7 +182,7 @@ class PendingDotPathResolverServiceTest {
     @Test
     @Transactional(readOnly = true)
     void nullRendererRef_resolvesLeafIdButNoDisplay() {
-        CameraLensMount m42 = mountRepo.findByName("M42").orElseThrow();
+        CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
 
         var results = service.resolve(
                 ROW_ENTITY_TYPE,

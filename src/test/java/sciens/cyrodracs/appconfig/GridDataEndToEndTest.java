@@ -27,7 +27,7 @@ class GridDataEndToEndTest {
     @Transactional(readOnly = true)
     void gridReturnsFilteredMountsForFuji() {
         appConfigStore.reload();  // pick up config data present in the snapshot (photo app configuration)
-        CameraProducer fuji = producerRepo.findByName("Fuji")
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm")
                 .orElseThrow(() -> new IllegalStateException(
                     "Fuji not found — run FujiLensMountInsertTest first"));
 

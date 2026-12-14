@@ -102,7 +102,7 @@ class SearchableSelectTest {
     void theUnsavedFormValuesFilterTheCandidates() {
         // The camera form's mount select (provider mountsForCamera) depends on
         // the producer chosen in the form (reloadOnChangeOf, F3)
-        String fuji = producers.findByName("Fuji").orElseThrow().getId().toString();
+        String fuji = producers.findByCompanySourceKey("maker:fujifilm").orElseThrow().getId().toString();
         var forFuji = selects.candidatesFor("camera", "cameraLensMount2CameraProducer", null,
                 Map.of("producer", fuji), null, null);
         assertEquals(2, forFuji.getTotalCount());

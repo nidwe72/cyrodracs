@@ -47,7 +47,7 @@ class VisibilityEvaluationEndToEndTest {
     @Test
     @Transactional(readOnly = true) // expressions run only in read-only transactions (B4)
     void mountElementVisibleWhenProducerSelected() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         Map<String, ElementState> result = evaluationService.evaluate(
                 "camera", null, "cameraProducer",
@@ -64,7 +64,7 @@ class VisibilityEvaluationEndToEndTest {
     @Transactional(readOnly = true) // expressions run only in read-only transactions (B4)
     void initialLoadEvaluatesAllElementsWithRules() {
         // changedElement = null → initial load
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         Map<String, ElementState> result = evaluationService.evaluate(
                 "camera", null, null,

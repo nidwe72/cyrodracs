@@ -426,13 +426,8 @@ class NikonCameraInsertTest {
         ALL_NIKON_CAMERAS = List.copyOf(all);
     }
 
-    private CameraProducer findOrCreateNikon() {
-        return producerRepo.findByName("Nikon").orElseGet(() -> {
-            CameraProducer p = new CameraProducer();
-            p.setName("Nikon");
-            p.setFoundationYear(YearMonth.of(1917, 7));
-            return producerRepo.save(p);
-        });
+    private CameraProducer findNikon() {
+        return producerRepo.findByCompanySourceKey("maker:nikon").orElseThrow();
     }
 
     private Camera insertIfAbsent(CameraDef def, CameraProducer producer) {
@@ -447,7 +442,7 @@ class NikonCameraInsertTest {
 
     @Test
     void insertsAllNikonCameras() {
-        CameraProducer nikon = findOrCreateNikon();
+        CameraProducer nikon = findNikon();
 
         List<Camera> result = new ArrayList<>();
         for (CameraDef def : ALL_NIKON_CAMERAS) {
@@ -469,7 +464,7 @@ class NikonCameraInsertTest {
 
     @Test
     void secondRunCreatesNoDuplicates() {
-        CameraProducer nikon = findOrCreateNikon();
+        CameraProducer nikon = findNikon();
 
         // first run
         for (CameraDef def : ALL_NIKON_CAMERAS) {
@@ -489,7 +484,7 @@ class NikonCameraInsertTest {
 
     @Test
     void eachCameraHasCorrectReleaseYear() {
-        CameraProducer nikon = findOrCreateNikon();
+        CameraProducer nikon = findNikon();
         for (CameraDef def : ALL_NIKON_CAMERAS) {
             insertIfAbsent(def, nikon);
         }

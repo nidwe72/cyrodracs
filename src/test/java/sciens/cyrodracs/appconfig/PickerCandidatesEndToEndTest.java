@@ -1,5 +1,7 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.testsupport.KnownRows;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,7 +54,7 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void rejectsUnknownColumnKey() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 pickerService.getCandidates(
@@ -81,7 +83,7 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void rejectsNonEntityRefColumnKey() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 pickerService.getCandidates(
@@ -104,7 +106,7 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void inventorPickerOnFujiReturnsZeissIkonAndFuji() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
@@ -129,7 +131,7 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void inventorPickerWithCameraLensMountM42_narrowsToZeissIkonOnly() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
         CameraLensMount m42 = mountRepo.findAll().stream()
                 .filter(m -> "M42".equals(m.getName()))
                 .findFirst().orElseThrow();
@@ -164,8 +166,8 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void inventorPickerWithOwnFilterSet_stillReturnsBothCandidates() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
-        CameraProducer zeissIkon = producerRepo.findByName("ZeissIkon").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+        CameraProducer zeissIkon = producerRepo.findByCompanySourceKey("maker:zeiss-ikon").orElseThrow();
 
         // picker's own column is "cameraLensMount.producer"; an ENTITY_REF, so the
         // wire-level field is "cameraLensMount.producer.id". The strip helper's
@@ -196,7 +198,7 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void cameraLensMountPickerOnFujiReturnsM42AndXMount() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
@@ -219,7 +221,7 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void typeaheadByName_narrowsToFuji() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
@@ -267,7 +269,7 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void typeaheadByFoundationYear_matchesFujiViaNonDisplayedField() {
-        CameraProducer fuji = producerRepo.findByName("Fuji").orElseThrow();
+        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
@@ -293,8 +295,8 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void directColumn_pendingIdsBecomeCandidates_inCreateNewMode() {
-        CameraLensMount m42 = mountRepo.findByName("M42").orElseThrow();
-        CameraLensMount xMount = mountRepo.findByName("X-Mount").orElseThrow();
+        CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
+        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
 
         Map<String, List<Long>> pending = Map.of(
                 "cameraLensMount", List.of(m42.getId(), xMount.getId()));
@@ -324,8 +326,8 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void dotPathColumn_pendingIdsResolveViaRemainder_inCreateNewMode() {
-        CameraLensMount m42 = mountRepo.findByName("M42").orElseThrow();
-        CameraLensMount xMount = mountRepo.findByName("X-Mount").orElseThrow();
+        CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
+        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
 
         Map<String, List<Long>> pending = Map.of(
                 "cameraLensMount", List.of(m42.getId(), xMount.getId()));

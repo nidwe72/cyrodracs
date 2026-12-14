@@ -140,13 +140,8 @@ class MamiyaCameraInsertTest {
         ALL_MAMIYA_CAMERAS = List.copyOf(all);
     }
 
-    private CameraProducer findOrCreateMamiya() {
-        return producerRepo.findByName("Mamiya").orElseGet(() -> {
-            CameraProducer p = new CameraProducer();
-            p.setName("Mamiya");
-            p.setFoundationYear(YearMonth.of(1940, 5));
-            return producerRepo.save(p);
-        });
+    private CameraProducer findMamiya() {
+        return producerRepo.findByCompanySourceKey("maker:mamiya").orElseThrow();
     }
 
     private Camera insertIfAbsent(CameraDef def, CameraProducer producer) {
@@ -161,7 +156,7 @@ class MamiyaCameraInsertTest {
 
     @Test
     void insertsAllMamiyaCameras() {
-        CameraProducer mamiya = findOrCreateMamiya();
+        CameraProducer mamiya = findMamiya();
 
         List<Camera> result = new ArrayList<>();
         for (CameraDef def : ALL_MAMIYA_CAMERAS) {
@@ -182,7 +177,7 @@ class MamiyaCameraInsertTest {
 
     @Test
     void secondRunCreatesNoDuplicates() {
-        CameraProducer mamiya = findOrCreateMamiya();
+        CameraProducer mamiya = findMamiya();
 
         for (CameraDef def : ALL_MAMIYA_CAMERAS) {
             insertIfAbsent(def, mamiya);
@@ -200,7 +195,7 @@ class MamiyaCameraInsertTest {
 
     @Test
     void eachCameraHasCorrectReleaseYear() {
-        CameraProducer mamiya = findOrCreateMamiya();
+        CameraProducer mamiya = findMamiya();
         for (CameraDef def : ALL_MAMIYA_CAMERAS) {
             insertIfAbsent(def, mamiya);
         }

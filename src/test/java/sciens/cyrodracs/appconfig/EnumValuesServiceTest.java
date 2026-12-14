@@ -67,7 +67,7 @@ class EnumValuesServiceTest {
     @Test
     @Transactional(readOnly = true)
     void polaroidProducerFilter_collapsesToEntryLevelOnly() {
-        CameraProducer polaroid = producerRepo.findByName("Polaroid").orElseThrow();
+        CameraProducer polaroid = producerRepo.findByCompanySourceKey("maker:polaroid").orElseThrow();
         FilterNode userFilter = comparison("producer.id", String.valueOf(polaroid.getId()));
 
         var result = service.getValues(
@@ -85,7 +85,7 @@ class EnumValuesServiceTest {
     @Test
     @Transactional(readOnly = true)
     void hasselbladProducerFilter_collapsesToProfessionalOnly() {
-        CameraProducer hasselblad = producerRepo.findByName("Hasselblad").orElseThrow();
+        CameraProducer hasselblad = producerRepo.findByCompanySourceKey("maker:hasselblad").orElseThrow();
         FilterNode userFilter = comparison("producer.id", String.valueOf(hasselblad.getId()));
 
         var result = service.getValues(
@@ -103,7 +103,7 @@ class EnumValuesServiceTest {
     @Test
     @Transactional(readOnly = true)
     void leicaProducerFilter_showsProsumerAndProfessional() {
-        CameraProducer leica = producerRepo.findByName("Leica").orElseThrow();
+        CameraProducer leica = producerRepo.findByCompanySourceKey("maker:leitz").orElseThrow();
         FilterNode userFilter = comparison("producer.id", String.valueOf(leica.getId()));
 
         var result = service.getValues(
@@ -123,7 +123,7 @@ class EnumValuesServiceTest {
     @Test
     @Transactional(readOnly = true)
     void pendingValues_unionedIntoRestrictedResult() {
-        CameraProducer polaroid = producerRepo.findByName("Polaroid").orElseThrow();
+        CameraProducer polaroid = producerRepo.findByCompanySourceKey("maker:polaroid").orElseThrow();
         FilterNode userFilter = comparison("producer.id", String.valueOf(polaroid.getId()));
         Map<String, List<String>> pending = Map.of(
                 "photoEquipmentMarketSegment", List.of("PROFESSIONAL"));
@@ -146,7 +146,7 @@ class EnumValuesServiceTest {
     @Test
     @Transactional(readOnly = true)
     void pendingValueNotInDeclaredEnum_dropped() {
-        CameraProducer polaroid = producerRepo.findByName("Polaroid").orElseThrow();
+        CameraProducer polaroid = producerRepo.findByCompanySourceKey("maker:polaroid").orElseThrow();
         FilterNode userFilter = comparison("producer.id", String.valueOf(polaroid.getId()));
         Map<String, List<String>> pending = Map.of(
                 "photoEquipmentMarketSegment",

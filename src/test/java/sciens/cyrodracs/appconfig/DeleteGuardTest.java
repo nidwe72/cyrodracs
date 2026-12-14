@@ -74,7 +74,7 @@ class DeleteGuardTest {
             p = producers.save(p);
             CameraLensMount2CameraProducer m = new CameraLensMount2CameraProducer();
             m.setCameraProducer(p);
-            m.setCameraLensMount(mounts.findByName("M42").orElseThrow());
+            m.setCameraLensMount(mounts.findBySourceKey("mount:m42").orElseThrow());
             m = mappings.save(m);
             return new Long[]{p.getId(), m.getId()};
         });

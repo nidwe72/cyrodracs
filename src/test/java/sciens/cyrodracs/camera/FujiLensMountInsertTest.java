@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
-import java.time.YearMonth;
+import sciens.cyrodracs.testsupport.KnownRows;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -17,16 +17,16 @@ class FujiLensMountInsertTest {
 
     @Test
     void insertsProducersAndMountsWithMappings() {
-        // ── Producers ──
-        CameraProducer fuji = findOrCreateProducer("Fuji", YearMonth.of(1934, 1), null);
-        CameraProducer zeissIkon = findOrCreateProducer("ZeissIkon", YearMonth.of(1926, 1), YearMonth.of(1972, 1));
-        CameraProducer pentax = findOrCreateProducer("Pentax", YearMonth.of(1919, 11), null);
-        CameraProducer praktica = findOrCreateProducer("Praktica", YearMonth.of(1919, 1), null);
+        // ── Producers and mounts of the snapshot, found by source key
+        // (lens phase L3a: tests no longer create producers by name) ──
+        CameraProducer fuji = producer("fujifilm");
+        CameraProducer zeissIkon = producer("zeiss-ikon");
+        CameraProducer pentax = producer("pentax");
+        CameraProducer praktica = producer("kw-praktica");
 
-        // ── Lens Mounts ──
-        CameraLensMount m42 = findOrCreateMount("M42", zeissIkon);
-        CameraLensMount kMount = findOrCreateMount("K-mount", pentax);
-        CameraLensMount xMount = findOrCreateMount("X-Mount", fuji);
+        CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
+        CameraLensMount kMount = mountRepo.findBySourceKey("mount:pentax-k").orElseThrow();
+        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
 
         // ── Mappings: which producer uses which mount ──
         // M42 — used by ZeissIkon (creator), Pentax, Praktica, Fuji
@@ -45,8 +45,8 @@ class FujiLensMountInsertTest {
         assertNotNull(fuji.getId());
         assertNotNull(m42.getId());
         assertNotNull(xMount.getId());
-        assertEquals("ZeissIkon", m42.getProducer().getName());
-        assertEquals("Fuji", xMount.getProducer().getName());
+        assertEquals(zeissIkon.getId(), m42.getProducer().getId());
+        assertEquals(fuji.getId(), xMount.getProducer().getId());
     }
 
     @Test
@@ -62,24 +62,8 @@ class FujiLensMountInsertTest {
         assertEquals(mappingCountBefore, mappingRepo.count());
     }
 
-    private CameraProducer findOrCreateProducer(String name, YearMonth foundationYear,
-                                                 YearMonth shutdownYear) {
-        return producerRepo.findByName(name).orElseGet(() -> {
-            CameraProducer p = new CameraProducer();
-            p.setName(name);
-            p.setFoundationYear(foundationYear);
-            p.setShutdownYear(shutdownYear);
-            return producerRepo.save(p);
-        });
-    }
-
-    private CameraLensMount findOrCreateMount(String name, CameraProducer producer) {
-        return mountRepo.findByName(name).orElseGet(() -> {
-            CameraLensMount m = new CameraLensMount();
-            m.setName(name);
-            m.setProducer(producer);
-            return mountRepo.save(m);
-        });
+    private CameraProducer producer(String makerId) {
+        return producerRepo.findByCompanySourceKey("maker:" + makerId).orElseThrow();
     }
 
     private CameraLensMount2CameraProducer findOrCreateMapping(CameraLensMount mount,
