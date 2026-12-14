@@ -9,6 +9,18 @@ public class DataForm implements Coded {
     private String code;
     private DataFormEntityType entity;
     private Long entityNodeId;
+    /**
+     * Title of the form for people, e.g. "LensMount Assignment": the "+"
+     * tooltip of tables and list views that open it, and breadcrumbs
+     * (`gridElement.md` G9.6). Null: the form's code is shown.
+     */
+    private String label;
+    private Long labelNodeId;
+
+    public String getLabel() { return label; }
+    public void setLabel(String label) { this.label = label; }
+    public Long getLabelNodeId() { return labelNodeId; }
+    public void setLabelNodeId(Long labelNodeId) { this.labelNodeId = labelNodeId; }
     private Map<String, DataFormElement> elements = new LinkedHashMap<>();
 
     public Long getId() { return id; }

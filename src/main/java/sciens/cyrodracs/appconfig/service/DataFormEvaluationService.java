@@ -39,6 +39,21 @@ public class DataFormEvaluationService {
     public Map<String, ElementState> evaluate(String dataFormCode, Long entityId,
                                                String changedElement,
                                                Map<String, String> formState) {
+        return evaluate(dataFormCode, entityId, changedElement, formState, Set.of());
+    }
+
+    /**
+     * @param lockedElements element codes the client shows locked for a
+     *        reason only it knows (bound to the parent row); selects that
+     *        are not editable by configuration or by their rule are locked
+     *        without being listed. A locked select gets a label, no options
+     *        (`filteredEntitySelect.md` F8).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, ElementState> evaluate(String dataFormCode, Long entityId,
+                                               String changedElement,
+                                               Map<String, String> formState,
+                                               Set<String> lockedElements) {
         AppConfig config = appConfigStore.getAppConfig();
         if (config == null) {
             throw new IllegalStateException("AppConfig not loaded");
@@ -106,12 +121,37 @@ public class DataFormEvaluationService {
                 state.setEditable(editable != null && editable);
             }
 
-            // Options (for ENTITY_SELECT elements with a provider)
+            // A locked select (F8): the bound record as text, no options
+            if (el.getEntityProviderRef() != null && el.getEntityRendererRef() != null
+                    && isLocked(el, state, lockedElements)) {
+                Long id = lockedSelectValue(el, form, entityId, formState);
+                if (id != null) {
+                    var label = entitySelectService.renderOne(
+                            el.getEntityProviderRef(), el.getEntityRendererRef(), id);
+                    if (label.isPresent()) state.setLabel(label.get());
+                    else state.setMissing(true);
+                }
+            } else
+            // Options (for ENTITY_SELECT elements with a provider); above
+            // the threshold the field is searchable instead (F9): the count
+            // and the current value's text, the matches come as the user types
             if (el.getEntityProviderRef() != null && el.getEntityRendererRef() != null) {
-                List<EntityOption> options = entitySelectService.getOptions(
+                EntitySelectCandidates first = entitySelectService.candidates(
                         el.getEntityProviderRef(), el.getEntityRendererRef(),
-                        dataFormCode, entityId, formState);
-                state.setOptions(options);
+                        dataFormCode, entityId, formState, null, EntitySelectService.SEARCH_THRESHOLD);
+                if (first.getTotalCount() <= EntitySelectService.SEARCH_THRESHOLD) {
+                    state.setOptions(first.getItems());
+                } else {
+                    state.setSearchable(true);
+                    state.setTotalCount(first.getTotalCount());
+                    Long id = el.bindingPath() == null ? null : lockedSelectValue(el, form, entityId, formState);
+                    if (id != null) {
+                        var label = entitySelectService.renderOne(
+                                el.getEntityProviderRef(), el.getEntityRendererRef(), id);
+                        if (label.isPresent()) state.setLabel(label.get());
+                        else state.setMissing(true);
+                    }
+                }
             }
 
             // Value of a dotted element, read from the editor entity built
@@ -124,6 +164,32 @@ public class DataFormEvaluationService {
             result.put(el.getCode(), state);
         }
         return result;
+    }
+
+    private static boolean isLocked(DataFormElement el, ElementState state, Set<String> lockedElements) {
+        if (lockedElements != null && lockedElements.contains(el.getCode())) return true;
+        if (el.getEditabilityRule() != null) return Boolean.FALSE.equals(state.getEditable());
+        return !el.isEditable();
+    }
+
+    /**
+     * The id a locked select shows: the form's value if the client sent it
+     * (a value bound to the parent row), else the stored record's (a
+     * non-editable field is not part of the form state).
+     */
+    private Long lockedSelectValue(DataFormElement el, DataForm form, Long entityId,
+                                   Map<String, String> formState) {
+        String sent = formState == null ? null : formState.get(el.bindingPath());
+        if (sent != null && !sent.isBlank()) {
+            try { return Long.valueOf(sent.trim()); } catch (NumberFormatException e) { return null; }
+        }
+        if (entityId == null || form.getEntity() == null) return null;
+        Object stored = entityManager.find(resolveClass(form.getEntity().getFqcn()), entityId);
+        if (stored == null) return null;
+        Object related = columnRenderer.resolveValue(stored, el.bindingPath());
+        if (related == null) return null;
+        Object id = entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(related);
+        return id instanceof Number n ? n.longValue() : null;
     }
 
     /**

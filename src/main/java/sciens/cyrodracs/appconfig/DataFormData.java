@@ -11,6 +11,11 @@ public class DataFormData {
     private Long entityId;
     private Map<String, Object> values = new LinkedHashMap<>();
     private List<PendingChild> pendingChildren = new ArrayList<>();
+    /** The table this form was opened from (G9); null otherwise. */
+    private ParentLink parent;
+
+    public ParentLink getParent() { return parent; }
+    public void setParent(ParentLink parent) { this.parent = parent; }
 
     public String getDataFormCode() { return dataFormCode; }
     public void setDataFormCode(String dataFormCode) { this.dataFormCode = dataFormCode; }

@@ -41,11 +41,14 @@ import java.util.Map;
 @Service
 public class ColumnFilterMetadataService {
 
+    private final GridSurfaceResolver gridSurfaces;
     private final AppConfigStore appConfigStore;
     private final EntityManager entityManager;
 
-    public ColumnFilterMetadataService(AppConfigStore appConfigStore, EntityManager entityManager) {
+    public ColumnFilterMetadataService(AppConfigStore appConfigStore, EntityManager entityManager,
+                                       GridSurfaceResolver gridSurfaces) {
         this.appConfigStore = appConfigStore;
+        this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
     }
 
@@ -203,24 +206,9 @@ public class ColumnFilterMetadataService {
 
     private EntityProviderAndColumns resolveFromGrid(AppConfig config,
                                                      String dataFormCode, String elementCode) {
-        DataForm form = config.getDataForms().get(dataFormCode);
-        if (form == null) {
-            throw new IllegalArgumentException("DataForm not found: " + dataFormCode);
-        }
-        DataFormElement element = form.getElements().get(elementCode);
-        if (element == null || element.getType() != DataFormElementType.GRID) {
-            throw new IllegalArgumentException("GRID element not found: " + elementCode);
-        }
-        if (element.getEntityProviderRef() == null) {
-            throw new IllegalStateException(
-                    "GRID element '" + elementCode + "' has no entityProviderRef");
-        }
-        EntityProvider provider = config.getEntityProviders().get(element.getEntityProviderRef());
-        if (provider == null || provider.getEntityType() == null) {
-            throw new IllegalStateException(
-                    "EntityProvider '" + element.getEntityProviderRef() + "' not found or has no entityType");
-        }
-        return new EntityProviderAndColumns(provider, element.getTableColumns());
+        // One place decides a GRID's rows (GridSurfaceResolver, G9a)
+        GridSurfaceResolver.GridSurface s = gridSurfaces.resolve(dataFormCode, elementCode);
+        return new EntityProviderAndColumns(s.provider(), s.element().getTableColumns());
     }
 
     private ViewNode findViewNodeRecursive(Map<String, ViewNode> nodes, String code) {

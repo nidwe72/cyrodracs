@@ -10,6 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.EntityOption;
+import sciens.cyrodracs.appconfig.EntitySelectCandidates;
+import sciens.cyrodracs.appconfig.FilterNode;
+import sciens.cyrodracs.appconfig.FilterNodeType;
+import sciens.cyrodracs.appconfig.FilterOperator;
 import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 
@@ -44,10 +48,33 @@ public class EntitySelectService {
         return getOptions(providerCode, rendererCode, null, null, null);
     }
 
+    /**
+     * Up to this many candidates a reference field lists them all; above it
+     * the field is searchable (`filteredEntitySelect.md` F9.1: one constant,
+     * no administrator setting).
+     */
+    public static final int SEARCH_THRESHOLD = 50;
+
     @Transactional(readOnly = true)
     public List<EntityOption> getOptions(String providerCode, String rendererCode,
                                          String dataFormCode, Long entityId,
                                          Map<String, String> formState) {
+        return candidates(providerCode, rendererCode, dataFormCode, entityId, formState,
+                null, Integer.MAX_VALUE).getItems();
+    }
+
+    /**
+     * The first {@code limit} candidates of a reference field and the number
+     * of all that match (F9). {@code term} narrows by the renderer's search
+     * fields (contains, any case, any of the fields), like the column-filter
+     * picker; blank: no narrowing. The provider's filters work as for the
+     * options, with the form context for a filter expression (F3).
+     */
+    @Transactional(readOnly = true)
+    public EntitySelectCandidates candidates(String providerCode, String rendererCode,
+                                             String dataFormCode, Long entityId,
+                                             Map<String, String> formState,
+                                             String term, int limit) {
         AppConfig config = appConfigStore.getAppConfig();
         if (config == null) {
             throw new IllegalStateException("AppConfig not loaded");
@@ -70,16 +97,21 @@ public class EntitySelectService {
         }
 
         Class<?> entityClass = resolveClass(provider.getEntityType().getFqcn());
+        FilterNode search = searchFilter(renderer, term);
 
-        List<?> entities;
+        FilterExecutor.PagedResult paged;
         if (provider.getFilterInjectableRef() != null && dataFormCode != null) {
             DataForm dataForm = config.getDataForms().get(dataFormCode);
             if (dataForm == null) {
                 throw new IllegalArgumentException("DataForm not found: " + dataFormCode);
             }
-            Class<?> editorEntityClass = resolveClass(dataForm.getEntity().getFqcn());
+            // A form without entity (a demo form) has no editor record
+            Class<?> editorEntityClass = dataForm.getEntity() == null ? null
+                    : resolveClass(dataForm.getEntity().getFqcn());
             Object editorEntity = null;
-            if (formState != null && !formState.isEmpty()) {
+            if (editorEntityClass == null) {
+                // nothing to build
+            } else if (formState != null && !formState.isEmpty()) {
                 editorEntity = editorEntityBuilder.buildFromFormState(editorEntityClass, entityId, formState);
             } else if (entityId != null) {
                 editorEntity = entityManager.find(editorEntityClass, entityId);
@@ -89,23 +121,85 @@ public class EntitySelectService {
             context.put("editor", editorEntity);
             context.put("formState", formState != null ? formState : Map.of());
 
-            FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
-                    provider, entityClass, 0, Integer.MAX_VALUE, context);
-            entities = paged.items();
+            paged = filterExecutor.executePagedQuery(provider, entityClass, 0, limit, context, search, null);
         } else {
-            entities = filterExecutor.executeQuery(provider, entityClass);
+            paged = filterExecutor.executePagedQuery(provider, entityClass, 0, limit, search, null);
         }
 
         Template template = Mustache.compiler().compile(renderer.getTemplate());
 
         List<EntityOption> options = new ArrayList<>();
-        for (Object entity : entities) {
+        for (Object entity : paged.items()) {
             Long id = getId(entity);
             Map<String, Object> context = buildContext(entity, entityClass);
             String label = template.execute(context);
             options.add(new EntityOption(id, label));
         }
-        return options;
+        return new EntitySelectCandidates(options, paged.totalCount());
+    }
+
+    /**
+     * The matches of a searchable reference field (F9): the element names
+     * the provider and renderer, so the browser sends only form, element,
+     * the unsaved form values (for a filter with form context, F3) and the
+     * typed term. At most {@link #SEARCH_THRESHOLD} items.
+     */
+    @Transactional(readOnly = true)
+    public EntitySelectCandidates candidatesFor(String dataFormCode, String elementCode, Long entityId,
+                                                Map<String, String> formState, String term, Integer size) {
+        DataForm form = appConfigStore.getAppConfig().getDataForms().get(dataFormCode);
+        if (form == null) throw new IllegalArgumentException("DataForm not found: " + dataFormCode);
+        sciens.cyrodracs.appconfig.DataFormElement el = form.getElements().get(elementCode);
+        if (el == null) throw new IllegalArgumentException("Element not found: " + dataFormCode + "." + elementCode);
+        if (el.getEntityProviderRef() == null || el.getEntityRendererRef() == null) {
+            throw new IllegalArgumentException("Not a reference field with provider and renderer: " + elementCode);
+        }
+        int limit = size == null || size <= 0 ? SEARCH_THRESHOLD : Math.min(size, SEARCH_THRESHOLD);
+        return candidates(el.getEntityProviderRef(), el.getEntityRendererRef(),
+                dataFormCode, entityId, formState, term, limit);
+    }
+
+    /** "Contains {@code term}" over the renderer's search fields; null when nothing narrows. */
+    static FilterNode searchFilter(EntityRenderer renderer, String term) {
+        if (term == null || term.isBlank() || renderer.getSearchFields().isEmpty()) return null;
+        List<FilterNode> any = new ArrayList<>();
+        for (String field : renderer.getSearchFields()) {
+            FilterNode like = new FilterNode();
+            like.setType(FilterNodeType.COMPARISON);
+            like.setField(field);
+            like.setOperator(FilterOperator.LIKE);
+            like.setValue(FilterExecutor.containsPattern(term.trim()));
+            any.add(like);
+        }
+        if (any.size() == 1) return any.get(0);
+        FilterNode or = new FilterNode();
+        or.setType(FilterNodeType.OR_GROUP);
+        or.setChildren(any);
+        return or;
+    }
+
+    /**
+     * The text of one referenced record, rendered like an option, without
+     * loading the candidate list (`filteredEntitySelect.md` F8: a locked
+     * reference field shows its value as text). Empty when no record has
+     * this id.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<String> renderOne(String providerCode, String rendererCode, Long id) {
+        AppConfig config = appConfigStore.getAppConfig();
+        EntityProvider provider = config.getEntityProviders().get(providerCode);
+        if (provider == null || provider.getEntityType() == null) {
+            throw new IllegalArgumentException("EntityProvider not found: " + providerCode);
+        }
+        EntityRenderer renderer = config.getEntityRenderers().get(rendererCode);
+        if (renderer == null || renderer.getTemplate() == null || renderer.getTemplate().isEmpty()) {
+            throw new IllegalArgumentException("EntityRenderer not found or without template: " + rendererCode);
+        }
+        Class<?> entityClass = resolveClass(provider.getEntityType().getFqcn());
+        Object entity = entityManager.find(entityClass, id);
+        if (entity == null) return java.util.Optional.empty();
+        return java.util.Optional.of(Mustache.compiler().compile(renderer.getTemplate())
+                .execute(buildContext(entity, entityClass)));
     }
 
     private Map<String, Object> buildContext(Object entity, Class<?> entityClass) {

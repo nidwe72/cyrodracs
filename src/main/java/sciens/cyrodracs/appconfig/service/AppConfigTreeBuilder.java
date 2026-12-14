@@ -20,7 +20,6 @@ import sciens.cyrodracs.appconfig.ViewNodeType;
 import sciens.cyrodracs.appconfig.Expression;
 import sciens.cyrodracs.appconfig.ExpressionType;
 import sciens.cyrodracs.appconfig.InjectableBaseClass;
-import sciens.cyrodracs.appconfig.AddAction;
 import sciens.cyrodracs.appconfig.ContextBinding;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.appconfig.EditabilityRule;
@@ -156,6 +155,9 @@ public class AppConfigTreeBuilder {
             } else if ("DataFormEntityType".equals(ctx.typeOf(child)) && child.getEnumValue() != null) {
                 form.setEntity(ctx.enumOf(DataFormEntityType.class, child));
                 form.setEntityNodeId(child.getId());
+            } else if ("DataFormLabel".equals(ctx.typeOf(child))) {
+                form.setLabel(child.getCode());
+                form.setLabelNodeId(child.getId());
             }
         }
         form.setElements(elements);
@@ -173,6 +175,15 @@ public class AppConfigTreeBuilder {
             if ("DataFormElementType".equals(childTypeCode) && child.getEnumValue() != null) {
                 element.setType(ctx.enumOf(DataFormElementType.class, child));
                 element.setTypeNodeId(child.getId());
+            } else if ("GridDataFormRef".equals(childTypeCode)) {
+                element.setDataFormRef(child.getCode());
+                element.setDataFormRefNodeId(child.getId());
+            } else if ("GridAllowAdd".equals(childTypeCode)) {
+                element.setAllowAdd(!"false".equalsIgnoreCase(child.getCode()));
+                element.setAllowAddNodeId(child.getId());
+            } else if ("ParentReference".equals(childTypeCode)) {
+                element.setParentReference(child.getCode());
+                element.setParentReferenceNodeId(child.getId());
             } else if ("DataBinding".equals(childTypeCode)) {
                 element.setDataBinding(child.getCode());
                 element.setDataBindingNodeId(child.getId());
@@ -207,32 +218,11 @@ public class AppConfigTreeBuilder {
                     }
                 }
                 element.setEditabilityRule(rule);
-            } else if ("AddAction".equals(childTypeCode)) {
-                element.setAddAction(buildAddAction(child, ctx));
+            } else if ("ContextBinding".equals(childTypeCode)) {
+                element.getContextBindings().add(buildContextBinding(child, ctx));
             }
         }
         return element;
-    }
-
-    private AddAction buildAddAction(AppConfigObjectEntity entity,
-                                      BuildContext ctx) {
-        AddAction action = new AddAction();
-        action.setId(entity.getId());
-        action.setCode(entity.getCode());
-
-        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
-            String childTypeCode = ctx.typeOf(child);
-            if ("AddActionTarget".equals(childTypeCode)) {
-                action.setTargetDataFormRef(child.getCode());
-                action.setTargetDataFormRefNodeId(child.getId());
-            } else if ("AddActionLabel".equals(childTypeCode)) {
-                action.setChildLabel(child.getCode());
-                action.setChildLabelNodeId(child.getId());
-            } else if ("ContextBinding".equals(childTypeCode)) {
-                action.getContextBindings().add(buildContextBinding(child, ctx));
-            }
-        }
-        return action;
     }
 
     private ContextBinding buildContextBinding(AppConfigObjectEntity entity,
@@ -391,6 +381,9 @@ public class AppConfigTreeBuilder {
             } else if ("ViewNodeContent".equals(childTypeCode)) {
                 node.setContent(child.getCode());
                 node.setContentNodeId(child.getId());
+            } else if ("ViewNodeAllowAdd".equals(childTypeCode)) {
+                node.setAllowAdd(!"false".equalsIgnoreCase(child.getCode()));
+                node.setAllowAddNodeId(child.getId());
             } else if ("ViewNode".equals(childTypeCode)) {
                 // Recursive: child ViewNodes (GROUP children)
                 node.getChildren().add(buildViewNode(child, ctx));

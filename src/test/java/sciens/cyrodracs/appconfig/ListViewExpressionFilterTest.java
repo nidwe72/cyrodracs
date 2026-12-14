@@ -20,7 +20,7 @@ class ListViewExpressionFilterTest {
 
     @Test
     void aListViewOnAnExpressionProviderShowsAllRowsOfTheFixedFilter() {
-        // e2eExpressionProvider uses mountsForCurrentProducer (filter expression only)
+        // e2eExpressionProvider uses the test provider e2eMappingsByExpression (filter expression only)
         ViewDataService.PagedResult result = viewData.getDataPaged("e2eExpressionProvider", 0, 5);
         assertEquals(mappings.count(), result.totalCount());
     }

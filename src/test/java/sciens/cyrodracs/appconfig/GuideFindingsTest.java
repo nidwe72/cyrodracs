@@ -146,12 +146,12 @@ class GuideFindingsTest {
     }
 
     @Test
-    void anIncompleteAddActionIsHinted() {
-        changes.apply(() -> mutations.addNode(new AddNodeRequest(100010L, "AddAction", "gfAdd", null)));
-        long action = idOf("gfAdd");
-        undo.add(() -> changes.apply(() -> mutations.deleteNode(action)));
-        assertTrue(hasIssue("INCOMPLETE_ADD_ACTION"));
-        changes.apply(() -> mutations.addNode(new AddNodeRequest(action, "ContextBinding", "gfBinding", null)));
+    void anIncompleteContextBindingIsHinted() {
+        // On the test table e2eMounts (100220); bindings hang on the GRID
+        // since G9c2
+        changes.apply(() -> mutations.addNode(new AddNodeRequest(100220L, "ContextBinding", "gfBinding", null)));
+        long binding = idOf("gfBinding");
+        undo.add(() -> changes.apply(() -> mutations.deleteNode(binding)));
         assertTrue(hasIssue("INCOMPLETE_CONTEXT_BINDING"));
     }
 }

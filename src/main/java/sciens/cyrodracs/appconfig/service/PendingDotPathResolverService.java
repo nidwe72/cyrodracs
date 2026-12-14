@@ -40,14 +40,17 @@ import java.util.Map;
 @Service
 public class PendingDotPathResolverService {
 
+    private final GridSurfaceResolver gridSurfaces;
     private final AppConfigStore appConfigStore;
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
 
     public PendingDotPathResolverService(AppConfigStore appConfigStore,
                                          EntityManager entityManager,
-                                         FilterExecutor filterExecutor) {
+                                         FilterExecutor filterExecutor,
+                                         GridSurfaceResolver gridSurfaces) {
         this.appConfigStore = appConfigStore;
+        this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
     }
@@ -143,21 +146,8 @@ public class PendingDotPathResolverService {
         if (dataFormCode == null || elementCode == null) {
             throw new IllegalArgumentException("dataFormCode and elementCode are required");
         }
-        AppConfig config = appConfigStore.getAppConfig();
-        DataForm form = config.getDataForms().get(dataFormCode);
-        if (form == null) {
-            throw new IllegalArgumentException("DataForm not found: " + dataFormCode);
-        }
-        DataFormElement element = form.getElements().get(elementCode);
-        if (element == null || element.getType() != DataFormElementType.GRID) {
-            throw new IllegalArgumentException("GRID element not found: " + elementCode);
-        }
-        EntityProvider provider = config.getEntityProviders()
-                .get(element.getEntityProviderRef());
-        if (provider == null || provider.getEntityType() == null) {
-            throw new IllegalStateException(
-                    "EntityProvider not found: " + element.getEntityProviderRef());
-        }
+        // One place decides a GRID's rows (GridSurfaceResolver, G9a)
+        EntityProvider provider = gridSurfaces.resolve(dataFormCode, elementCode).provider();
         return resolve(provider.getEntityType().getFqcn(), directValues, dotPathColumns);
     }
 

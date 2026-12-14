@@ -46,10 +46,24 @@ public class AppConfigTypeSeeder {
         ensureType("DataBinding", dataFormElementType, "dataBinding", false, false,
                 "java.lang.String");
 
+        // GRID: the form a row opens in, and whether "+" is shown (G9c)
+        ensureType("GridDataFormRef", dataFormElementType, "dataFormRef", false, false,
+                "java.lang.String");
+        ensureType("GridAllowAdd", dataFormElementType, "allowAdd", false, false,
+                "java.lang.Boolean");
+
+        // GRID: the row entity's reference to the edited record (G9)
+        ensureType("ParentReference", dataFormElementType, "parentReference", false, false,
+                "java.lang.String");
+
         ensureType("EntityProviderRef", dataFormElementType, "entityProviderRef", false, false,
                 "java.lang.String");
 
         ensureType("EntityRendererRef", dataFormElementType, "entityRendererRef", false, false,
+                "java.lang.String");
+
+        // The form's title for people (G9c): "+" tooltips, breadcrumbs
+        ensureType("DataFormLabel", dataFormType, "label", false, false,
                 "java.lang.String");
 
         ensureType("DataFormEntityType", dataFormType, "entity", false, true,
@@ -139,6 +153,10 @@ public class AppConfigTypeSeeder {
         ensureType("ViewNodeContent", viewNodeType, "content", false, false,
                 "java.lang.String");
 
+        // "+" on a list view (V5): "false" hides it; no row means true
+        ensureType("ViewNodeAllowAdd", viewNodeType, "allowAdd", false, false,
+                "java.lang.Boolean");
+
         // ViewNode children (recursive: parent is ViewNode, child type is also ViewNode)
         ensureType("ViewNodeChildren", viewNodeType, "children", true, false,
                 "sciens.cyrodracs.appconfig.ViewNode");
@@ -179,18 +197,9 @@ public class AppConfigTypeSeeder {
         ensureType("GridTableColumnRestrictByVisibleRows", gridTableColumnType, "restrictByVisibleRows", false, false,
                 "java.lang.Boolean");
 
-        // AddAction on DataFormElement (generic: used by GRID, reusable by other element types)
-        AppConfigTypeEntity addActionType = ensureType("AddAction", dataFormElementType, "addAction", false, false,
-                "sciens.cyrodracs.appconfig.AddAction");
-
-        ensureType("AddActionTarget", addActionType, "targetDataFormRef", false, false,
-                "java.lang.String");
-
-        ensureType("AddActionLabel", addActionType, "childLabel", false, false,
-                "java.lang.String");
-
-        // ContextBinding on AddAction (generic: target/source pair for context injection)
-        AppConfigTypeEntity contextBindingType = ensureType("ContextBinding", addActionType, "contextBindings", true, false,
+        // ContextBinding on a GRID element: pre-fills a field of a new row
+        // (G9.6; moved here from the former add action in G9c2, migration V0006)
+        AppConfigTypeEntity contextBindingType = ensureType("ContextBinding", dataFormElementType, "contextBindings", true, false,
                 "sciens.cyrodracs.appconfig.ContextBinding");
 
         ensureType("ContextBindingTarget", contextBindingType, "target", false, false,
@@ -214,15 +223,15 @@ public class AppConfigTypeSeeder {
         ensureType("VisibilityExpressionRef", visibilityRuleType, "expressionRef", false, false,
                 "java.lang.String");
 
-        // Editability (F1): a stored value per element, or a rule
-        boolean editableIsNew = typeRepo.findByCode("Editable").isEmpty();
-        AppConfigTypeEntity editableType = ensureType("Editable", dataFormElementType, "editable", false, false,
+        // Editability (F1): a stored value per element, or a rule. The seeder
+        // only makes sure the types exist; Editable rows are data and come from
+        // migration scripts (V0001, framework phase A1).
+        ensureType("Editable", dataFormElementType, "editable", false, false,
                 "java.lang.Boolean");
         AppConfigTypeEntity editabilityRuleType = ensureType("EditabilityRule", dataFormElementType,
                 "editabilityRule", false, false, "sciens.cyrodracs.appconfig.EditabilityRule");
         ensureType("EditabilityExpressionRef", editabilityRuleType, "expressionRef", false, false,
                 "java.lang.String");
-        if (editableIsNew) migrateEditable(dataFormElementType, editableType);
 
         // FilterNode.expressionRef
         ensureType("FilterExpressionRef", filterNodeType, "expressionRef", false, false,
@@ -247,30 +256,6 @@ public class AppConfigTypeSeeder {
 
         ensureType("ExpressionDescription", expressionType, "description", false, false,
                 "java.lang.String");
-    }
-
-    /**
-     * Runs once per database, when the type {@code Editable} is created
-     * (F1): every existing form element gets an explicit value that keeps
-     * its behaviour so far: editable, except dotted bindings, which were
-     * read-only. New elements start as not editable.
-     */
-    private void migrateEditable(AppConfigTypeEntity elementType, AppConfigTypeEntity editableType) {
-        for (AppConfigObjectEntity element : objectRepo.findAll()) {
-            if (element.getType() == null || !element.getType().getId().equals(elementType.getId())) continue;
-            String binding = element.getCode();
-            for (AppConfigObjectEntity child : objectRepo.findByParentObject(element)) {
-                if (child.getType() != null && "DataBinding".equals(child.getType().getCode())
-                        && child.getCode() != null && !child.getCode().isEmpty()) {
-                    binding = child.getCode();
-                }
-            }
-            AppConfigObjectEntity value = new AppConfigObjectEntity();
-            value.setType(editableType);
-            value.setParentObject(element);
-            value.setCode(binding != null && binding.contains(".") ? "false" : "true");
-            objectRepo.save(value);
-        }
     }
 
     private AppConfigTypeEntity ensureType(String code, AppConfigTypeEntity parent,

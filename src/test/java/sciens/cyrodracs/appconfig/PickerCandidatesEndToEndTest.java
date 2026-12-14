@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>Prerequisites (seeded by sibling tests in the same suite):
  * <ul>
  *   <li>{@code FujiLensMountInsertTest} — producers + mounts + mappings</li>
- *   <li>{@code GridConfigSeederTest} — lensMountMappings GRID with the
+ *   <li>photo app configuration in the snapshot — lensMountMappings GRID with the
  *       Inventor column (key {@code cameraLensMount.producer}) and
  *       producerCaption.searchFields</li>
  * </ul>
@@ -238,9 +238,9 @@ class PickerCandidatesEndToEndTest {
      * GRID's own zero-rows behaviour in create-new mode (see
      * {@code GridDataEndToEndTest#gridReturnsZeroRowsInCreateNewMode}).
      *
-     * <p>Driven by {@code producerMountFilter} emitting a match-nothing
-     * predicate (`cameraProducer.id IS NULL`) when the editor entity has
-     * no id; CF3.4.3's inner DISTINCT then yields no candidate ids and
+     * <p>Driven by the GRID's {@code parentReference}: with no record id
+     * the row predicate is the never-true {@code id IS NULL}
+     * (gridElement.md G9.7); CF3.4.3's inner DISTINCT then yields no candidate ids and
      * the outer SELECT's IN-clause matches nothing.
      */
     @Test

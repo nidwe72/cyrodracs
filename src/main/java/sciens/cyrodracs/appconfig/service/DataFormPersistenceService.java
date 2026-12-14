@@ -16,6 +16,7 @@ import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.FilterOperator;
+import sciens.cyrodracs.appconfig.ParentLink;
 import sciens.cyrodracs.appconfig.PendingChild;
 import sciens.cyrodracs.expression.ExpressionContext;
 
@@ -45,8 +46,12 @@ public class DataFormPersistenceService {
         this.expressionResolver = expressionResolver;
     }
 
+    private final GridSurfaceResolver gridSurfaces;
+
     public DataFormPersistenceService(AppConfigStore appConfigStore, EntityManager entityManager,
-                                      FilterExecutor filterExecutor, ColumnRenderer columnRenderer) {
+                                      FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
+                                      GridSurfaceResolver gridSurfaces) {
+        this.gridSurfaces = gridSurfaces;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -63,10 +68,10 @@ public class DataFormPersistenceService {
                 DataFormData childData = new DataFormData();
                 childData.setDataFormCode(child.getDataFormCode());
                 childData.setValues(new java.util.LinkedHashMap<>(child.getValues()));
-                // Inject parent ID into the context binding target field
-                if (child.getContextBindingTarget() != null) {
-                    childData.getValues().put(child.getContextBindingTarget(), parentId);
-                }
+                // The table names the reference: the server sets it (G9)
+                ParentLink link = new ParentLink(data.getDataFormCode(), child.getSourceElementCode(), parentId);
+                requireParentReference(link);
+                childData.setParent(link);
                 // Recursive: child may have its own pending children
                 childData.setPendingChildren(child.getPendingChildren());
                 saveWithChildren(childData);
@@ -96,7 +101,11 @@ public class DataFormPersistenceService {
             }
         }
 
-        applyValues(entity, form, data.getValues());
+        String parentReference = parentReferenceOf(data.getParent());
+        applyValues(entity, form, withoutParentReference(form, data.getValues(), parentReference));
+        if (parentReference != null) {
+            setProperty(entity, parentReference, parentRecord(data.getParent()));
+        }
         checkMandatoryFields(entity, form);
         // The filtered selects were checked before, by checkBeforeSave
         checkUniqueConstraints(entity, entityClass, data.getEntityId());
@@ -120,8 +129,10 @@ public class DataFormPersistenceService {
     @Transactional(readOnly = true)
     public void checkBeforeSave(DataFormData data) {
         try {
+            String parentReference = parentReferenceOf(data.getParent());
             checkRecord(data.getDataFormCode(), data.getEntityId(), data.getValues(),
-                    data.getPendingChildren(), null, null);
+                    data.getPendingChildren(), parentReference,
+                    parentReference == null ? null : parentRecord(data.getParent()));
         } finally {
             // Nothing of the temporary records may stay in the context
             entityManager.clear();
@@ -163,14 +174,16 @@ public class DataFormPersistenceService {
             }
             dropValuesOfLockedElements(form, ruleRecord, values);
         }
-        Map<String, Object> effective = new java.util.LinkedHashMap<>(values == null ? Map.of() : values);
+        Map<String, Object> effective = new java.util.LinkedHashMap<>(
+                withoutParentReference(form, values == null ? Map.of() : values, boundField));
         if (boundField != null) effective.put(boundField, boundParent);
         applyValues(entity, form, effective);
         checkFilteredEntitySelectValues(entity, form, effective);
         if (children != null) {
             for (PendingChild child : children) {
+                String ref = requireParentReference(new ParentLink(formCode, child.getSourceElementCode(), null));
                 checkRecord(child.getDataFormCode(), null, child.getValues(), child.getPendingChildren(),
-                        child.getContextBindingTarget(), entity);
+                        ref, entity);
             }
         }
     }
@@ -436,6 +449,65 @@ public class DataFormPersistenceService {
             if (col != null && columnName.equals(col.name())) return field.getName();
         }
         return null;
+    }
+
+    /**
+     * The {@code parentReference} of the table a form was opened from, or
+     * null (no table, or a table without one). An unknown form or element
+     * is an error: the client named it.
+     */
+    private String parentReferenceOf(ParentLink link) {
+        if (link == null || link.getDataFormCode() == null || link.getElementCode() == null) return null;
+        String ref = gridSurfaces.resolve(link.getDataFormCode(), link.getElementCode())
+                .element().getParentReference();
+        return ref == null || ref.isBlank() ? null : ref;
+    }
+
+    /**
+     * The parent reference of the table a pending row was added in. Without
+     * one the row could not be linked to its parent and would be saved
+     * where no table shows it: refused (checked before anything is saved).
+     */
+    private String requireParentReference(ParentLink link) {
+        if (link.getElementCode() == null) {
+            throw new IllegalArgumentException("A pending row of form '" + link.getDataFormCode()
+                    + "' does not name the table it was added in");
+        }
+        String ref = parentReferenceOf(link);
+        if (ref == null) {
+            throw new IllegalArgumentException("Table '" + link.getElementCode() + "' of form '"
+                    + link.getDataFormCode() + "' has no parent reference: its new rows cannot be linked");
+        }
+        return ref;
+    }
+
+    /** The edited record a table's new row belongs to; it must exist. */
+    private Object parentRecord(ParentLink link) {
+        if (link.getEntityId() == null) {
+            throw new IllegalArgumentException("A row of table '" + link.getElementCode()
+                    + "' needs a saved record of form '" + link.getDataFormCode() + "'");
+        }
+        DataForm parentForm = resolveDataForm(link.getDataFormCode());
+        return resolveRelatedEntity(resolveEntityClass(parentForm), link.getEntityId());
+    }
+
+    /**
+     * The values without the one for the parent reference: the server sets
+     * it, a value from the browser is ignored (G9). Matches the element
+     * whose binding is the reference, and a key named like it.
+     */
+    private Map<String, Object> withoutParentReference(DataForm form, Map<String, Object> values,
+                                                       String parentReference) {
+        if (parentReference == null || values == null) return values;
+        Map<String, Object> kept = new java.util.LinkedHashMap<>();
+        values.forEach((key, value) -> {
+            if (parentReference.equals(key) || parentReference.equals(resolveBindingPath(form, key))) {
+                log.debug("Form '{}': value for parent reference '{}' ignored", form.getCode(), key);
+            } else {
+                kept.put(key, value);
+            }
+        });
+        return kept;
     }
 
     private String resolveBindingPath(DataForm form, String elementCode) {

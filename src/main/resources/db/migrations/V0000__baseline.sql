@@ -1,0 +1,8 @@
+-- V0000 baseline (framework phase A0b, 2026-12-14).
+--
+-- Marks the state of the dev database and the UI-test snapshot when the
+-- numbered migrations started. Contains no change on purpose: applying it
+-- only writes its ledger row, so both databases have the same head.
+--
+-- Rules for every later script: see the developer how-to
+-- "Write and apply a database migration" (cyrodracs_docs dev/howtos.md).

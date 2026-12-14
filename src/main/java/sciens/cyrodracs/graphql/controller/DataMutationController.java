@@ -4,11 +4,11 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.DataFormData;
+import sciens.cyrodracs.appconfig.ParentLink;
 import sciens.cyrodracs.appconfig.PendingChild;
 import sciens.cyrodracs.appconfig.service.DataFormSaveService;
 import sciens.cyrodracs.appconfig.service.GridDataService;
 import sciens.cyrodracs.appconfig.service.ViewDataService;
-import sciens.cyrodracs.camera.*;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,22 +20,13 @@ public class DataMutationController {
     private final DataFormSaveService saveService;
     private final ViewDataService viewDataService;
     private final GridDataService gridDataService;
-    private final CameraRepository cameraRepo;
-    private final CameraProducerRepository producerRepo;
-    private final CameraLensMountRepository lensMountRepo;
 
     public DataMutationController(DataFormSaveService saveService,
                                    ViewDataService viewDataService,
-                                   GridDataService gridDataService,
-                                   CameraRepository cameraRepo,
-                                   CameraProducerRepository producerRepo,
-                                   CameraLensMountRepository lensMountRepo) {
+                                   GridDataService gridDataService) {
         this.saveService = saveService;
         this.viewDataService = viewDataService;
         this.gridDataService = gridDataService;
-        this.cameraRepo = cameraRepo;
-        this.producerRepo = producerRepo;
-        this.lensMountRepo = lensMountRepo;
     }
 
     @MutationMapping
@@ -46,6 +37,14 @@ public class DataMutationController {
             data.setDataFormCode((String) input.get("dataFormCode"));
             if (input.get("entityId") != null) data.setEntityId(((Number) input.get("entityId")).longValue());
             if (input.get("values") != null) data.setValues(new LinkedHashMap<>((Map<String, Object>) input.get("values")));
+
+            var parentRaw = (Map<String, Object>) input.get("parent");
+            if (parentRaw != null) {
+                Number parentId = (Number) parentRaw.get("entityId");
+                data.setParent(new ParentLink((String) parentRaw.get("dataFormCode"),
+                        (String) parentRaw.get("elementCode"),
+                        parentId == null ? null : parentId.longValue()));
+            }
 
             var pendingRaw = (List<Map<String, Object>>) input.get("pendingChildren");
             if (pendingRaw != null) {
@@ -65,21 +64,12 @@ public class DataMutationController {
     private PendingChild toPendingChild(Map<String, Object> raw) {
         PendingChild child = new PendingChild();
         child.setDataFormCode((String) raw.get("dataFormCode"));
-        child.setContextBindingTarget((String) raw.get("contextBindingTarget"));
+        child.setSourceElementCode((String) raw.get("sourceElementCode"));
         if (raw.get("values") != null) child.setValues(new LinkedHashMap<>((Map<String, Object>) raw.get("values")));
         var nested = (List<Map<String, Object>>) raw.get("pendingChildren");
         if (nested != null) child.setPendingChildren(nested.stream().map(this::toPendingChild).toList());
         return child;
     }
-
-    @MutationMapping
-    public boolean deleteCamera(@Argument Long id) { cameraRepo.deleteById(id); return true; }
-
-    @MutationMapping
-    public boolean deleteCameraProducer(@Argument Long id) { producerRepo.deleteById(id); return true; }
-
-    @MutationMapping
-    public boolean deleteCameraLensMount(@Argument Long id) { lensMountRepo.deleteById(id); return true; }
 
     @MutationMapping
     public boolean deleteViewEntity(@Argument String viewNodeCode, @Argument Long id) {

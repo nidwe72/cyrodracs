@@ -6,6 +6,7 @@ import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.*;
 import sciens.cyrodracs.appconfig.service.DataFormEvaluationService;
 import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
+import sciens.cyrodracs.appconfig.service.EntitySelectService;
 
 import java.util.List;
 import java.util.Map;
@@ -16,11 +17,33 @@ public class DataFormQueryController {
 
     private final DataFormEvaluationService evaluationService;
     private final DataFormPersistenceService persistenceService;
+    private final EntitySelectService entitySelectService;
 
     public DataFormQueryController(DataFormEvaluationService evaluationService,
-                                    DataFormPersistenceService persistenceService) {
+                                    DataFormPersistenceService persistenceService,
+                                    EntitySelectService entitySelectService) {
         this.evaluationService = evaluationService;
         this.persistenceService = persistenceService;
+        this.entitySelectService = entitySelectService;
+    }
+
+    /** The matches of a searchable reference field (`filteredEntitySelect.md` F9). */
+    @QueryMapping
+    public EntitySelectCandidates entitySelectCandidates(@Argument Map<String, Object> input) {
+        Long entityId = input.get("entityId") != null ? ((Number) input.get("entityId")).longValue() : null;
+        Integer size = input.get("size") != null ? ((Number) input.get("size")).intValue() : null;
+        return entitySelectService.candidatesFor((String) input.get("dataFormCode"),
+                (String) input.get("elementCode"), entityId, formState(input),
+                (String) input.get("term"), size);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> formState(Map<String, Object> input) {
+        List<Map<String, String>> entries = (List<Map<String, String>>) input.get("formState");
+        if (entries == null) return Map.of();
+        Map<String, String> state = new java.util.HashMap<>();
+        for (Map<String, String> e : entries) state.put(e.get("key"), e.get("value"));
+        return state;
     }
 
     @QueryMapping
@@ -39,8 +62,11 @@ public class DataFormQueryController {
         Map<String, String> formState = formStateEntries.stream()
                 .collect(Collectors.toMap(e -> e.get("key"), e -> e.get("value")));
 
+        @SuppressWarnings("unchecked")
+        List<String> locked = (List<String>) input.getOrDefault("lockedElements", List.of());
         Map<String, ElementState> result = evaluationService.evaluate(
-                dataFormCode, entityId, changedElement, formState);
+                dataFormCode, entityId, changedElement, formState,
+                locked == null ? java.util.Set.of() : new java.util.HashSet<>(locked));
 
         // Convert Map<String, ElementState> → List<ElementStateEntry>
         List<Map<String, Object>> elements = result.entrySet().stream()

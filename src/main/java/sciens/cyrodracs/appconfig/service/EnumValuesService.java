@@ -58,14 +58,17 @@ import java.util.Set;
 @Service
 public class EnumValuesService {
 
+    private final GridSurfaceResolver gridSurfaces;
     private final AppConfigStore appConfigStore;
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
 
     public EnumValuesService(AppConfigStore appConfigStore,
                              EntityManager entityManager,
-                             FilterExecutor filterExecutor) {
+                             FilterExecutor filterExecutor,
+                             GridSurfaceResolver gridSurfaces) {
         this.appConfigStore = appConfigStore;
+        this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
     }
@@ -94,7 +97,7 @@ public class EnumValuesService {
 
         Surface surface = hasView
                 ? resolveFromViewNode(config, viewNodeCode)
-                : resolveFromGrid(config, dataFormCode, elementCode);
+                : resolveFromGrid(config, dataFormCode, elementCode, editorEntityId);
 
         TableColumn column = surface.columns.stream()
                 .filter(c -> columnKey.equals(c.getKey()))
@@ -240,25 +243,12 @@ public class EnumValuesService {
         return new Surface(provider, node.getTableColumns());
     }
 
-    private Surface resolveFromGrid(AppConfig config, String dataFormCode, String elementCode) {
-        DataForm form = config.getDataForms().get(dataFormCode);
-        if (form == null) {
-            throw new IllegalArgumentException("DataForm not found: " + dataFormCode);
-        }
-        DataFormElement element = form.getElements().get(elementCode);
-        if (element == null || element.getType() != DataFormElementType.GRID) {
-            throw new IllegalArgumentException("GRID element not found: " + elementCode);
-        }
-        if (element.getEntityProviderRef() == null) {
-            throw new IllegalStateException(
-                    "GRID element '" + elementCode + "' has no entityProviderRef");
-        }
-        EntityProvider provider = config.getEntityProviders().get(element.getEntityProviderRef());
-        if (provider == null || provider.getEntityType() == null) {
-            throw new IllegalStateException(
-                    "EntityProvider '" + element.getEntityProviderRef() + "' not found or has no entityType");
-        }
-        return new Surface(provider, element.getTableColumns());
+    private Surface resolveFromGrid(AppConfig config, String dataFormCode, String elementCode,
+                                    Long parentId) {
+        // One place decides a GRID's rows (GridSurfaceResolver, G9a)
+        // The rows of the edited record only (parentReference, G9)
+        GridSurfaceResolver.GridSurface s = gridSurfaces.resolveRows(dataFormCode, elementCode, parentId);
+        return new Surface(s.provider(), s.element().getTableColumns());
     }
 
     private ViewNode findViewNodeRecursive(Map<String, ViewNode> nodes, String code) {

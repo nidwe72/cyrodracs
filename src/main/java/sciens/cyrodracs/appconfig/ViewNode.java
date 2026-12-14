@@ -17,6 +17,9 @@ public class ViewNode implements Coded {
     private Long dataFormRefNodeId;
     private String content;
     private Long contentNodeId;
+    /** Shows "+" on an ENTITY_LIST (default true; `viewIntegration.md` V5). */
+    private boolean allowAdd = true;
+    private Long allowAddNodeId;
     private List<ViewNode> children = new ArrayList<>();
     private List<TableColumn> tableColumns = new ArrayList<>();
 
@@ -30,6 +33,12 @@ public class ViewNode implements Coded {
 
     public ViewNodeType getType() { return type; }
     public void setType(ViewNodeType type) { this.type = type; }
+
+    public boolean isAllowAdd() { return allowAdd; }
+    public void setAllowAdd(boolean allowAdd) { this.allowAdd = allowAdd; }
+
+    public Long getAllowAddNodeId() { return allowAddNodeId; }
+    public void setAllowAddNodeId(Long allowAddNodeId) { this.allowAddNodeId = allowAddNodeId; }
 
     public Long getTypeNodeId() { return typeNodeId; }
     public void setTypeNodeId(Long typeNodeId) { this.typeNodeId = typeNodeId; }

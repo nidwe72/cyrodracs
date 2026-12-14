@@ -26,7 +26,7 @@ class GridDataEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void gridReturnsFilteredMountsForFuji() {
-        appConfigStore.reload();  // pick up config data seeded by GridConfigSeederTest
+        appConfigStore.reload();  // pick up config data present in the snapshot (photo app configuration)
         CameraProducer fuji = producerRepo.findByName("Fuji")
                 .orElseThrow(() -> new IllegalStateException(
                     "Fuji not found — run FujiLensMountInsertTest first"));
@@ -67,8 +67,8 @@ class GridDataEndToEndTest {
         appConfigStore.reload();
         // Brand-new (transient) producer — not yet persisted, so no
         // CameraLensMount2CameraProducer rows can possibly reference it.
-        // producerMountFilter detects null editor / null id and emits a
-        // match-nothing predicate (`cameraProducer.id IS NULL`).
+        // The GRID's parentReference (cameraProducer) with an unsaved
+        // record: no rows, without a query (gridElement.md G9.7).
         GridDataService.GridPagedResult result = gridDataService.getGridData(
                 "cameraProducer", "lensMountMappings",
                 null, Map.of(),

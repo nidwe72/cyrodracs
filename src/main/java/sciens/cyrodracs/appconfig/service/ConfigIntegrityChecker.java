@@ -129,26 +129,21 @@ public class ConfigIntegrityChecker {
                     booleanExpression(issues, el.getId(), where, "editability expression",
                             el.getEditabilityRule().getExpressionRef(), config);
                 }
-                if (el.getAddAction() != null) {
-                    AddAction action = el.getAddAction();
-                    ref(issues, el.getId(), where, "add action form",
-                            action.getTargetDataFormRef(), config.getDataForms());
-                    if (action.getTargetDataFormRef() == null) {
-                        issues.add(ConfigIssue.hint("INCOMPLETE_ADD_ACTION", action.getId(),
-                                where + ": add action '" + action.getCode() + "' has no target form; the grid shows no add button"));
-                    }
-                    DataForm target = action.getTargetDataFormRef() == null ? null
-                            : config.getDataForms().get(action.getTargetDataFormRef());
-                    for (ContextBinding binding : action.getContextBindings() == null
-                            ? List.<ContextBinding>of() : action.getContextBindings()) {
-                        if (binding.getTarget() == null || binding.getSource() == null) {
-                            issues.add(ConfigIssue.hint("INCOMPLETE_CONTEXT_BINDING", binding.getId(),
-                                    where + ": context binding '" + binding.getCode() + "' needs a target and a source; it is ignored"));
-                        } else if (target != null && !target.getElements().containsKey(binding.getTarget())) {
-                            issues.add(ConfigIssue.warning("DANGLING_REFERENCE", binding.getId(),
-                                    where + ": context binding '" + binding.getCode() + "' names element '"
-                                            + binding.getTarget() + "', which form '" + target.getCode() + "' does not have"));
-                        }
+                // Context bindings of a table fill fields of its row form (G9.6)
+                DataForm rowForm = el.getDataFormRef() == null ? null : config.getDataForms().get(el.getDataFormRef());
+                for (ContextBinding binding : el.getContextBindings()) {
+                    if (binding.getTarget() == null || binding.getSource() == null) {
+                        issues.add(ConfigIssue.hint("INCOMPLETE_CONTEXT_BINDING", binding.getId(),
+                                where + ": context binding '" + binding.getCode() + "' needs a target and a source; it is ignored"));
+                    } else if ("ENTITY".equals(binding.getSource())) {
+                        // Before G9 "+" filled the target with the edited record's id
+                        issues.add(ConfigIssue.warning("CONTEXT_BINDING_ENTITY_UNUSED", binding.getId(),
+                                where + ": context binding '" + binding.getCode()
+                                        + "' with source ENTITY no longer sets anything; give the table a parent reference instead"));
+                    } else if (rowForm != null && !rowForm.getElements().containsKey(binding.getTarget())) {
+                        issues.add(ConfigIssue.warning("DANGLING_REFERENCE", binding.getId(),
+                                where + ": context binding '" + binding.getCode() + "' names element '"
+                                        + binding.getTarget() + "', which form '" + rowForm.getCode() + "' does not have"));
                     }
                 }
                 if (el.getType() != DataFormElementType.GRID) {
@@ -156,10 +151,13 @@ public class ConfigIntegrityChecker {
                     // shows it as broken and never writes it
                     ConfigIssue broken = path(issues, el.getId(), where + ": data binding", entity, el.bindingPath());
                     el.setBindingProblem(broken == null ? null : broken.message());
+                    checkSearchable(issues, where, el, config);
                 } else {
-                    EntityProvider grid = config.getEntityProviders().get(el.getEntityProviderRef());
-                    Class<?> rows = grid == null || grid.getEntityType() == null ? null
-                            : classOf(grid.getEntityType().getFqcn());
+                    ref(issues, el.getDataFormRefNodeId(), where, "row form", el.getDataFormRef(), config.getDataForms());
+                    checkGridRowForm(issues, where, el, config);
+                    GridSurfaceResolver.GridSurface surface = GridSurfaceResolver.resolveOrNull(config, form, el);
+                    Class<?> rows = surface == null ? null : surface.entityClass();
+                    checkParentReference(issues, where, el, rows, entity, config);
                     for (TableColumn col : el.getTableColumns()) {
                         path(issues, col.getId(), where + ", column '" + col.getCode() + "': key", rows, col.getKey());
                         ref(issues, col.getId(), where + ", column '" + col.getCode() + "'", "entity renderer",
@@ -238,6 +236,31 @@ public class ConfigIntegrityChecker {
 
     /** Reports a dotted attribute path that does not exist on the entity class. */
     /** Reports an unknown attribute in {@code path}; returns the issue, or null. */
+    /**
+     * A reference field with more than {@code EntitySelectService.SEARCH_THRESHOLD}
+     * candidates becomes searchable (`filteredEntitySelect.md` F9); typing
+     * narrows by the renderer's search fields, so a renderer without any
+     * leaves the field unusable. Counted over the provider's whole table, an
+     * upper bound: a filter with form context only applies in a form.
+     */
+    private void checkSearchable(List<ConfigIssue> issues, String where, DataFormElement el, AppConfig config) {
+        EntityProvider provider = el.getEntityProviderRef() == null ? null
+                : config.getEntityProviders().get(el.getEntityProviderRef());
+        EntityRenderer renderer = el.getEntityRendererRef() == null ? null
+                : config.getEntityRenderers().get(el.getEntityRendererRef());
+        if (provider == null || renderer == null || provider.getEntityType() == null
+                || !renderer.getSearchFields().isEmpty()) return;
+        Class<?> entity = classOf(provider.getEntityType().getFqcn());
+        if (entity == null) return;
+        Long count = entityManager.createQuery("select count(e) from " + entity.getName() + " e", Long.class)
+                .getSingleResult();
+        if (count > EntitySelectService.SEARCH_THRESHOLD) {
+            issues.add(ConfigIssue.hint("SEARCH_WITHOUT_SEARCH_FIELDS", el.getId(),
+                    where + ": up to " + count + " candidates, so the field is searched by typing, but renderer '"
+                            + renderer.getCode() + "' has no search fields; typing will not narrow"));
+        }
+    }
+
     private ConfigIssue path(List<ConfigIssue> issues, Long nodeId, String where, Class<?> entity, String path) {
         if (entity == null || path == null || path.isEmpty()) return null;
         ManagedType<?> type;
@@ -270,6 +293,83 @@ public class ConfigIntegrityChecker {
             }
         }
         return null;
+    }
+
+    /**
+     * A GRID's {@code parentReference} (G9) must lead, on the row entity, to
+     * one record of the form's own entity type. With an add action it must
+     * be a direct reference: the server sets it on new rows and cannot set
+     * a dotted path. A context binding that fills the same field is
+     * redundant: the server ignores the value.
+     */
+    private void checkParentReference(List<ConfigIssue> issues, String where, DataFormElement grid,
+                                      Class<?> rows, Class<?> parentEntity, AppConfig config) {
+        String ref = grid.getParentReference();
+        if (ref == null || ref.isBlank() || rows == null) return;
+        String what = where + ": parent reference";
+        if (path(issues, grid.getParentReferenceNodeId(), what, rows, ref) != null) return;
+        Attribute<?, ?> last = lastAttribute(rows, ref);
+        if (last == null) return;
+        if (last instanceof PluralAttribute<?, ?, ?>
+                || (parentEntity != null && !last.getJavaType().isAssignableFrom(parentEntity))) {
+            issues.add(ConfigIssue.warning("PARENT_REFERENCE_WRONG_TYPE", grid.getParentReferenceNodeId(),
+                    what + " '" + ref + "' does not point to one "
+                            + (parentEntity == null ? "parent record" : parentEntity.getSimpleName())
+                            + "; the table shows no rows"));
+            return;
+        }
+        boolean plus = grid.getDataFormRef() != null && grid.isAllowAdd();
+        if (ref.contains(".") && plus) {
+            issues.add(ConfigIssue.warning("PARENT_REFERENCE_DOTTED_WITH_ADD", grid.getParentReferenceNodeId(),
+                    what + " '" + ref + "' is a dotted path; a new row cannot be linked through it, so '+' saves rows that do not show"));
+        }
+        DataForm target = grid.getDataFormRef() == null ? null : config.getDataForms().get(grid.getDataFormRef());
+        if (target == null) return;
+        for (ContextBinding binding : grid.getContextBindings()) {
+            DataFormElement bound = binding.getTarget() == null ? null : target.getElements().get(binding.getTarget());
+            if (bound != null && ref.equals(bound.bindingPath())) {
+                issues.add(ConfigIssue.hint("PARENT_REFERENCE_ALSO_BOUND", binding.getId(),
+                        where + ": context binding '" + binding.getCode() + "' fills '" + ref
+                                + "', which the parent reference already sets; it can be deleted"));
+            }
+        }
+    }
+
+    /**
+     * A GRID's rows need an entity: from its provider or its row form
+     * (G9.6). Both given: they must name the same entity type, or the form
+     * would open rows it cannot edit.
+     */
+    private void checkGridRowForm(List<ConfigIssue> issues, String where, DataFormElement grid, AppConfig config) {
+        EntityProvider provider = grid.getEntityProviderRef() == null ? null
+                : config.getEntityProviders().get(grid.getEntityProviderRef());
+        DataForm rowForm = grid.getDataFormRef() == null ? null : config.getDataForms().get(grid.getDataFormRef());
+        if (grid.getEntityProviderRef() == null && grid.getDataFormRef() == null) {
+            issues.add(ConfigIssue.warning("GRID_WITHOUT_ROWS", grid.getId(),
+                    where + " has neither an entity provider nor a row form; the table shows nothing"));
+            return;
+        }
+        if (provider != null && rowForm != null && provider.getEntityType() != null
+                && rowForm.getEntity() != null && provider.getEntityType() != rowForm.getEntity()) {
+            issues.add(ConfigIssue.warning("GRID_FORM_TYPE_MISMATCH", grid.getDataFormRefNodeId(),
+                    where + ": provider '" + provider.getCode() + "' shows " + provider.getEntityType()
+                            + ", but row form '" + rowForm.getCode() + "' edits " + rowForm.getEntity()));
+        }
+    }
+
+    /** The attribute at the end of {@code path} on {@code entity}; null if the path is broken. */
+    private Attribute<?, ?> lastAttribute(Class<?> entity, String path) {
+        try {
+            ManagedType<?> type = entityManager.getMetamodel().managedType(entity);
+            String[] segments = path.split("\\.");
+            for (int i = 0; ; i++) {
+                Attribute<?, ?> attr = type.getAttribute(segments[i]);
+                if (i == segments.length - 1) return attr;
+                type = entityManager.getMetamodel().managedType(attr.getJavaType());
+            }
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static Class<?> classOf(String fqcn) {

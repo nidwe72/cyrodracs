@@ -3,8 +3,6 @@ package sciens.cyrodracs.appconfig.service;
 import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.metamodel.EntityType;
-import jakarta.persistence.metamodel.SingularAttribute;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.AppConfig;
@@ -29,13 +27,16 @@ public class ViewDataService {
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
     private final ColumnRenderer columnRenderer;
+    private final ReferenceGuard referenceGuard;
 
     public ViewDataService(AppConfigStore appConfigStore, EntityManager entityManager,
-                           FilterExecutor filterExecutor, ColumnRenderer columnRenderer) {
+                           FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
+                           ReferenceGuard referenceGuard) {
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
         this.columnRenderer = columnRenderer;
+        this.referenceGuard = referenceGuard;
     }
 
     private static final int DEFAULT_PAGE_SIZE = 10;
@@ -132,33 +133,9 @@ public class ViewDataService {
         if (entity == null) {
             throw new IllegalArgumentException("Entity not found: " + entityClass.getSimpleName() + " id=" + entityId);
         }
-        // Application-level cascade: delete all entities that reference this one via @ManyToOne
-        deleteDependents(entityClass, entityId);
+        // A row other rows still point at is not deleted (framework phase B)
+        referenceGuard.checkNotReferenced(entity);
         entityManager.remove(entity);
-    }
-
-    /**
-     * Finds and deletes all entities across all JPA entity types that have a @ManyToOne
-     * reference to the given entity class and ID. This provides application-level cascade
-     * delete for databases (like SQLite) that don't enforce FK constraints.
-     */
-    private void deleteDependents(Class<?> targetClass, Long targetId) {
-        for (EntityType<?> entityType : entityManager.getMetamodel().getEntities()) {
-            for (SingularAttribute<?, ?> attr : entityType.getSingularAttributes()) {
-                if (attr.getJavaType().isAssignableFrom(targetClass)
-                        || targetClass.isAssignableFrom(attr.getJavaType())) {
-                    try {
-                        String jpql = "DELETE FROM " + entityType.getName()
-                                + " e WHERE e." + attr.getName() + ".id = :targetId";
-                        entityManager.createQuery(jpql)
-                                .setParameter("targetId", targetId)
-                                .executeUpdate();
-                    } catch (Exception ignored) {
-                        // Attribute might not be a navigable relationship — skip
-                    }
-                }
-            }
-        }
     }
 
     private ViewNode resolveViewNode(String code) {

@@ -33,7 +33,6 @@ public class GraphQLSchemaConfig {
         gen.addType(FilterNode.class);
         gen.addType(Expression.class);
         gen.addType(TableColumn.class);
-        gen.addType(AddAction.class);
         gen.addType(ContextBinding.class);
         gen.addType(VisibilityRule.class);
         gen.addType(SortField.class);
@@ -44,11 +43,13 @@ public class GraphQLSchemaConfig {
         gen.addType(ResolvedDotPathValue.class);
         gen.addType(EnumValuesResult.class);
         gen.addType(EntityOption.class);
+        gen.addType(EntitySelectCandidates.class);
         gen.addType(ElementState.class);
         gen.addType(BindingProposalResponse.class);
         gen.addType(BindingCompletion.class);
         gen.addType(DataFormData.class);
         gen.addType(PendingChild.class);
+        gen.addType(ParentLink.class);
         gen.addType(AppConfigTypeEntity.class);
 
         // Camera JPA entities
@@ -95,6 +96,7 @@ public class GraphQLSchemaConfig {
                 evaluateDataForm(input: EvaluateInput!): EvaluateResult
                 bindingProposals(entityType: String!, prefix: String): BindingProposalResponse
                 entitySelectOptions(provider: String!, renderer: String!): [EntityOption]
+                entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
                          userFilter: FilterNodeInput, userSort: [SortFieldInput!]): PagedResult
                 gridData(input: GridDataInput!): PagedResult
@@ -122,9 +124,6 @@ public class GraphQLSchemaConfig {
                 updateEntityProvider(input: UpdateEntityProviderInput!): AppConfig
                 updateEntityRenderer(input: UpdateEntityRendererInput!): AppConfig
                 saveDataFormData(input: DataFormDataInput!): DataFormDataResult
-                deleteCamera(id: Int!): Boolean
-                deleteCameraProducer(id: Int!): Boolean
-                deleteCameraLensMount(id: Int!): Boolean
                 deleteViewEntity(viewNodeCode: String!, id: Int!): Boolean
                 deleteGridEntity(dataFormCode: String!, elementCode: String!, entityId: Int!): Boolean
             }
@@ -136,6 +135,17 @@ public class GraphQLSchemaConfig {
                 entityId: Int
                 changedElement: String
                 formState: [MapEntryInput!]
+                lockedElements: [String!]
+            }
+            # filteredEntitySelect.md F9: the matches of a searchable
+            # reference field, with the unsaved form values as context
+            input EntitySelectCandidatesInput {
+                dataFormCode: String!
+                elementCode: String!
+                entityId: Int
+                formState: [MapEntryInput!]
+                term: String
+                size: Int
             }
             input GridDataInput {
                 dataFormCode: String!
@@ -233,10 +243,18 @@ public class GraphQLSchemaConfig {
                 entityId: Int
                 values: JSON
                 pendingChildren: [PendingChildInput]
+                "The table this form was opened from (G9): its parentReference is set by the server"
+                parent: ParentLinkInput
+            }
+            input ParentLinkInput {
+                dataFormCode: String!
+                elementCode: String!
+                entityId: Int
             }
             input PendingChildInput {
                 dataFormCode: String!
-                contextBindingTarget: String!
+                "The parent form's GRID element the row was added in; the server sets the row's parentReference (G9)"
+                sourceElementCode: String!
                 values: JSON
                 pendingChildren: [PendingChildInput]
             }

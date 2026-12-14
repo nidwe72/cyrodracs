@@ -57,7 +57,7 @@ class EditabilityTest {
     }
 
     @Test
-    void existingElementsWereMigratedKeepingTheirBehaviour() {
+    void storedEditableRowsKeepTheFormerBehaviour() {
         assertTrue(element("e2eName").isEditable());
         assertFalse(element("e2eProducerFounded").isEditable(), "dotted bindings stay read-only");
         assertFalse(element("e2eProducerFounded").canWrite());

@@ -11,14 +11,43 @@ public class DataFormElement implements Coded {
     private Long typeNodeId;
     private String dataBinding;
     private Long dataBindingNodeId;
+    /**
+     * GRID only: the reference of the row entity that points to the record
+     * being edited (e.g. {@code cameraProducer}); the table shows only that
+     * record's children, and the server sets it on new rows
+     * (`gridElement.md` G9).
+     */
+    private String parentReference;
+    private Long parentReferenceNodeId;
+    /**
+     * GRID only: the form a row opens in, by "+" and by double-click, like
+     * a list view's {@code dataFormRef} (`gridElement.md` G9.6).
+     */
+    private String dataFormRef;
+    private Long dataFormRefNodeId;
+    /** GRID only: "+" is shown (with a {@link #dataFormRef}); "false" hides it, edit stays. */
+    private boolean allowAdd = true;
+    private Long allowAddNodeId;
+
+    public String getDataFormRef() { return dataFormRef; }
+    public void setDataFormRef(String dataFormRef) { this.dataFormRef = dataFormRef; }
+    public Long getDataFormRefNodeId() { return dataFormRefNodeId; }
+    public void setDataFormRefNodeId(Long dataFormRefNodeId) { this.dataFormRefNodeId = dataFormRefNodeId; }
+    public boolean isAllowAdd() { return allowAdd; }
+    public void setAllowAdd(boolean allowAdd) { this.allowAdd = allowAdd; }
+    public Long getAllowAddNodeId() { return allowAddNodeId; }
+    public void setAllowAddNodeId(Long allowAddNodeId) { this.allowAddNodeId = allowAddNodeId; }
     private String entityProviderRef;
     private Long entityProviderRefNodeId;
     private String entityRendererRef;
     private Long entityRendererRefNodeId;
     /** GRID: column definitions for the embedded table. */
     private List<TableColumn> tableColumns = new ArrayList<>();
-    /** GRID: add/edit action configuration with context bindings. */
-    private AddAction addAction;
+    /**
+     * GRID: pre-filling other fields of a new row (G9.6, kept for later;
+     * no source does anything yet: the parent link is {@link #parentReference}).
+     */
+    private List<ContextBinding> contextBindings = new ArrayList<>();
     /** List of sibling element codes whose changes trigger a reload of this element. */
     private List<String> reloadOnChangeOf = new ArrayList<>();
     /** When true, the field must have a non-null value on save. Default: false. */
@@ -48,6 +77,11 @@ public class DataFormElement implements Coded {
     public Long getTypeNodeId() { return typeNodeId; }
     public void setTypeNodeId(Long typeNodeId) { this.typeNodeId = typeNodeId; }
 
+    public String getParentReference() { return parentReference; }
+    public void setParentReference(String parentReference) { this.parentReference = parentReference; }
+    public Long getParentReferenceNodeId() { return parentReferenceNodeId; }
+    public void setParentReferenceNodeId(Long parentReferenceNodeId) { this.parentReferenceNodeId = parentReferenceNodeId; }
+
     public String getDataBinding() { return dataBinding; }
     public void setDataBinding(String dataBinding) { this.dataBinding = dataBinding; }
 
@@ -69,8 +103,8 @@ public class DataFormElement implements Coded {
     public List<TableColumn> getTableColumns() { return tableColumns; }
     public void setTableColumns(List<TableColumn> tableColumns) { this.tableColumns = tableColumns; }
 
-    public AddAction getAddAction() { return addAction; }
-    public void setAddAction(AddAction addAction) { this.addAction = addAction; }
+    public List<ContextBinding> getContextBindings() { return contextBindings; }
+    public void setContextBindings(List<ContextBinding> contextBindings) { this.contextBindings = contextBindings; }
 
     public List<String> getReloadOnChangeOf() { return reloadOnChangeOf; }
     public void setReloadOnChangeOf(List<String> reloadOnChangeOf) { this.reloadOnChangeOf = reloadOnChangeOf; }

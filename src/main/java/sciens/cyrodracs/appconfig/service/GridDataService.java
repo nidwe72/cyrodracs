@@ -17,20 +17,25 @@ import java.util.Map;
 @Service
 public class GridDataService {
 
+    private final GridSurfaceResolver gridSurfaces;
     private final AppConfigStore appConfigStore;
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
     private final EditorEntityBuilder editorEntityBuilder;
     private final ColumnRenderer columnRenderer;
+    private final ReferenceGuard referenceGuard;
 
     public GridDataService(AppConfigStore appConfigStore, EntityManager entityManager,
                            FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder,
-                           ColumnRenderer columnRenderer) {
+                           ColumnRenderer columnRenderer, ReferenceGuard referenceGuard,
+                           GridSurfaceResolver gridSurfaces) {
         this.appConfigStore = appConfigStore;
+        this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
         this.editorEntityBuilder = editorEntityBuilder;
         this.columnRenderer = columnRenderer;
+        this.referenceGuard = referenceGuard;
     }
 
     public record GridPagedResult(
@@ -60,26 +65,15 @@ public class GridDataService {
                                        int page, int pageSize,
                                        FilterNode userFilter, List<SortField> userSort) {
         AppConfig config = appConfigStore.getAppConfig();
-
-        // Resolve DataForm and element
-        DataForm dataForm = config.getDataForms().get(dataFormCode);
-        if (dataForm == null) {
-            throw new IllegalArgumentException("DataForm not found: " + dataFormCode);
+        // One place decides a GRID's rows (GridSurfaceResolver, G9a)
+        GridSurfaceResolver.GridSurface surface = gridSurfaces.resolveRows(dataFormCode, elementCode, entityId);
+        if (surface.noRows()) {
+            // Children of a record that is not saved yet: none, no query (G9)
+            return new GridPagedResult(List.of(), 0, page, pageSize, 0);
         }
-
-        DataFormElement element = dataForm.getElements().get(elementCode);
-        if (element == null || element.getType() != DataFormElementType.GRID) {
-            throw new IllegalArgumentException("GRID element not found: " + elementCode);
-        }
-
-        if (element.getEntityProviderRef() == null) {
-            throw new IllegalStateException("GRID element '" + elementCode + "' has no entityProviderRef");
-        }
-
-        EntityProvider provider = config.getEntityProviders().get(element.getEntityProviderRef());
-        if (provider == null || provider.getEntityType() == null) {
-            throw new IllegalStateException("EntityProvider not found: " + element.getEntityProviderRef());
-        }
+        DataForm dataForm = surface.form();
+        DataFormElement element = surface.element();
+        EntityProvider provider = surface.provider();
 
         // Build transient editor entity from form state
         Class<?> editorEntityClass = resolveClass(dataForm.getEntity().getFqcn());
@@ -96,7 +90,7 @@ public class GridDataService {
         context.put("formState", formState != null ? formState : Map.of());
 
         // Execute query with dynamic filter resolution
-        Class<?> gridEntityClass = resolveClass(provider.getEntityType().getFqcn());
+        Class<?> gridEntityClass = surface.entityClass();
         int offset = page * pageSize;
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
                 provider, gridEntityClass, offset, pageSize, context, userFilter,
@@ -138,32 +132,14 @@ public class GridDataService {
 
     @Transactional
     public void deleteGridEntity(String dataFormCode, String elementCode, Long entityId) {
-        AppConfig config = appConfigStore.getAppConfig();
-
-        DataForm dataForm = config.getDataForms().get(dataFormCode);
-        if (dataForm == null) {
-            throw new IllegalArgumentException("DataForm not found: " + dataFormCode);
-        }
-
-        DataFormElement element = dataForm.getElements().get(elementCode);
-        if (element == null || element.getType() != DataFormElementType.GRID) {
-            throw new IllegalArgumentException("GRID element not found: " + elementCode);
-        }
-
-        if (element.getEntityProviderRef() == null) {
-            throw new IllegalStateException("GRID element '" + elementCode + "' has no entityProviderRef");
-        }
-
-        EntityProvider provider = config.getEntityProviders().get(element.getEntityProviderRef());
-        if (provider == null || provider.getEntityType() == null) {
-            throw new IllegalStateException("EntityProvider not found: " + element.getEntityProviderRef());
-        }
-
-        Class<?> gridEntityClass = resolveClass(provider.getEntityType().getFqcn());
+        // One place decides a GRID's rows (GridSurfaceResolver, G9a)
+        Class<?> gridEntityClass = gridSurfaces.resolve(dataFormCode, elementCode).entityClass();
         Object entity = entityManager.find(gridEntityClass, entityId);
         if (entity == null) {
             throw new IllegalArgumentException("Entity not found: " + gridEntityClass.getSimpleName() + " id=" + entityId);
         }
+        // A row other rows still point at is not deleted (framework phase B)
+        referenceGuard.checkNotReferenced(entity);
         entityManager.remove(entity);
     }
 

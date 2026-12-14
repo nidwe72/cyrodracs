@@ -8,15 +8,17 @@ import java.util.Map;
 public class PendingChild {
 
     private String dataFormCode;
-    private String contextBindingTarget;
+    /** The parent form's GRID element this row was added in (G9). */
+    private String sourceElementCode;
+
+    public String getSourceElementCode() { return sourceElementCode; }
+    public void setSourceElementCode(String sourceElementCode) { this.sourceElementCode = sourceElementCode; }
     private Map<String, Object> values = new LinkedHashMap<>();
     private List<PendingChild> pendingChildren = new ArrayList<>();
 
     public String getDataFormCode() { return dataFormCode; }
     public void setDataFormCode(String dataFormCode) { this.dataFormCode = dataFormCode; }
 
-    public String getContextBindingTarget() { return contextBindingTarget; }
-    public void setContextBindingTarget(String contextBindingTarget) { this.contextBindingTarget = contextBindingTarget; }
 
     public Map<String, Object> getValues() { return values; }
     public void setValues(Map<String, Object> values) { this.values = values; }

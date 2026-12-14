@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Prerequisites (seeded by other tests running in the same suite):
  * - FujiLensMountInsertTest: producers (Fuji, ZeissIkon, Pentax, Praktica),
  *   mounts (M42, K-mount, X-Mount), mappings
- * - CameraFormSeederTest: cameraMountFilter expression, mountsForCamera provider,
+ * - photo app configuration in the snapshot: cameraMountFilter expression, mountsForCamera provider,
  *   mountMappingCaption renderer, camera DataForm
  */
 @SpringBootTest

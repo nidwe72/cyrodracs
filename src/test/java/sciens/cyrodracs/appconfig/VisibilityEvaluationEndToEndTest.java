@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * End-to-end test for BooleanInjectable visibility evaluation.
  *
- * Prerequisites (seeded by CameraFormSeederTest + FujiLensMountInsertTest):
+ * Prerequisites (photo app configuration in the snapshot + FujiLensMountInsertTest):
  * - Expression "isCameraProducerSelected" (BOOLEAN_VALUE)
  * - VisibilityRule on "cameraLensMount2CameraProducer" referencing that expression
  * - Producers, lens mounts, and mappings in DB
