@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * (`filteredEntitySelect.md` F9): the test form e2eSearch (test-config.sql)
  * has a select over all 503 cameras (e2eAnyCamera, renderer
  * e2eCameraCaption searching the name) and one over the 4 lens mounts
- * (e2eAnyMount), which keeps its plain list.
+ * (e2eAnyProducer, 13 camera producers), which keeps its plain list.
  */
 @SpringBootTest
 class SearchableSelectTest {
@@ -64,10 +64,10 @@ class SearchableSelectTest {
         assertEquals(503L, cameras.getTotalCount());
         assertNull(cameras.getOptions(), "a searchable field gets no options");
 
-        ElementState mounts = states.get("e2eAnyMount");
-        assertFalse(mounts.isSearchable());
-        assertEquals(4, mounts.getOptions().size());
-        assertNull(mounts.getTotalCount());
+        ElementState producers = states.get("e2eAnyProducer");
+        assertFalse(producers.isSearchable());
+        assertEquals(13, producers.getOptions().size());
+        assertNull(producers.getTotalCount());
     }
 
     @Test
