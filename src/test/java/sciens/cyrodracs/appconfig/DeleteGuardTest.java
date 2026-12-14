@@ -69,8 +69,7 @@ class DeleteGuardTest {
     void freeRowsAreDeletedOnBothPaths() {
         // a new producer with one mapping: the mapping is free, then the producer is
         Long[] ids = tx.execute(s -> {
-            CameraProducer p = new CameraProducer();
-            p.setName("dg-" + System.nanoTime());
+            CameraProducer p = new CameraProducer(); // a role without company is enough here
             p = producers.save(p);
             CameraLensMount2CameraProducer m = new CameraLensMount2CameraProducer();
             m.setCameraProducer(p);

@@ -140,8 +140,8 @@ class GuideFindingsTest {
     void columnsSortByTheTemplateWhenTheRendererHasNoSortFields() {
         EntityRenderer renderer = new EntityRenderer();
         renderer.setEntityType(DataFormEntityType.CAMERA_LENS_MOUNT);
-        renderer.setTemplate("{{name}} ({{producer.name}}){{#name}}{{noSuch}}{{/name}}{{name}}");
-        assertEquals(List.of("name", "producer.name"),
+        renderer.setTemplate("{{name}} ({{producer.company.name}}){{#name}}{{noSuch}}{{/name}}{{name}}");
+        assertEquals(List.of("name", "producer.company.name"),
                 FilterExecutor.shownTextSortFields(renderer).stream().map(SortField::getField).toList());
     }
 

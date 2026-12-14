@@ -166,7 +166,7 @@ class MamiyaCameraInsertTest {
         assertEquals(ALL_MAMIYA_CAMERAS.size(), result.size());
         for (Camera c : result) {
             assertNotNull(c.getId());
-            assertEquals("Mamiya", c.getProducer().getName());
+            assertEquals("Mamiya", c.getProducer().getCompany().getName());
         }
 
         for (CameraDef def : ALL_MAMIYA_CAMERAS) {

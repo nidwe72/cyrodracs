@@ -122,7 +122,7 @@ public class DataFormElement implements Coded {
      * {@link #getEditabilityRule() editability rule} the rule decides per
      * record, in the check before a save, so the element counts as
      * writable here. An editable dotted binding such as
-     * {@code producer.foundationYear} writes through to the related record.
+     * {@code producer.company.foundedYear} writes through to the related record.
      * Not a getter on purpose: it is not part of the GraphQL schema.
      */
     public boolean canWrite() {

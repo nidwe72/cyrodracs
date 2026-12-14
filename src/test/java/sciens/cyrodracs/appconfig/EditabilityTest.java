@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Editability (F1) on the test form e2eFields (test-config.sql): element
  * e2eName (100010) and the dotted e2eProducerFounded (100040,
- * producer.foundationYear). Camera 1 (Mamiya), producer 2 founded 1889-01.
+ * producer.company.foundedYear). Camera 1 (Mamiya), producer 2 (Ernemann),
+ * company founded 1889.
  */
 @SpringBootTest
 class EditabilityTest {
@@ -93,7 +94,7 @@ class EditabilityTest {
             assertEquals(1890, producers.findById(2L).orElseThrow().getCompany().getFoundedYear());
             status.setRollbackOnly(); // keep the test data unchanged
         });
-        assertEquals(YearMonth.of(1889, 1), producers.findById(2L).orElseThrow().getFoundationYear());
+        assertEquals(1889, producers.findById(2L).orElseThrow().getCompany().getFoundedYear());
     }
 
     @Test

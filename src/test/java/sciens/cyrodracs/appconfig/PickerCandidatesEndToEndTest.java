@@ -261,9 +261,9 @@ class PickerCandidatesEndToEndTest {
 
     /**
      * I8 — Typeahead matches via a non-displayed searchField. The
-     * producerCaption template renders only "{{name}}", but searchFields
-     * include foundationYear. Typing "1934" matches Fuji via foundationYear
-     * even though the displayed label doesn't show the year — the
+     * producerCaption template renders only the company name, but its
+     * searchFields include company.foundedYear. Typing "1934" matches
+     * Fujifilm via that year even though the displayed label doesn't show it — the
      * search/display decoupling promise of CF3.5.1.
      */
     @Test
@@ -277,10 +277,10 @@ class PickerCandidatesEndToEndTest {
                 0, 20,
                 null, fuji.getId());
 
-        // Fuji's foundationYear is 1934 (per FujiLensMountInsertTest seed).
-        // ZeissIkon's foundationYear is 1926. Only Fuji matches "1934".
+        // Fujifilm was founded 1934, Zeiss Ikon 1926 (lens data): only
+        // Fujifilm matches "1934".
         assertEquals(1, result.getTotalCount(),
-                "searchFields[foundationYear] should match Fuji even though the template only shows name");
+                "searchFields[company.foundedYear] should match Fujifilm even though the template only shows name");
         assertEquals("Fujifilm", result.getItems().get(0).getLabel());
     }
 

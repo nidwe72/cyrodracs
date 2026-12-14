@@ -374,7 +374,7 @@ public class FilterExecutor {
     /**
      * The fields that order records by a renderer's shown text: its sort
      * fields, else the attributes its template shows, in the order they
-     * appear ({@code {{name}} ({{producer.name}})} → name, producer.name;
+     * appear ({@code {{name}} ({{producer.company.name}})} → name, producer.company.name;
      * section tags such as {@code {{#x}}} are skipped), ascending.
      */
     public static List<SortField> shownTextSortFields(EntityRenderer renderer) {

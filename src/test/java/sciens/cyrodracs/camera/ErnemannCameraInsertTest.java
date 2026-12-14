@@ -119,7 +119,7 @@ class ErnemannCameraInsertTest {
         assertEquals(ALL_ERNEMANN_CAMERAS.size(), result.size());
         for (Camera c : result) {
             assertNotNull(c.getId());
-            assertEquals("Ernemann", c.getProducer().getName());
+            assertEquals("Ernemann", c.getProducer().getCompany().getName());
         }
 
         for (CameraDef def : ALL_ERNEMANN_CAMERAS) {

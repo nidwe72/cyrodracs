@@ -66,7 +66,7 @@ class FormValuesEndToEndTest {
         DataFormData saved = persistence.save(data);
 
         Camera camera = cameras.findById(saved.getEntityId()).orElseThrow();
-        assertEquals(YearMonth.of(1940, 5), camera.getProducer().getFoundationYear());
+        assertEquals(1940, camera.getProducer().getCompany().getFoundedYear(), "the read-only dotted value is not written");
     }
 
     @Test

@@ -13,6 +13,7 @@ import sciens.cyrodracs.appconfig.service.GridDataService;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
 import sciens.cyrodracs.camera.CameraLensMount2CameraProducer;
+import sciens.cyrodracs.camera.PhotoEquipmentCompanyRepository;
 import sciens.cyrodracs.camera.CameraLensMount2CameraProducerRepository;
 import sciens.cyrodracs.camera.CameraProducerRepository;
 
@@ -38,6 +39,7 @@ class ParentReferenceTest {
     @Autowired DataFormSaveService saveService;
     @Autowired CameraLensMount2CameraProducerRepository mappings;
     @Autowired CameraProducerRepository producers;
+    @Autowired PhotoEquipmentCompanyRepository companies;
     @Autowired AppConfigStore store;
     @Autowired AppConfigChangeService changes;
     @Autowired AppConfigMutationService mutations;
@@ -107,7 +109,7 @@ class ParentReferenceTest {
     void pendingRowsGetTheNewParent() {
         DataFormData data = new DataFormData();
         data.setDataFormCode("e2eParentForm");
-        data.setValues(new LinkedHashMap<>(Map.of("e2eProducerName", "pr-" + System.nanoTime())));
+        data.setValues(new LinkedHashMap<>(Map.of("e2eProducerCompany", companies.findBySourceKey("maker:agilux").orElseThrow().getId())));
         PendingChild child = new PendingChild();
         child.setDataFormCode("e2eMappingForm");
         child.setSourceElementCode("e2eMounts");
@@ -185,7 +187,7 @@ class ParentReferenceTest {
         long producersBefore = producers.count();
         DataFormData data = new DataFormData();
         data.setDataFormCode("e2eParentForm");
-        data.setValues(new LinkedHashMap<>(Map.of("e2eProducerName", "pr-" + System.nanoTime())));
+        data.setValues(new LinkedHashMap<>(Map.of("e2eProducerCompany", companies.findBySourceKey("maker:agilux").orElseThrow().getId())));
         PendingChild child = new PendingChild();
         child.setDataFormCode("e2eMappingForm");
         child.setSourceElementCode("e2eMounts");

@@ -103,7 +103,6 @@ class LensEntitiesRoundTripTest {
         CameraProducer role = em.find(CameraProducer.class, cameraRole.getId());
         assertEquals(company.getId(), role.getCompany().getId());
         assertEquals(1948, role.getFromYear());
-        assertNotNull(role.getName(), "the old producer fields stay until L3c");
 
         assertEquals("Testwerk K.K.", em.find(CompanyName.class, name.getId()).getName());
 

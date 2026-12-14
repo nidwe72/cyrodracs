@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 import sciens.cyrodracs.appconfig.service.DataFormSaveService;
 import sciens.cyrodracs.camera.CameraLensMount;
+import sciens.cyrodracs.camera.PhotoEquipmentCompanyRepository;
 import sciens.cyrodracs.camera.CameraLensMount2CameraProducer;
 import sciens.cyrodracs.camera.CameraLensMount2CameraProducerRepository;
 import sciens.cyrodracs.camera.CameraLensMountRepository;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PendingChildrenSaveTest {
 
     @Autowired DataFormSaveService saveService;
+    @Autowired PhotoEquipmentCompanyRepository companies;
     @Autowired CameraProducerRepository producers;
     @Autowired CameraLensMountRepository mounts;
     @Autowired CameraLensMount2CameraProducerRepository mappings;
@@ -78,6 +80,11 @@ class PendingChildrenSaveTest {
         return c;
     }
 
+    /** A company without a camera role in the snapshot: new producers are its role. */
+    private long agilux() {
+        return companies.findBySourceKey("maker:agilux").orElseThrow().getId();
+    }
+
     private long mountId(String sourceKey) {
         return mounts.findBySourceKey(sourceKey).orElseThrow().getId();
     }
@@ -91,12 +98,14 @@ class PendingChildrenSaveTest {
 
     @Test
     void aNewProducerIsSavedWithBothPendingMappings() {
-        DataFormData saved = saveService.save(form("cameraProducer", Map.of("name", name),
+        long agilux = agilux();
+        DataFormData saved = saveService.save(form("cameraProducer", Map.of("company", agilux),
                 child("lensMountMappingForm", "lensMountMappings", Map.of("cameraLensMount", mountId("mount:m42"))),
                 child("lensMountMappingForm", "lensMountMappings", Map.of("cameraLensMount", mountId("mount:pentax-k")))));
         assertNotNull(saved.getEntityId());
         createdProducers.add(saved.getEntityId());
-        assertEquals(name, producers.findById(saved.getEntityId()).orElseThrow().getName());
+        Long companyId = tx.execute(x -> producers.findById(saved.getEntityId()).orElseThrow().getCompany().getId());
+        assertEquals(agilux, companyId.longValue(), "the new producer is Agilux's camera role");
         assertEquals(List.of("M42", "Pentax K"), mountsOf(saved.getEntityId()),
                 "both children got the new producer through the table's parentReference");
     }
@@ -108,7 +117,7 @@ class PendingChildrenSaveTest {
         // e2eMountMappings, parentReference "cameraLensMount"); test forms
         long nikon = producers.findByCompanySourceKey("maker:nikon").orElseThrow().getId();
         String mountName = name + "-mount";
-        DataFormData saved = saveService.save(form("e2eParentForm", Map.of("e2eProducerName", name),
+        DataFormData saved = saveService.save(form("e2eParentForm", Map.of("e2eProducerCompany", agilux()),
                 child("e2eMountForm", "e2eOwnMounts", Map.of("e2eMountName", mountName),
                         child("e2eMappingForm", "e2eMountMappings", Map.of("e2eOwner", nikon)))));
         createdProducers.add(saved.getEntityId());
@@ -135,7 +144,7 @@ class PendingChildrenSaveTest {
         long producersBefore = producers.count();
         long camerasBefore = cameras.count();
 
-        DataFormData data = form("e2eParentForm", Map.of("e2eProducerName", name),
+        DataFormData data = form("e2eParentForm", Map.of("e2eProducerCompany", agilux()),
                 child("camera", "e2eCamerasOfProducer", Map.of("name", name + "-camera", "releaseYear", "2024-01",
                         "cameraLensMount2CameraProducer", kMountPentax)));
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> saveService.save(data));

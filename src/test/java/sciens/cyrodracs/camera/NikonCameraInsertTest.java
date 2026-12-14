@@ -452,7 +452,7 @@ class NikonCameraInsertTest {
         assertEquals(ALL_NIKON_CAMERAS.size(), result.size());
         for (Camera c : result) {
             assertNotNull(c.getId());
-            assertEquals("Nikon", c.getProducer().getName());
+            assertEquals("Nikon", c.getProducer().getCompany().getName());
         }
 
         // verify all are present in the database

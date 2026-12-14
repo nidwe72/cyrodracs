@@ -206,7 +206,7 @@ public class DataFormPersistenceService {
         for (var entry : form.getElements().entrySet()) {
             // Skip GRID elements — they don't bind to entity fields
             if (entry.getValue().getType() == DataFormElementType.GRID) continue;
-            // A dotted path (producer.foundationYear) is read through the
+            // A dotted path (producer.company.foundedYear) is read through the
             // relation; an empty step gives null.
             String fieldCode = entry.getKey();
             Object value = FormValues.toClient(

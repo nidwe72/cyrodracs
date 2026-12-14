@@ -87,14 +87,14 @@ class LensDataTest {
 
     @Test
     void theCameraProducersHaveTheirCompanies() {
-        CameraProducer leica = em.createQuery("select p from CameraProducer p where p.name = 'Leica'", CameraProducer.class)
+        CameraProducer leica = em.createQuery("select p from CameraProducer p where p.company.name = 'Leitz'", CameraProducer.class)
                 .getSingleResult();
         assertEquals("Leitz", leica.getCompany().getName());
         assertEquals(1886, leica.getFromYear());
         assertNull(leica.getToYear(), "ongoing");
         assertEquals("Chinon (Sanshin Seisakusho)", em.createQuery(
-                "select p.company.fullName from CameraProducer p where p.name = 'Chinon'", String.class).getSingleResult());
-        assertNull(em.createQuery("select p.company.sourceKey from CameraProducer p where p.name = 'testCP001'", String.class)
+                "select p.company.fullName from CameraProducer p where p.company.name = 'Chinon'", String.class).getSingleResult());
+        assertNull(em.createQuery("select p.company.sourceKey from CameraProducer p where p.company.name = 'testCP001'", String.class)
                 .getSingleResult());
     }
 }

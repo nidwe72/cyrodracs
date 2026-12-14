@@ -31,9 +31,9 @@ class GridDataEndToEndTest {
                 .orElseThrow(() -> new IllegalStateException(
                     "Fuji not found — run FujiLensMountInsertTest first"));
 
+        // the producer form's state: its company select (lens phase L3c)
         Map<String, String> formState = Map.of(
-                "name", "Fuji",
-                "foundationYear", "1934-01"
+                "company", String.valueOf(fuji.getCompany().getId())
         );
 
         GridDataService.GridPagedResult result = gridDataService.getGridData(
