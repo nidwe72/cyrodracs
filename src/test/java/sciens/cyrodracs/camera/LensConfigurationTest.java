@@ -1,0 +1,257 @@
+package sciens.cyrodracs.camera;
+
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import sciens.cyrodracs.appconfig.AppConfigStore;
+import sciens.cyrodracs.appconfig.ConfigIssue;
+import sciens.cyrodracs.appconfig.DataFormData;
+import sciens.cyrodracs.appconfig.ElementState;
+import sciens.cyrodracs.appconfig.FilterNode;
+import sciens.cyrodracs.appconfig.FilterNodeType;
+import sciens.cyrodracs.appconfig.FilterOperator;
+import sciens.cyrodracs.appconfig.ParentLink;
+import sciens.cyrodracs.appconfig.PendingChild;
+import sciens.cyrodracs.appconfig.SortDirection;
+import sciens.cyrodracs.appconfig.SortField;
+import sciens.cyrodracs.appconfig.service.DataFormEvaluationService;
+import sciens.cyrodracs.appconfig.service.DataFormSaveService;
+import sciens.cyrodracs.appconfig.service.EntitySelectService;
+import sciens.cyrodracs.appconfig.service.GridDataService;
+import sciens.cyrodracs.appconfig.service.ViewDataService;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Lens configuration of phase L4a (migration V0013; lenses.md L6.1, L13):
+ * the views lensModels and companies, the searchable selects, the lens
+ * table of a model (parentReference model) and saving lenses through it.
+ * Facts from the lens data of V0009: 7,789 models, 325 companies, 34
+ * models of Astro-Berlin, 4 models named Telastan; the model "7Artisans
+ * MF 12 mm f/2,8 II" has one lens without mount.
+ */
+@SpringBootTest
+class LensConfigurationTest {
+
+    private static final String NO_MOUNT_MODEL = "lens:7artisans-7artisans-12mm-f2.8-ii-mf-2022";
+    private static final String TWO_MOUNT_MODEL = "lens:7artisans-7artisans-10mm-f2.5-af-2026";
+
+    @Autowired ViewDataService viewData;
+    @Autowired GridDataService grids;
+    @Autowired DataFormEvaluationService evaluation;
+    @Autowired EntitySelectService selects;
+    @Autowired DataFormSaveService saveService;
+    @Autowired CameraLensRepository lenses;
+    @Autowired CameraLensModelRepository models;
+    @Autowired CameraLensMountRepository mounts;
+    @Autowired AppConfigStore store;
+    @Autowired EntityManager em;
+    @Autowired TransactionTemplate tx;
+
+    private final List<Runnable> undo = new ArrayList<>();
+
+    @AfterEach
+    void cleanUp() {
+        for (int i = undo.size() - 1; i >= 0; i--) undo.get(i).run();
+        undo.clear();
+    }
+
+    private long modelId(String sourceKey) {
+        return tx.execute(s -> em.createQuery("select m.id from CameraLensModel m where m.sourceKey = :k", Long.class)
+                .setParameter("k", sourceKey).getSingleResult());
+    }
+
+    private long mountId(String sourceKey) {
+        return mounts.findBySourceKey(sourceKey).orElseThrow().getId();
+    }
+
+    private long lensProducerOf(String companySourceKey) {
+        return tx.execute(s -> em.createQuery(
+                "select p.id from CameraLensProducer p where p.company.sourceKey = :k", Long.class)
+                .setParameter("k", companySourceKey).getSingleResult());
+    }
+
+    private static FilterNode like(String field, String value) {
+        FilterNode n = new FilterNode();
+        n.setType(FilterNodeType.COMPARISON);
+        n.setField(field);
+        n.setOperator(FilterOperator.LIKE);
+        n.setValue(value);
+        return n;
+    }
+
+    private static SortField sort(String field, SortDirection direction) {
+        SortField f = new SortField();
+        f.setField(field);
+        f.setDirection(direction);
+        return f;
+    }
+
+    // ── views ─────────────────────────────────────────────────────
+
+    @Test
+    void theModelListPagesFiltersOnTheProducersCompanyAndSorts() {
+        ViewDataService.PagedResult page = viewData.getDataPaged("lensModels", 0, 20);
+        assertEquals(7789, page.totalCount());
+        assertEquals(20, page.items().size());
+        // ordered by the provider: producer's company name, then model name
+        assertEquals("7Artisans", page.items().get(0).get("producer.company.name"), page.items().get(0).toString());
+
+        ViewDataService.PagedResult astro = viewData.getDataPaged("lensModels", 0, 50,
+                like("producer.company.name", "astro-berlin"), List.of(sort("year", SortDirection.DESC)));
+        assertEquals(34, astro.totalCount());
+        assertTrue(astro.items().stream().allMatch(r -> "Astro-Berlin".equals(r.get("producer.company.name"))));
+        List<Integer> years = astro.items().stream().map(r -> (Integer) r.get("year")).filter(Objects::nonNull).toList();
+        assertEquals(years.stream().sorted((a, b) -> b - a).toList(), years, "sorted by year, newest first");
+    }
+
+    @Test
+    void theCompanyListIsSortedByName() {
+        ViewDataService.PagedResult page = viewData.getDataPaged("companies", 0, 400);
+        assertEquals(325, page.totalCount());
+        List<String> names = page.items().stream().map(r -> (String) r.get("name")).toList();
+        assertEquals(names.stream().sorted().toList(), names, "SQLite sorts by the binary text");
+        assertTrue(names.contains("Leitz") && names.contains("Zeiss Ikon"), names.toString());
+    }
+
+    // ── selects ───────────────────────────────────────────────────
+
+    @Test
+    @Transactional(readOnly = true)
+    void theModelAndMountSelectsOfTheLensFormAreSearchable() {
+        Map<String, ElementState> states = evaluation.evaluate("lensForm", null, null, Map.of());
+        assertTrue(states.get("model").isSearchable());
+        assertEquals(7789L, states.get("model").getTotalCount());
+        assertTrue(states.get("mount").isSearchable());
+        assertEquals(129L, states.get("mount").getTotalCount());
+
+        var telastan = selects.candidatesFor("lensForm", "model", null, Map.of(), "telastan", null);
+        assertEquals(4, telastan.getTotalCount());
+        assertTrue(telastan.getItems().stream().anyMatch(o -> o.getLabel().matches("Telastan .* \\(\\d{4}\\)")),
+                "the model label shows the year: " + telastan.getItems());
+        // the producer's company is a search field too
+        assertEquals(34, selects.candidatesFor("lensForm", "model", null, Map.of(), "astro-berlin", null).getTotalCount());
+    }
+
+    @Test
+    @Transactional(readOnly = true)
+    void theCompanyAndLensProducerSelectsShowCompanyNames() {
+        Map<String, ElementState> lensProducer = evaluation.evaluate("lensModelForm", null, null, Map.of());
+        assertTrue(lensProducer.get("producer").isSearchable(), "321 lens producers");
+        var leitz = selects.candidatesFor("lensModelForm", "producer", null, Map.of(), "leitz", null);
+        assertTrue(leitz.getItems().stream().anyMatch(o -> o.getLabel().equals("Leitz")), leitz.getItems().toString());
+        var names = selects.candidatesFor("companyNameForm", "company", null, Map.of(), "zeiss ikon", null);
+        assertTrue(names.getItems().stream().anyMatch(o -> o.getLabel().equals("Zeiss Ikon")), names.getItems().toString());
+    }
+
+    // ── the lens table of a model ────────────────────────────────
+
+    @Test
+    void aLensWithoutMountRendersWithoutError() {
+        long model = modelId(NO_MOUNT_MODEL);
+        GridDataService.GridPagedResult rows = grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50);
+        assertEquals(1, rows.totalCount());
+        Object lensId = rows.items().get(0).get("id");
+        assertEquals("", Objects.toString(rows.items().get(0).get("mount"), ""), rows.items().toString());
+        assertEquals("7Artisans MF 12 mm f/2,8 II",
+                selects.renderOne("lensesOfModel", "lensCaption", ((Number) lensId).longValue()).orElseThrow());
+    }
+
+    @Test
+    void theLensTableShowsOnlyTheModelsLensesSortedByMount() {
+        long model = modelId(TWO_MOUNT_MODEL);
+        GridDataService.GridPagedResult rows = grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50);
+        assertEquals(3, rows.totalCount());
+        List<String> shown = rows.items().stream().map(r -> (String) r.get("mount")).toList();
+        assertEquals(shown.stream().sorted().toList(), shown);
+        assertEquals(0, grids.getGridData("lensModelForm", "lenses", null, Map.of(), 0, 50).totalCount(),
+                "an unsaved model has no rows");
+    }
+
+    @Test
+    void aNewLensGetsItsModelFromTheServerAndAForgedValueIsIgnored() {
+        long model = modelId(TWO_MOUNT_MODEL);
+        long forged = modelId(NO_MOUNT_MODEL);
+        DataFormData data = new DataFormData();
+        data.setDataFormCode("lensForm");
+        data.setValues(new LinkedHashMap<>(Map.of("model", forged, "mount", mountId("mount:barrel"), "fromYear", 2030)));
+        data.setParent(new ParentLink("lensModelForm", "lenses", model));
+        long id = saveService.save(data).getEntityId();
+        undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
+        tx.executeWithoutResult(s -> {
+            CameraLens lens = lenses.findById(id).orElseThrow();
+            assertEquals(model, lens.getModel().getId());
+            assertEquals("Barrel", lens.getMount().getName());
+            assertEquals(2030, lens.getFromYear());
+        });
+    }
+
+    @Test
+    void aNewModelIsSavedWithItsPendingLenses() {
+        long before = lenses.count();
+        DataFormData data = new DataFormData();
+        data.setDataFormCode("lensModelForm");
+        data.setValues(new LinkedHashMap<>(Map.of("producer", lensProducerOf("maker:astro-berlin"),
+                "name", "e2e-model-" + System.nanoTime(), "year", 2031, "doubtful", true)));
+        data.setPendingChildren(new ArrayList<>(List.of(
+                pendingLens(mountId("mount:m42")), pendingLens(mountId("mount:pentax-k")))));
+        long model = saveService.save(data).getEntityId();
+        undo.add(() -> tx.executeWithoutResult(s -> {
+            lenses.findAll().stream().filter(l -> l.getModel().getId() == model).forEach(lenses::delete);
+            models.deleteById(model);
+        }));
+
+        assertEquals(before + 2, lenses.count());
+        GridDataService.GridPagedResult rows = grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50);
+        assertEquals(Set.of("M42", "Pentax K"), Set.copyOf(rows.items().stream().map(r -> (String) r.get("mount")).toList()));
+        tx.executeWithoutResult(s -> {
+            CameraLensModel saved = models.findById(model).orElseThrow();
+            assertEquals("Astro-Berlin", saved.getProducer().getCompany().getName());
+            assertEquals(Boolean.TRUE, saved.getDoubtful());
+        });
+    }
+
+    private static PendingChild pendingLens(long mount) {
+        PendingChild child = new PendingChild();
+        child.setDataFormCode("lensForm");
+        child.setSourceElementCode("lenses");
+        child.setValues(new LinkedHashMap<>(Map.of("mount", mount)));
+        return child;
+    }
+
+    // ── configuration ─────────────────────────────────────────────
+
+    @Test
+    void theLensConfigurationHasNoIssues() {
+        List<String> codes = List.of("lensModels", "companies", "companyForm", "companyNameForm",
+                "lensProducerForm", "lensModelForm", "lensForm", "companiesByName", "namesOfCompany",
+                "cameraRolesOfCompany", "lensRolesOfCompany", "allLensProducers", "lensModelsByProducer",
+                "allLensModels", "lensesOfModel", "lensProducerName", "lensModelCaption", "lensCaption");
+        List<ConfigIssue> mine = store.getIssues().stream()
+                .filter(i -> codes.stream().anyMatch(c -> i.message().contains("'" + c + "'") || i.message().contains(" " + c + " ")
+                        || i.message().contains(c + ":") || i.message().contains(c + ".")))
+                .toList();
+        assertTrue(mine.isEmpty(), mine.toString());
+    }
+
+    @Test
+    void everyFormElementHasAnEditableRow() {
+        Number missing = tx.execute(s -> (Number) em.createNativeQuery("""
+                SELECT count(*) FROM app_config_object e JOIN app_config_type et ON et.id = e.type_id
+                WHERE et.code = 'DataFormElement' AND e.id < 100000 AND NOT EXISTS (
+                  SELECT 1 FROM app_config_object c JOIN app_config_type ct ON ct.id = c.type_id
+                  WHERE c.parent_object_id = e.id AND ct.code = 'Editable')""").getSingleResult());
+        assertEquals(0, missing.intValue());
+    }
+}
