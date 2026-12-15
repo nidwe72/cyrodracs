@@ -34,7 +34,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * INPUT_NUMBER without rules (review 4 R4-10).
  *
  * <p>Data fit (validity.md VR9): every stored record of every app form
- * passes every validity rule of that form, run on the record as stored.
+ * passes every year rule of that form, run on the record as stored (the
+ * lens model's other rules, which depend on its focal kind, are checked
+ * by {@link LensModelFormTest}).
  */
 @SpringBootTest
 class YearRulesTest {
@@ -91,6 +93,7 @@ class YearRulesTest {
         for (DataForm f : store.getAppConfig().getDataForms().values()) {
             if (!appForm(f)) continue;
             List<DataFormElement> ruled = f.getElements().values().stream()
+                    .filter(e -> e.getType() == DataFormElementType.YEAR_PICKER)
                     .filter(e -> e.getValidityRule() != null && e.getValidityRule().getExpressionRef() != null)
                     .toList();
             if (ruled.isEmpty()) continue;

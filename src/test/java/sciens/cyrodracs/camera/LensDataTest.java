@@ -54,12 +54,18 @@ class LensDataTest {
         assertEquals("AF Nikkor 50 mm f/1.4", m.getName());
         assertEquals(CameraLensKind.NORMAL, m.getKind());
         assertEquals(1986, m.getYear());
-        assertEquals("7/6", m.getElementsGroups());
+        assertEquals(7, m.getElements(), "the clean design 7/6 moved into the numbers (V0018)");
+        assertEquals(6, m.getGroups());
+        assertNull(m.getDesign());
+        assertEquals(FocalKind.UNIFOCAL, m.getFocalKind());
+        assertEquals(50.0, m.getFocalMin());
+        assertNull(m.getFocalMax(), "'to' emptied for UNIFOCAL (V0018)");
         assertEquals("Nikon", m.getProducer().getCompany().getName());
 
         CameraLens telephoto = lens("lens:af-i-nikkor-500mm-f4d-ed-if-1994@nikon-f");
         assertEquals(CameraLensKind.TELE, telephoto.getModel().getKind());
-        assertEquals("10/7", telephoto.getModel().getElementsGroups());
+        assertEquals(10, telephoto.getModel().getElements());
+        assertEquals(7, telephoto.getModel().getGroups());
 
         // one model, nine mounts
         assertEquals(9, count("select count(l) from CameraLens l where l.model.sourceKey = 'lens:samyang-135mm-f2-ed-umc-2015'"));

@@ -203,7 +203,8 @@ class LensConfigurationTest {
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensModelForm");
         data.setValues(new LinkedHashMap<>(Map.of("producer", lensProducerOf("maker:astro-berlin"),
-                "name", "e2e-model-" + System.nanoTime(), "year", 2024, "doubtful", true)));
+                "name", "e2e-model-" + System.nanoTime(), "year", 2024, "doubtful", true,
+                "focalKind", "UNIFOCAL", "focalFrom", 50)));
         data.setPendingChildren(new ArrayList<>(List.of(
                 pendingLens(mountId("mount:m42")), pendingLens(mountId("mount:pentax-k")))));
         long model = saveService.save(data).getEntityId();
