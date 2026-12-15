@@ -29,7 +29,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The photo app's year fields after migration V0017 (topic CW51A, phase W7;
  * validity.md, dataForms.md "Year picker"): 10 YEAR_PICKER elements with a
- * validity rule each (1700 .. next year; a "to" year not before its "from"
+ * validity rule each, plus the 4 of V0020 (phase W9: the Camera Role form's
+ * fromYear/toYear and the camera producer's roleFromYear/roleToYear) (1700 .. next year; a "to" year not before its "from"
  * year). The two locked dotted years of the cameraProducer form stay
  * INPUT_NUMBER without rules (review 4 R4-10).
  *
@@ -43,6 +44,8 @@ class YearRulesTest {
 
     /** form.element of every year picker of the app (test forms "e2e…" left out). */
     private static final List<String> YEAR_PICKERS = List.of(
+            "cameraProducer.roleFromYear", "cameraProducer.roleToYear",
+            "cameraRoleForm.fromYear", "cameraRoleForm.toYear",
             "companyForm.closedYear", "companyForm.foundedYear",
             "companyNameForm.fromYear", "companyNameForm.toYear",
             "lensForm.fromYear", "lensForm.toYear",
@@ -64,7 +67,7 @@ class YearRulesTest {
     }
 
     @Test
-    void theAppHasTenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
+    void theAppHasFourteenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
         Map<String, String> pickers = new TreeMap<>();
         for (DataForm f : store.getAppConfig().getDataForms().values()) {
             if (!appForm(f)) continue;
@@ -121,7 +124,7 @@ class YearRulesTest {
             });
         }
         assertEquals(List.of(), failures, "stored records that break a rule");
-        assertEquals(Map.of("companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11311,
+        assertEquals(Map.of("cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11311,
                 "lensModelForm", 2 * 7789, "lensProducerForm", 2 * 321), checked, "rule runs per form");
     }
 
