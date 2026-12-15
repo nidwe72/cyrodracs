@@ -1,0 +1,190 @@
+package sciens.cyrodracs.camera;
+
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.support.TransactionTemplate;
+import sciens.cyrodracs.appconfig.AppConfigStore;
+import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.DataFormData;
+import sciens.cyrodracs.appconfig.DataFormElement;
+import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.ValidityResult;
+import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
+import sciens.cyrodracs.appconfig.service.DataFormSaveService;
+import sciens.cyrodracs.expression.ExpressionContext;
+import sciens.cyrodracs.expression.ExpressionResolver;
+import sciens.cyrodracs.expression.ValidityOutcome;
+
+import java.time.Year;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The photo app's year fields after migration V0017 (topic CW51A, phase W7;
+ * validity.md, dataForms.md "Year picker"): 10 YEAR_PICKER elements with a
+ * validity rule each (1700 .. next year; a "to" year not before its "from"
+ * year). The two locked dotted years of the cameraProducer form stay
+ * INPUT_NUMBER without rules (review 4 R4-10).
+ *
+ * <p>Data fit (validity.md VR9): every stored record of every app form
+ * passes every validity rule of that form, run on the record as stored.
+ */
+@SpringBootTest
+class YearRulesTest {
+
+    /** form.element of every year picker of the app (test forms "e2e…" left out). */
+    private static final List<String> YEAR_PICKERS = List.of(
+            "companyForm.closedYear", "companyForm.foundedYear",
+            "companyNameForm.fromYear", "companyNameForm.toYear",
+            "lensForm.fromYear", "lensForm.toYear",
+            "lensModelForm.year", "lensModelForm.yearTo",
+            "lensProducerForm.fromYear", "lensProducerForm.toYear");
+
+    private static final int NEXT_YEAR = Year.now().getValue() + 1;
+    private static final String RANGE = "Year must be between 1700 and " + NEXT_YEAR + ".";
+
+    @Autowired AppConfigStore store;
+    @Autowired ExpressionResolver expressions;
+    @Autowired DataFormPersistenceService persistence;
+    @Autowired DataFormSaveService saveService;
+    @Autowired EntityManager em;
+    @Autowired TransactionTemplate tx;
+
+    private static boolean appForm(DataForm f) {
+        return !f.getCode().startsWith("e2e");
+    }
+
+    @Test
+    void theAppHasTenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
+        Map<String, String> pickers = new TreeMap<>();
+        for (DataForm f : store.getAppConfig().getDataForms().values()) {
+            if (!appForm(f)) continue;
+            for (DataFormElement e : f.getElements().values()) {
+                if (e.getType() == DataFormElementType.YEAR_PICKER) {
+                    assertNotNull(e.getValidityRule(), f.getCode() + "." + e.getCode() + " has no validity rule");
+                    pickers.put(f.getCode() + "." + e.getCode(), e.getValidityRule().getExpressionRef());
+                }
+            }
+        }
+        assertEquals(YEAR_PICKERS, List.copyOf(pickers.keySet()));
+
+        Map<String, DataFormElement> producer = store.getAppConfig().getDataForms().get("cameraProducer").getElements();
+        for (String locked : List.of("foundedYear", "closedYear")) {
+            assertEquals(DataFormElementType.INPUT_NUMBER, producer.get(locked).getType(), locked);
+            assertNull(producer.get(locked).getValidityRule(), locked);
+        }
+        assertTrue(store.getIssues().stream().noneMatch(i -> pickers.values().stream().anyMatch(x -> i.toString().contains(x))),
+                store.getIssues().toString());
+    }
+
+    @Test
+    void everyStoredRecordPassesEveryRuleOfItsForm() {
+        List<String> failures = new ArrayList<>();
+        Map<String, Integer> checked = new TreeMap<>();
+        for (DataForm f : store.getAppConfig().getDataForms().values()) {
+            if (!appForm(f)) continue;
+            List<DataFormElement> ruled = f.getElements().values().stream()
+                    .filter(e -> e.getValidityRule() != null && e.getValidityRule().getExpressionRef() != null)
+                    .toList();
+            if (ruled.isEmpty()) continue;
+            String entity = f.getEntity().getFqcn();
+            TransactionTemplate readOnly = new TransactionTemplate(tx.getTransactionManager());
+            readOnly.setReadOnly(true);
+            readOnly.executeWithoutResult(s -> {
+                List<?> rows = em.createQuery("select x from " + entity.substring(entity.lastIndexOf('.') + 1) + " x")
+                        .getResultList();
+                for (Object row : rows) {
+                    ExpressionContext context = new ExpressionContext();
+                    context.put("editor", row);
+                    context.put("formState", Map.of());
+                    for (DataFormElement e : ruled) {
+                        ValidityOutcome o = expressions.resolveValidity(e.getValidityRule().getExpressionRef(), context);
+                        if (!Boolean.TRUE.equals(o.valid())) {
+                            failures.add(f.getCode() + "." + e.getCode() + " id "
+                                    + em.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(row)
+                                    + ": " + o.valid() + " " + o.message());
+                        }
+                    }
+                }
+                checked.merge(f.getCode(), rows.size() * ruled.size(), Integer::sum);
+                em.clear();
+            });
+        }
+        assertEquals(List.of(), failures, "stored records that break a rule");
+        assertEquals(Map.of("companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11311,
+                "lensModelForm", 2 * 7789, "lensProducerForm", 2 * 321), checked, "rule runs per form");
+    }
+
+    // ── the rules on the check path ───────────────────────────────────
+
+    private Map<String, String> check(String form, Long id, Object... kv) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) values.put((String) kv[i], kv[i + 1]);
+        DataFormData d = new DataFormData();
+        d.setDataFormCode(form);
+        d.setEntityId(id);
+        d.setValues(values);
+        Map<String, String> out = new LinkedHashMap<>();
+        for (ValidityResult r : persistence.check(d)) out.put(r.getElement(), r.getMessage());
+        return out;
+    }
+
+    private long anyId(String entity, String where) {
+        return tx.execute(s -> em.createQuery("select x.id from " + entity + " x where " + where, Long.class)
+                .setMaxResults(1).getSingleResult());
+    }
+
+    @Test
+    void aYearOutsideTheRangeGivesTheMessageWithNextYear() {
+        long company = anyId("PhotoEquipmentCompany", "x.foundedYear is not null and x.closedYear is null");
+        assertEquals(Map.of(), check("companyForm", company, "foundedYear", 1700));
+        assertEquals(Map.of(), check("companyForm", company, "foundedYear", NEXT_YEAR));
+        assertEquals(Map.of("foundedYear", RANGE), check("companyForm", company, "foundedYear", 1699));
+        assertEquals(Map.of("foundedYear", RANGE), check("companyForm", company, "foundedYear", NEXT_YEAR + 1));
+
+        long model = anyId("CameraLensModel", "x.year is not null and x.yearTo is null");
+        assertEquals(Map.of("yearTo", RANGE), check("lensModelForm", model, "yearTo", 1650));
+    }
+
+    @Test
+    void aToYearBeforeItsFromYearGivesTheMessageWithTheFromLabel() {
+        long company = anyId("PhotoEquipmentCompany", "x.foundedYear is not null");
+        assertEquals(Map.of("closedYear", "Must not be before foundedYear."),
+                check("companyForm", company, "foundedYear", 1950, "closedYear", 1949));
+        assertEquals(Map.of(), check("companyForm", company, "foundedYear", 1950, "closedYear", 1950));
+
+        long name = anyId("CompanyName", "x.fromYear is not null");
+        assertEquals(Map.of("toYear", "Must not be before fromYear."),
+                check("companyNameForm", name, "fromYear", 1990, "toYear", 1980));
+        long producer = anyId("CameraLensProducer", "x.fromYear is not null");
+        assertEquals(Map.of("toYear", "Must not be before fromYear."),
+                check("lensProducerForm", producer, "fromYear", 1990, "toYear", 1980));
+        long lens = anyId("CameraLens", "x.id is not null");
+        assertEquals(Map.of("toYear", "Must not be before fromYear."),
+                check("lensForm", lens, "fromYear", 1990, "toYear", 1980));
+        long model = anyId("CameraLensModel", "x.year is not null");
+        assertEquals(Map.of("yearTo", "Must not be before year."),
+                check("lensModelForm", model, "year", 1990, "yearTo", 1980));
+        // only "to" empty or only "from" empty: fine
+        assertEquals(Map.of(), check("lensModelForm", model, "year", 1990, "yearTo", null));
+        assertEquals(Map.of(), check("lensModelForm", model, "year", null, "yearTo", 1980));
+    }
+
+    @Test
+    void saveRefusesAWrongYear() {
+        long company = anyId("PhotoEquipmentCompany", "x.foundedYear is not null");
+        DataFormData d = new DataFormData();
+        d.setDataFormCode("companyForm");
+        d.setEntityId(company);
+        d.setValues(new LinkedHashMap<>(Map.of("foundedYear", 1600)));
+        String refusal = assertThrows(IllegalArgumentException.class, () -> saveService.save(d)).getMessage();
+        assertEquals("Field 'foundedYear': " + RANGE, refusal);
+    }
+}

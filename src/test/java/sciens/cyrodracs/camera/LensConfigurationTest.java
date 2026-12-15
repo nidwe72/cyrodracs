@@ -185,7 +185,7 @@ class LensConfigurationTest {
         long forged = modelId(NO_MOUNT_MODEL);
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensForm");
-        data.setValues(new LinkedHashMap<>(Map.of("model", forged, "mount", mountId("mount:barrel"), "fromYear", 2030)));
+        data.setValues(new LinkedHashMap<>(Map.of("model", forged, "mount", mountId("mount:barrel"), "fromYear", 2025)));
         data.setParent(new ParentLink("lensModelForm", "lenses", model));
         long id = saveService.save(data).getEntityId();
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
@@ -193,7 +193,7 @@ class LensConfigurationTest {
             CameraLens lens = lenses.findById(id).orElseThrow();
             assertEquals(model, lens.getModel().getId());
             assertEquals("Barrel", lens.getMount().getName());
-            assertEquals(2030, lens.getFromYear());
+            assertEquals(2025, lens.getFromYear());
         });
     }
 
@@ -203,7 +203,7 @@ class LensConfigurationTest {
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensModelForm");
         data.setValues(new LinkedHashMap<>(Map.of("producer", lensProducerOf("maker:astro-berlin"),
-                "name", "e2e-model-" + System.nanoTime(), "year", 2031, "doubtful", true)));
+                "name", "e2e-model-" + System.nanoTime(), "year", 2024, "doubtful", true)));
         data.setPendingChildren(new ArrayList<>(List.of(
                 pendingLens(mountId("mount:m42")), pendingLens(mountId("mount:pentax-k")))));
         long model = saveService.save(data).getEntityId();
