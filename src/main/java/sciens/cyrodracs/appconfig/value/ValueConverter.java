@@ -40,8 +40,8 @@ public final class ValueConverter {
             if (targetType == Integer.class || targetType == int.class) return wholeNumber(s).intValueExact();
             if (targetType == Short.class || targetType == short.class) return wholeNumber(s).shortValueExact();
             if (targetType == BigInteger.class) return wholeNumber(s).toBigIntegerExact();
-            if (targetType == Double.class || targetType == double.class) return Double.valueOf(s);
-            if (targetType == Float.class || targetType == float.class) return Float.valueOf(s);
+            if (targetType == Double.class || targetType == double.class) return finite(Double.valueOf(s), s, targetType);
+            if (targetType == Float.class || targetType == float.class) return finite(Float.valueOf(s), s, targetType);
             if (targetType == BigDecimal.class) return new BigDecimal(s);
             if (targetType == Boolean.class || targetType == boolean.class) return Boolean.valueOf(s);
             if (targetType.isEnum()) return Enum.valueOf((Class<Enum>) targetType, s);
@@ -55,9 +55,15 @@ public final class ValueConverter {
             if (targetType == LocalDateTime.class) return localDateTime(s);
             if (targetType == OffsetDateTime.class) return offsetDateTime(s);
             if (targetType == Instant.class) return offsetDateTime(s).toInstant();
-        } catch (ArithmeticException | NumberFormatException | DateTimeParseException e) {
-            throw new IllegalArgumentException("'" + s + "' is not a valid "
-                    + targetType.getSimpleName() + " value", e);
+        } catch (ArithmeticException e) {
+            // wholeNumber: a fraction; xxxValueExact: out of the type's range
+            throw new InvalidValueException("'" + s + "' is not a valid " + targetType.getSimpleName() + " value",
+                    NOT_WHOLE.equals(e.getMessage()) ? "whole number expected" : "number too large", e);
+        } catch (NumberFormatException | DateTimeParseException e) {
+            throw new InvalidValueException("'" + s + "' is not a valid "
+                    + targetType.getSimpleName() + " value", null, e);
+        } catch (InvalidValueException e) {
+            throw e;
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("'" + s + "' is not a value of "
                     + targetType.getSimpleName(), e);
@@ -65,11 +71,22 @@ public final class ValueConverter {
         return value;
     }
 
+    private static final String NOT_WHOLE = "not a whole number";
+
     /** "12", "12.0" → 12; "12.5" fails with ArithmeticException. */
     private static BigDecimal wholeNumber(String s) {
         BigDecimal d = new BigDecimal(s).stripTrailingZeros();
-        if (d.scale() > 0) throw new ArithmeticException("not a whole number");
+        if (d.scale() > 0) throw new ArithmeticException(NOT_WHOLE);
         return d;
+    }
+
+    /** "1e400" parses as infinity without an error: refused as too large. */
+    private static Object finite(Number n, String s, Class<?> targetType) {
+        if (Double.isInfinite(n.doubleValue())) {
+            throw new InvalidValueException("'" + s + "' is not a valid " + targetType.getSimpleName() + " value",
+                    "number too large", null);
+        }
+        return n;
     }
 
     private static String dateOnly(String s) {

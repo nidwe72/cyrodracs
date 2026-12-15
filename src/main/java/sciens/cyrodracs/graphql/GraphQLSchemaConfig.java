@@ -94,6 +94,7 @@ public class GraphQLSchemaConfig {
                 appConfigTypeEnumValues(typeCode: String!): [String]
                 dataFormData(dataFormCode: String!, entityId: Int!): DataFormData
                 evaluateDataForm(input: EvaluateInput!): EvaluateResult
+                checkDataForm(input: DataFormDataInput!): [ValidityResult!]!
                 bindingProposals(entityType: String!, prefix: String): BindingProposalResponse
                 entitySelectOptions(provider: String!, renderer: String!): [EntityOption]
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
@@ -317,6 +318,12 @@ public class GraphQLSchemaConfig {
 
             type EvaluateResult {
                 elements: [ElementStateEntry]
+            }
+            # validity.md VR3: one message of the check of a form; a pending
+            # row's message names the table element and starts with the row
+            type ValidityResult {
+                element: String!
+                message: String!
             }
             type ElementStateEntry {
                 key: String!

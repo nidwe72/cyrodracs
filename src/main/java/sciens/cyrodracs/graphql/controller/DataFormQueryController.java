@@ -46,6 +46,15 @@ public class DataFormQueryController {
         return state;
     }
 
+    /**
+     * The check of a form without saving (FC1, `validity.md` VR3): the same
+     * input as the save, every message of the record as it would be saved.
+     */
+    @QueryMapping
+    public List<ValidityResult> checkDataForm(@Argument Map<String, Object> input) {
+        return persistenceService.check(DataFormDataInputs.toData(input));
+    }
+
     @QueryMapping
     public DataFormData dataFormData(@Argument String dataFormCode, @Argument Long entityId) {
         return persistenceService.load(dataFormCode, entityId);

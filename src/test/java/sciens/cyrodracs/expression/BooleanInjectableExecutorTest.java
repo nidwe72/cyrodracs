@@ -87,4 +87,31 @@ class BooleanInjectableExecutorTest {
         ctx.put("formState", formState);
         return ctx;
     }
+
+    // ── Validity (FC1, validity.md VR2) ──────────────────────────────
+
+    @Test
+    void aSnippetHasNoMessageOfItsOwn() {
+        ValidityOutcome outcome = executor.executeValidity(booleanSnippet("vrSnippet", "setResult(false);"),
+                emptyContext());
+        assertEquals(Boolean.FALSE, outcome.valid());
+        assertNull(outcome.message(), "null = the standard text");
+    }
+
+    @Test
+    void aClassBodyGivesItsMessage() {
+        Expression expr = new Expression();
+        expr.setCode("vrClass");
+        expr.setType(ExpressionType.INJECTABLE_CLASS);
+        expr.setBaseClass(InjectableBaseClass.BOOLEAN_VALUE);
+        expr.setExpression("@Override public void execute() { setResult(false); }"
+                + " @Override public String getMessage() { return \"Too early.\"; }");
+        ValidityOutcome outcome = executor.executeValidity(expr, emptyContext());
+        assertEquals(new ValidityOutcome(false, "Too early."), outcome);
+    }
+
+    @Test
+    void noResultIsNull() {
+        assertNull(executor.executeValidity(booleanSnippet("vrNoResult", "int x = 1;"), emptyContext()).valid());
+    }
 }

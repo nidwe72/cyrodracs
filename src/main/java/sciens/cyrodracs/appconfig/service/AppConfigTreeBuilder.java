@@ -23,6 +23,7 @@ import sciens.cyrodracs.appconfig.InjectableBaseClass;
 import sciens.cyrodracs.appconfig.ContextBinding;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.appconfig.EditabilityRule;
+import sciens.cyrodracs.appconfig.ValidityRule;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 
@@ -218,6 +219,17 @@ public class AppConfigTreeBuilder {
                     }
                 }
                 element.setEditabilityRule(rule);
+            } else if ("ValidityRule".equals(childTypeCode)) {
+                ValidityRule rule = new ValidityRule();
+                rule.setId(child.getId());
+                rule.setCode(child.getCode());
+                for (AppConfigObjectEntity ref : ctx.childrenOf(child.getId())) {
+                    if ("ValidityExpressionRef".equals(ctx.typeOf(ref))) {
+                        rule.setExpressionRef(ref.getCode());
+                        rule.setExpressionRefNodeId(ref.getId());
+                    }
+                }
+                element.setValidityRule(rule);
             } else if ("ContextBinding".equals(childTypeCode)) {
                 element.getContextBindings().add(buildContextBinding(child, ctx));
             }

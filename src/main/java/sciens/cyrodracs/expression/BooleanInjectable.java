@@ -1,6 +1,6 @@
 package sciens.cyrodracs.expression;
 
-public abstract class BooleanInjectable implements IInjectable {
+public abstract class BooleanInjectable implements IInjectable, ValidityMessage {
 
     private InjectionContext injectionContext;
     private Boolean result;
@@ -20,4 +20,8 @@ public abstract class BooleanInjectable implements IInjectable {
     }
 
     public final Boolean getResult() { return result; }
+
+    /** No message of its own: the standard text (FC1, `validity.md` VR2). */
+    @Override
+    public String getMessage() { return null; }
 }

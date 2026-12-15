@@ -52,4 +52,19 @@ class ValueConverterTest {
                 () -> ValueConverter.convert("NOPE", PhotoEquipmentMarketSegment.class));
         assertTrue(e.getMessage().contains("NOPE"), e.getMessage());
     }
+
+    @Test
+    void wrongNumbersHaveAShortTextForTheField() {
+        // FC1, validity.md VR4
+        InvalidValueException fraction = assertThrows(InvalidValueException.class,
+                () -> ValueConverter.convert(19.5, Integer.class));
+        assertEquals("whole number expected", fraction.getFieldMessage());
+        assertEquals("'19.5' is not a valid Integer value", fraction.getMessage());
+        assertEquals("number too large", assertThrows(InvalidValueException.class,
+                () -> ValueConverter.convert("99999999999", Integer.class)).getFieldMessage());
+        assertEquals("number too large", assertThrows(InvalidValueException.class,
+                () -> ValueConverter.convert("1e400", Double.class)).getFieldMessage());
+        assertEquals("'abc' is not a valid Double value", assertThrows(InvalidValueException.class,
+                () -> ValueConverter.convert("abc", Double.class)).getFieldMessage());
+    }
 }

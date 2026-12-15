@@ -79,6 +79,22 @@ public class InjectableExecutor {
             "Expression '" + expr.getCode() + "' is not a BooleanInjectable");
     }
 
+    /**
+     * Runs a BOOLEAN_VALUE expression as a validity rule: its result and its
+     * {@link ValidityMessage#getMessage() message} (FC1). The message is read
+     * after the run, on the caller's thread.
+     */
+    public ValidityOutcome executeValidity(Expression expr, ExpressionContext rawContext) {
+        boolean isClassBody = (expr.getType() == ExpressionType.INJECTABLE_CLASS);
+        Class<?> compiled = getOrCompile(expr, isClassBody);
+        IInjectable injectable = instantiateAndExecute(expr, compiled, rawContext);
+        if (injectable instanceof BooleanInjectable b) {
+            return new ValidityOutcome(b.getResult(), b.getMessage());
+        }
+        throw new IllegalStateException(
+            "Expression '" + expr.getCode() + "' is not a BooleanInjectable");
+    }
+
     public void invalidateCache() {
         compilationCache.clear();
     }

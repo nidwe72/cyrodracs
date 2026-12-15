@@ -4,14 +4,10 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.DataFormData;
-import sciens.cyrodracs.appconfig.ParentLink;
-import sciens.cyrodracs.appconfig.PendingChild;
 import sciens.cyrodracs.appconfig.service.DataFormSaveService;
 import sciens.cyrodracs.appconfig.service.GridDataService;
 import sciens.cyrodracs.appconfig.service.ViewDataService;
 
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 @Controller
@@ -30,45 +26,14 @@ public class DataMutationController {
     }
 
     @MutationMapping
-    @SuppressWarnings("unchecked")
     public Map<String, Object> saveDataFormData(@Argument Map<String, Object> input) {
         try {
-            DataFormData data = new DataFormData();
-            data.setDataFormCode((String) input.get("dataFormCode"));
-            if (input.get("entityId") != null) data.setEntityId(((Number) input.get("entityId")).longValue());
-            if (input.get("values") != null) data.setValues(new LinkedHashMap<>((Map<String, Object>) input.get("values")));
-
-            var parentRaw = (Map<String, Object>) input.get("parent");
-            if (parentRaw != null) {
-                Number parentId = (Number) parentRaw.get("entityId");
-                data.setParent(new ParentLink((String) parentRaw.get("dataFormCode"),
-                        (String) parentRaw.get("elementCode"),
-                        parentId == null ? null : parentId.longValue()));
-            }
-
-            var pendingRaw = (List<Map<String, Object>>) input.get("pendingChildren");
-            if (pendingRaw != null) {
-                data.setPendingChildren(pendingRaw.stream().map(this::toPendingChild).toList());
-            }
-
-            DataFormData saved = saveService.save(data);
-
+            DataFormData saved = saveService.save(DataFormDataInputs.toData(input));
             return Map.of("success", true, "data", saved);
         } catch (Exception e) {
             return Map.of("success", false, "error", e.getMessage() != null ? e.getMessage() : "Unknown error",
                     "dataFormCode", input.getOrDefault("dataFormCode", ""));
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private PendingChild toPendingChild(Map<String, Object> raw) {
-        PendingChild child = new PendingChild();
-        child.setDataFormCode((String) raw.get("dataFormCode"));
-        child.setSourceElementCode((String) raw.get("sourceElementCode"));
-        if (raw.get("values") != null) child.setValues(new LinkedHashMap<>((Map<String, Object>) raw.get("values")));
-        var nested = (List<Map<String, Object>>) raw.get("pendingChildren");
-        if (nested != null) child.setPendingChildren(nested.stream().map(this::toPendingChild).toList());
-        return child;
     }
 
     @MutationMapping

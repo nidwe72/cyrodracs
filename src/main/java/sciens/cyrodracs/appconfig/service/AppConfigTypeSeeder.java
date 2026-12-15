@@ -233,6 +233,13 @@ public class AppConfigTypeSeeder {
         ensureType("EditabilityExpressionRef", editabilityRuleType, "expressionRef", false, false,
                 "java.lang.String");
 
+        // Validity (FC1, validity.md VR1): one rule per element, a
+        // BOOLEAN_VALUE expression; types also in migration V0016
+        AppConfigTypeEntity validityRuleType = ensureType("ValidityRule", dataFormElementType,
+                "validityRule", false, false, "sciens.cyrodracs.appconfig.ValidityRule");
+        ensureType("ValidityExpressionRef", validityRuleType, "expressionRef", false, false,
+                "java.lang.String");
+
         // FilterNode.expressionRef
         ensureType("FilterExpressionRef", filterNodeType, "expressionRef", false, false,
                 "java.lang.String");

@@ -14,6 +14,8 @@ import java.util.Map;
 @Component
 public class EditorEntityBuilder {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(EditorEntityBuilder.class);
+
     private final EntityManager entityManager;
 
     public EditorEntityBuilder(EntityManager entityManager) {
@@ -25,6 +27,7 @@ public class EditorEntityBuilder {
      * Scalar fields: set from formState values, type-converted.
      * @ManyToOne fields: formState contains the related entity's ID;
      * the related entity is loaded from DB via entityManager.find().
+     * A value that cannot be converted leaves its attribute empty.
      */
     public <T> T buildFromFormState(Class<T> entityClass, Long entityId,
                                      Map<String, String> formState) {
@@ -44,14 +47,22 @@ public class EditorEntityBuilder {
                 String formValue = formState.get(attrName);
                 if (formValue == null || formValue.isEmpty()) continue;
 
-                if (attr.isAssociation()) {
-                    Class<?> relatedClass = attr.getJavaType();
-                    Long relatedId = Long.valueOf(formValue);
-                    Object related = entityManager.find(relatedClass, relatedId);
-                    setProperty(entity, attrName, related);
-                } else {
-                    Object converted = convertValue(formValue, attr.getJavaType());
-                    setProperty(entity, attrName, converted);
+                // A value of the wrong kind (19.5 in a whole-number field, a
+                // bad id) leaves the attribute empty: the rest of the form's
+                // evaluation, its selects and tables keep working. The check
+                // call and Save report it under the field (FC1, validity.md VR4).
+                try {
+                    if (attr.isAssociation()) {
+                        Class<?> relatedClass = attr.getJavaType();
+                        Long relatedId = Long.valueOf(formValue.trim());
+                        Object related = entityManager.find(relatedClass, relatedId);
+                        setProperty(entity, attrName, related);
+                    } else {
+                        Object converted = convertValue(formValue, attr.getJavaType());
+                        setProperty(entity, attrName, converted);
+                    }
+                } catch (IllegalArgumentException e) {
+                    log.debug("Form value for '{}' left empty: {}", attrName, e.getMessage());
                 }
             }
 

@@ -69,6 +69,8 @@ public class DataFormElement implements Coded {
     private List<String> options = new ArrayList<>();
     /** Decides editability per record instead of {@link #editable} (F1). */
     private EditabilityRule editabilityRule;
+    /** Optional: decides whether the element's value is fine (FC1, `validity.md` VR1). */
+    private ValidityRule validityRule;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -151,6 +153,9 @@ public class DataFormElement implements Coded {
 
     public EditabilityRule getEditabilityRule() { return editabilityRule; }
     public void setEditabilityRule(EditabilityRule editabilityRule) { this.editabilityRule = editabilityRule; }
+
+    public ValidityRule getValidityRule() { return validityRule; }
+    public void setValidityRule(ValidityRule validityRule) { this.validityRule = validityRule; }
 
     public boolean isMandatory() { return mandatory; }
     public void setMandatory(boolean mandatory) { this.mandatory = mandatory; }

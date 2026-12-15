@@ -51,13 +51,26 @@ public class ExpressionResolver {
      * The referenced expression MUST have baseClass: BOOLEAN_VALUE.
      */
     public Boolean resolveBoolean(String expressionCode, ExpressionContext context) {
+        return injectableExecutor.executeBoolean(booleanExpression(expressionCode), context);
+    }
+
+    /**
+     * Resolve a validity rule's expression (FC1, `validity.md` VR2): its
+     * result and its own message. MUST have baseClass: BOOLEAN_VALUE.
+     */
+    public ValidityOutcome resolveValidity(String expressionCode, ExpressionContext context) {
+        return injectableExecutor.executeValidity(booleanExpression(expressionCode), context);
+    }
+
+    /** A visibility, editability or validity rule needs a true/false expression. */
+    private Expression booleanExpression(String expressionCode) {
         Expression expr = getExpression(expressionCode);
         if (expr.getBaseClass() != InjectableBaseClass.BOOLEAN_VALUE) {
             throw new IllegalArgumentException(
                 "Expression '" + expressionCode + "' has baseClass " + expr.getBaseClass()
-                + " but BOOLEAN_VALUE is required for visibilityRule");
+                + " but BOOLEAN_VALUE is required for a rule");
         }
-        return injectableExecutor.executeBoolean(expr, context);
+        return expr;
     }
 
     private Expression getExpression(String expressionCode) {

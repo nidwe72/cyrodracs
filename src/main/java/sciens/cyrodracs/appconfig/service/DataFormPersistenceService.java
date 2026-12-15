@@ -18,6 +18,9 @@ import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.FilterOperator;
 import sciens.cyrodracs.appconfig.ParentLink;
 import sciens.cyrodracs.appconfig.PendingChild;
+import sciens.cyrodracs.appconfig.ValidityResult;
+import sciens.cyrodracs.appconfig.value.InvalidValueException;
+import sciens.cyrodracs.expression.ValidityOutcome;
 import sciens.cyrodracs.expression.ExpressionContext;
 
 import jakarta.persistence.Table;
@@ -60,10 +63,20 @@ public class DataFormPersistenceService {
 
     @Transactional
     public DataFormData saveWithChildren(DataFormData data) {
-        DataFormData saved = save(data);
+        return saveWithChildren(data, CheckedRecord.NONE);
+    }
+
+    /**
+     * Saves a record and its pending rows; {@code check} is what
+     * {@link #checkBeforeSave} found for each of them (hidden elements).
+     */
+    @Transactional
+    public DataFormData saveWithChildren(DataFormData data, CheckedRecord check) {
+        DataFormData saved = save(data, check);
         Long parentId = saved.getEntityId();
 
         if (data.getPendingChildren() != null) {
+            int i = 0;
             for (PendingChild child : data.getPendingChildren()) {
                 DataFormData childData = new DataFormData();
                 childData.setDataFormCode(child.getDataFormCode());
@@ -74,7 +87,7 @@ public class DataFormPersistenceService {
                 childData.setParent(link);
                 // Recursive: child may have its own pending children
                 childData.setPendingChildren(child.getPendingChildren());
-                saveWithChildren(childData);
+                saveWithChildren(childData, check.child(i++));
             }
         }
 
@@ -83,6 +96,17 @@ public class DataFormPersistenceService {
 
     @Transactional
     public DataFormData save(DataFormData data) {
+        return save(data, CheckedRecord.NONE);
+    }
+
+    /**
+     * Writes one record. {@code check} names the elements the check before
+     * the save found hidden: their value was set empty there and they are
+     * not mandatory (FC1, `validity.md` VR5; expressions cannot run here,
+     * in the write transaction).
+     */
+    @Transactional
+    public DataFormData save(DataFormData data, CheckedRecord check) {
         DataForm form = resolveDataForm(data.getDataFormCode());
         Class<?> entityClass = resolveEntityClass(form);
 
@@ -106,8 +130,8 @@ public class DataFormPersistenceService {
         if (parentReference != null) {
             setProperty(entity, parentReference, parentRecord(data.getParent()));
         }
-        checkMandatoryFields(entity, form);
-        // The filtered selects were checked before, by checkBeforeSave
+        checkMandatoryFields(entity, form, check.hiddenElements());
+        // The filtered selects and the validity rules were checked before, by checkBeforeSave
         checkUniqueConstraints(entity, entityClass, data.getEntityId());
         entity = entityManager.merge(entity);
 
@@ -117,22 +141,58 @@ public class DataFormPersistenceService {
     }
 
     /**
-     * Checks the selected values of filtered selects before a save, in its
-     * own read-only transaction (bug-fix plan B4): the filter expressions
-     * get a temporary record built from the form values, never the record
-     * that is saved, and cannot change data. Pending child rows are
-     * checked too, with the (unsaved) parent as their bound value. Called
-     * by {@link DataFormSaveService} before {@link #save} /
+     * What the check before a save found out for one record that the write
+     * step needs: the elements hidden by their visibility rule (saved
+     * empty, not mandatory), and the same for each pending row, in the
+     * order of {@code pendingChildren}. Not part of the GraphQL types.
+     */
+    public record CheckedRecord(java.util.Set<String> hiddenElements, List<CheckedRecord> children) {
+        public static final CheckedRecord NONE = new CheckedRecord(java.util.Set.of(), List.of());
+
+        CheckedRecord child(int index) {
+            return index < children.size() ? children.get(index) : NONE;
+        }
+    }
+
+    /**
+     * The check before a save, in its own read-only transaction (bug-fix
+     * plan B4; FC1): the stored record with the form values applied, as it
+     * would be saved, never written. It drops the values of locked
+     * elements, works out which elements are hidden and empties them, then
+     * reports wrong kinds of values, visibility rules that cannot decide,
+     * broken validity rules and selected values a filtered select does
+     * not offer. Pending rows are checked too, with the (unsaved) parent as
+     * their bound value. Throws at the first problem. Called by
+     * {@link DataFormSaveService} before {@link #save} /
      * {@link #saveWithChildren}; a second transaction inside the save is
      * not possible with the single SQLite connection.
+     *
+     * @return the hidden elements, for the save that follows
      */
     @Transactional(readOnly = true)
-    public void checkBeforeSave(DataFormData data) {
+    public CheckedRecord checkBeforeSave(DataFormData data) {
+        return checkData(data, new ThrowingProblems(""));
+    }
+
+    /**
+     * The check call (query {@code checkDataForm}, FC1, `validity.md` VR3):
+     * the same check as before a save, without saving, collecting every
+     * message instead of stopping at the first. One code path, so a rule
+     * cannot pass here and fail on Save.
+     */
+    @Transactional(readOnly = true)
+    public List<ValidityResult> check(DataFormData data) {
+        List<ValidityResult> results = new ArrayList<>();
+        checkData(data, new CollectingProblems(results, null, ""));
+        return results;
+    }
+
+    private CheckedRecord checkData(DataFormData data, Problems problems) {
         try {
             String parentReference = parentReferenceOf(data.getParent());
-            checkRecord(data.getDataFormCode(), data.getEntityId(), data.getValues(),
+            return checkRecord(data.getDataFormCode(), data.getEntityId(), data.getValues(),
                     data.getPendingChildren(), parentReference,
-                    parentReference == null ? null : parentRecord(data.getParent()));
+                    parentReference == null ? null : parentRecord(data.getParent()), problems);
         } finally {
             // Nothing of the temporary records may stay in the context
             entityManager.clear();
@@ -147,44 +207,180 @@ public class DataFormPersistenceService {
         }
     }
 
-    private void checkRecord(String formCode, Long entityId, Map<String, Object> values,
-                             List<PendingChild> children, String boundField, Object boundParent) {
+    /** Message of a rule that failed or gave no answer (FC1, R3-8, R6-2). */
+    static final String NOT_CHECKED = "Could not be checked";
+    /** Message of a validity rule whose expression has no message of its own. */
+    static final String INVALID = "Invalid value";
+
+    private CheckedRecord checkRecord(String formCode, Long entityId, Map<String, Object> values,
+                                      List<PendingChild> children, String boundField, Object boundParent,
+                                      Problems problems) {
         DataForm form = resolveDataForm(formCode);
         Class<?> entityClass = resolveEntityClass(form);
         Object entity;
         if (entityId != null) {
             entity = entityManager.find(entityClass, entityId);
-            if (entity == null) return; // reported by the save
+            if (entity == null) return CheckedRecord.NONE; // reported by the save
             // The form values are applied to the loaded record (lazy relations
             // keep working). It is never written: the transaction is read-only
             // (no flush) and the context is cleared afterwards.
         } else {
             entity = newInstance(entityClass);
         }
-        if (values != null) {
-            // Editability rules see the stored record; a new record (a
-            // pending grid row too) has none, so they see it as the form
-            // values would make it, like the form's evaluation does.
-            Object ruleRecord = entity;
-            if (entityId == null) {
-                ruleRecord = newInstance(entityClass);
-                Map<String, Object> asTyped = new java.util.LinkedHashMap<>(values);
-                if (boundField != null) asTyped.put(boundField, boundParent);
-                applyValues(ruleRecord, form, asTyped);
-            }
-            dropValuesOfLockedElements(form, ruleRecord, values);
+        if (values == null) values = new java.util.LinkedHashMap<>();
+
+        // Editability rules see the stored record; a new record (a pending
+        // grid row too) has none, so they see it as the form values would
+        // make it, like the form's evaluation does.
+        Object ruleRecord = entity;
+        if (entityId == null) {
+            ruleRecord = newInstance(entityClass);
+            Map<String, Object> asTyped = new java.util.LinkedHashMap<>(values);
+            if (boundField != null) asTyped.put(boundField, boundParent);
+            applyValues(ruleRecord, form, asTyped, null);
         }
+        java.util.Set<String> locked = dropValuesOfLockedElements(form, ruleRecord, values);
+
         Map<String, Object> effective = new java.util.LinkedHashMap<>(
-                withoutParentReference(form, values == null ? Map.of() : values, boundField));
+                withoutParentReference(form, values, boundField));
         if (boundField != null) effective.put(boundField, boundParent);
-        applyValues(entity, form, effective);
-        checkFilteredEntitySelectValues(entity, form, effective);
-        if (children != null) {
-            for (PendingChild child : children) {
-                String ref = requireParentReference(new ParentLink(formCode, child.getSourceElementCode(), null));
-                checkRecord(child.getDataFormCode(), null, child.getValues(), child.getPendingChildren(),
-                        ref, entity);
+        // A value of the wrong kind is not set; it is reported below (VR4)
+        Map<String, String> wrongValues = new java.util.LinkedHashMap<>();
+        applyValues(entity, form, effective, wrongValues);
+
+        // Visibility on the record as it would be saved (VR5, K12 A): a
+        // hidden element does not apply, its value is set empty. A rule
+        // that cannot decide keeps the value and blocks the save (R6-2).
+        java.util.Set<String> hidden = new java.util.LinkedHashSet<>();
+        java.util.Set<String> undecided = new java.util.LinkedHashSet<>();
+        ExpressionContext visibilityContext = context(entity, values);
+        for (DataFormElement element : form.getElements().values()) {
+            if (!writable(element, locked) || element.getVisibilityRule() == null
+                    || element.getVisibilityRule().getExpressionRef() == null) continue;
+            Boolean visible = runRule(form, element, "visibility",
+                    () -> expressionResolver.resolveBoolean(element.getVisibilityRule().getExpressionRef(),
+                            visibilityContext));
+            if (visible == null) undecided.add(element.getCode());
+            else if (!visible) hidden.add(element.getCode());
+        }
+        for (String code : hidden) {
+            log.debug("Form '{}': element '{}' is hidden for this record, saved empty", form.getCode(), code);
+            values.put(code, null);
+            setProperty(entity, resolveBindingPath(form, code), null);
+            wrongValues.remove(code);
+        }
+
+        // Every rule of an element that applies, on the final record (VR3)
+        ExpressionContext validityContext = context(entity, values);
+        for (DataFormElement element : form.getElements().values()) {
+            String code = element.getCode();
+            if (wrongValues.containsKey(code)) {
+                problems.report(code, wrongValues.get(code));
+            } else if (undecided.contains(code)) {
+                problems.report(code, NOT_CHECKED);
+            } else if (writable(element, locked) && appliesTo(element, hidden)
+                    && element.getValidityRule() != null && element.getValidityRule().getExpressionRef() != null) {
+                ValidityOutcome outcome = runRule(form, element, "validity",
+                        () -> expressionResolver.resolveValidity(element.getValidityRule().getExpressionRef(),
+                                validityContext));
+                if (outcome == null || outcome.valid() == null) {
+                    problems.report(code, NOT_CHECKED);
+                } else if (!outcome.valid()) {
+                    String message = outcome.message();
+                    problems.report(code, message == null || message.isBlank() ? INVALID : message);
+                }
             }
+        }
+        checkFilteredEntitySelectValues(entity, form, effective, problems);
+
+        List<CheckedRecord> checkedChildren = new ArrayList<>();
+        if (children != null) {
+            int row = 0;
+            for (PendingChild child : children) {
+                row++;
+                String ref = requireParentReference(new ParentLink(formCode, child.getSourceElementCode(), null));
+                checkedChildren.add(checkRecord(child.getDataFormCode(), null, child.getValues(),
+                        child.getPendingChildren(), ref, entity,
+                        problems.forRow(child.getSourceElementCode(), row)));
+            }
+        }
+        return new CheckedRecord(java.util.Set.copyOf(hidden), checkedChildren);
+    }
+
+    /**
+     * Does the element apply to this record? A field hidden by its
+     * visibility rule does not: its rule is skipped, it is saved empty and
+     * it is not mandatory (VE2.4: later, a field with a ValueExpression
+     * will apply although hidden; that condition goes here).
+     */
+    private static boolean appliesTo(DataFormElement element, java.util.Set<String> hidden) {
+        return !hidden.contains(element.getCode());
+    }
+
+    /** May the form write this element for this record (not GRID, not locked)? */
+    private static boolean writable(DataFormElement element, java.util.Set<String> locked) {
+        return element.canWrite() && !locked.contains(element.getCode());
+    }
+
+    private static ExpressionContext context(Object record, Map<String, Object> values) {
+        ExpressionContext context = new ExpressionContext();
+        context.put("editor", record);
+        context.put("formState", formState(values));
+        return context;
+    }
+
+    /** Runs a rule's expression; a failure counts as "no answer" (null), logged with its cause. */
+    private <T> T runRule(DataForm form, DataFormElement element, String kind,
+                          java.util.function.Supplier<T> rule) {
+        if (expressionResolver == null) return null;
+        try {
+            return rule.get();
+        } catch (RuntimeException e) {
+            log.warn("Form '{}', element '{}': {} rule could not be checked: {}",
+                    form.getCode(), element.getCode(), kind, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Where the check reports a problem (FC1, `validity.md` VR3): before a
+     * save the first one refuses the save; the check call collects them.
+     * {@link #forRow} gives the reporter of a pending row, which names the
+     * table and the row.
+     */
+    private interface Problems {
+        void report(String element, String message);
+        Problems forRow(String table, int row);
+    }
+
+    /** Before a save: "Field 'x': …", a row "Table 't' row 2: field 'x': …". */
+    private record ThrowingProblems(String prefix) implements Problems {
+        @Override
+        public void report(String element, String message) {
+            throw new IllegalArgumentException(prefix + (prefix.isEmpty() ? "Field '" : "field '")
+                    + element + "': " + message);
+        }
+
+        @Override
+        public Problems forRow(String table, int row) {
+            return new ThrowingProblems(prefix + (prefix.isEmpty() ? "Table '" : "table '")
+                    + table + "' row " + row + ": ");
+        }
+    }
+
+    /** The check call: every message; a row's message belongs to its table element. */
+    private record CollectingProblems(List<ValidityResult> out, String table, String prefix) implements Problems {
+        @Override
+        public void report(String element, String message) {
+            if (table == null) out.add(new ValidityResult(element, message));
+            else out.add(new ValidityResult(table, prefix + "field '" + element + "': " + message));
+        }
+
+        @Override
+        public Problems forRow(String rowTable, int row) {
+            return table == null
+                    ? new CollectingProblems(out, rowTable, "Row " + row + ": ")
+                    : new CollectingProblems(out, table, prefix + "table '" + rowTable + "' row " + row + ": ");
         }
     }
 
@@ -240,6 +436,21 @@ public class DataFormPersistenceService {
     }
 
     private void applyValues(Object entity, DataForm form, Map<String, Object> values) {
+        applyValues(entity, form, values, THROW);
+    }
+
+    /** Marker for {@link #applyValues}: a value of the wrong kind throws. */
+    private static final Map<String, String> THROW = Map.of();
+
+    /**
+     * Puts the form values on the record. A value of the wrong kind (19.5
+     * in a whole-number field, FC1 `validity.md` VR4) is not set: with
+     * {@code wrongValues} {@link #THROW} it throws, with a map it is
+     * recorded there (element code → text for the field), with null it is
+     * skipped silently.
+     */
+    private void applyValues(Object entity, DataForm form, Map<String, Object> values,
+                             Map<String, String> wrongValues) {
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             DataFormElement element = form.getElements().get(entry.getKey());
             // Not writable (GRID, dotted binding): dropped. The frontend never
@@ -255,18 +466,32 @@ public class DataFormPersistenceService {
             }
             String bindingPath = resolveBindingPath(form, entry.getKey());
             Object value = FormValues.isBlank(entry.getValue()) ? null : entry.getValue();
-            setProperty(entity, bindingPath, value);
+            if (wrongValues == THROW) {
+                setProperty(entity, bindingPath, value);
+                continue;
+            }
+            try {
+                setProperty(entity, bindingPath, value);
+            } catch (IllegalArgumentException e) {
+                if (wrongValues != null) {
+                    wrongValues.put(entry.getKey(), e instanceof InvalidValueException invalid
+                            ? invalid.getFieldMessage() : e.getMessage());
+                }
+            }
         }
     }
 
     /**
-     * Validates that all mandatory DataFormElements have non-null values on the entity.
+     * Validates that all mandatory DataFormElements have non-null values on
+     * the entity, except those the check before the save found hidden.
      */
-    private void checkMandatoryFields(Object entity, DataForm form) {
+    private void checkMandatoryFields(Object entity, DataForm form, java.util.Set<String> hidden) {
         for (var entry : form.getElements().entrySet()) {
             DataFormElement element = entry.getValue();
             if (!element.isMandatory()) continue;
             if (!element.canWrite()) continue;
+            // A hidden field does not apply: it is saved empty (FC1, VR5)
+            if (!appliesTo(element, hidden)) continue;
 
             String bindingPath = resolveBindingPath(form, entry.getKey());
             Object value = getProperty(entity, bindingPath);
@@ -282,11 +507,19 @@ public class DataFormPersistenceService {
      * record (an existing one as stored, before the form values are
      * applied; a new one as the form values make it). A value sent
      * for an element that is not editable is dropped from {@code values},
-     * so the save that follows does not write it (debug log only).
+     * so the save that follows does not write it (debug log only). Also
+     * decided for elements with a visibility or validity rule, whose rules
+     * are skipped when locked (FC1, R3-9).
+     *
+     * @return the codes of the elements locked for this record
      */
-    private void dropValuesOfLockedElements(DataForm form, Object storedRecord, Map<String, Object> values) {
+    private java.util.Set<String> dropValuesOfLockedElements(DataForm form, Object storedRecord,
+                                                             Map<String, Object> values) {
+        java.util.Set<String> locked = new java.util.HashSet<>();
         for (DataFormElement element : form.getElements().values()) {
-            if (element.getEditabilityRule() == null || !values.containsKey(element.getCode())) continue;
+            if (element.getEditabilityRule() == null) continue;
+            if (!values.containsKey(element.getCode()) && element.getValidityRule() == null
+                    && element.getVisibilityRule() == null) continue;
             String ref = element.getEditabilityRule().getExpressionRef();
             boolean editable = false;
             if (ref != null && expressionResolver != null) {
@@ -296,11 +529,15 @@ public class DataFormPersistenceService {
                 editable = Boolean.TRUE.equals(expressionResolver.resolveBoolean(ref, context));
             }
             if (!editable) {
-                log.debug("Form '{}': value for element '{}' dropped, not editable for this record",
-                        form.getCode(), element.getCode());
-                values.remove(element.getCode());
+                locked.add(element.getCode());
+                if (values.containsKey(element.getCode())) {
+                    log.debug("Form '{}': value for element '{}' dropped, not editable for this record",
+                            form.getCode(), element.getCode());
+                    values.remove(element.getCode());
+                }
             }
         }
+        return locked;
     }
 
     /**
@@ -310,7 +547,8 @@ public class DataFormPersistenceService {
      * filter. Skips an empty value (mandatory is checked separately) and a
      * value that is the unsaved parent of a pending row.
      */
-    private void checkFilteredEntitySelectValues(Object entity, DataForm form, Map<String, Object> values) {
+    private void checkFilteredEntitySelectValues(Object entity, DataForm form, Map<String, Object> values,
+                                                 Problems problems) {
         AppConfig config = appConfigStore.getAppConfig();
         if (config == null) return;
 
@@ -347,9 +585,7 @@ public class DataFormPersistenceService {
             long found = filterExecutor.executePagedQuery(provider, providerEntityClass, 0, 1,
                     context, isSelected, null).totalCount();
             if (found == 0) {
-                throw new IllegalArgumentException(
-                        "Selected value for '" + entry.getKey()
-                        + "' is not valid for the current context");
+                problems.report(entry.getKey(), "Selected value is not valid for the current context");
             }
         }
     }

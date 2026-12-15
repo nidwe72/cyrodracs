@@ -129,6 +129,17 @@ public class ConfigIntegrityChecker {
                     booleanExpression(issues, el.getId(), where, "editability expression",
                             el.getEditabilityRule().getExpressionRef(), config);
                 }
+                // A validity rule (FC1, validity.md VR6): a true/false expression
+                if (el.getValidityRule() != null) {
+                    String ref = el.getValidityRule().getExpressionRef();
+                    if (ref == null || ref.isEmpty()) {
+                        issues.add(ConfigIssue.warning("INCOMPLETE_VALIDITY_RULE", el.getValidityRule().getId(),
+                                where + ": validity rule '" + el.getValidityRule().getCode()
+                                        + "' names no expression; it checks nothing"));
+                    }
+                    ref(issues, el.getId(), where, "validity expression", ref, config.getExpressions());
+                    booleanExpression(issues, el.getId(), where, "validity expression", ref, config);
+                }
                 // Context bindings of a table fill fields of its row form (G9.6)
                 DataForm rowForm = el.getDataFormRef() == null ? null : config.getDataForms().get(el.getDataFormRef());
                 for (ContextBinding binding : el.getContextBindings()) {
@@ -418,9 +429,9 @@ public class ConfigIntegrityChecker {
     }
 
     /**
-     * A visibility or editability rule must name a {@code BOOLEAN_VALUE}
-     * expression; with any other kind {@code ExpressionResolver.resolveBoolean}
-     * refuses, and the form's evaluation fails.
+     * A visibility, editability or validity rule must name a {@code BOOLEAN_VALUE}
+     * expression; with any other kind {@code ExpressionResolver} refuses: the
+     * form's evaluation fails, a validity rule gives "Could not be checked".
      */
     private static void booleanExpression(List<ConfigIssue> issues, Long nodeId, String where, String what,
                                           String code, AppConfig config) {
