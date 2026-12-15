@@ -60,6 +60,13 @@ public class DataFormElement implements Coded {
     /** Set by the integrity check when the binding names no attribute; such an element is never written. */
     private String bindingProblem;
     private Long editableNodeId;
+    /**
+     * SELECT and RADIO_GROUP bound to an enum attribute: the names of the
+     * enum's constants, in declaration order (FC2, `dataForms.md`). Not
+     * stored: filled by the integrity check, which resolves the binding.
+     * Empty for every other element.
+     */
+    private List<String> options = new ArrayList<>();
     /** Decides editability per record instead of {@link #editable} (F1). */
     private EditabilityRule editabilityRule;
 
@@ -132,6 +139,9 @@ public class DataFormElement implements Coded {
 
     public String getBindingProblem() { return bindingProblem; }
     public void setBindingProblem(String bindingProblem) { this.bindingProblem = bindingProblem; }
+
+    public List<String> getOptions() { return options; }
+    public void setOptions(List<String> options) { this.options = options; }
 
     public boolean isEditable() { return editable; }
     public void setEditable(boolean editable) { this.editable = editable; }

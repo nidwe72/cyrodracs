@@ -151,6 +151,7 @@ public class ConfigIntegrityChecker {
                     // shows it as broken and never writes it
                     ConfigIssue broken = path(issues, el.getId(), where + ": data binding", entity, el.bindingPath());
                     el.setBindingProblem(broken == null ? null : broken.message());
+                    el.setOptions(broken == null ? enumOptions(el, entity) : new ArrayList<>());
                     checkSearchable(issues, where, el, config);
                 } else {
                     ref(issues, el.getDataFormRefNodeId(), where, "row form", el.getDataFormRef(), config.getDataForms());
@@ -293,6 +294,42 @@ public class ConfigIntegrityChecker {
             }
         }
         return null;
+    }
+
+    /**
+     * The options of a SELECT or RADIO_GROUP bound to an enum attribute:
+     * the names of the enum's constants, in declaration order, as the
+     * column filter builds them ({@code ColumnFilterMetadataService}); FC2,
+     * `dataForms.md`. Empty for other types, bindings and unresolvable paths.
+     */
+    private List<String> enumOptions(DataFormElement el, Class<?> entity) {
+        List<String> options = new ArrayList<>();
+        if (el.getType() != DataFormElementType.SELECT && el.getType() != DataFormElementType.RADIO_GROUP) {
+            return options;
+        }
+        Class<?> leaf = leafType(entity, el.bindingPath());
+        if (leaf != null && leaf.isEnum()) {
+            for (Object c : leaf.getEnumConstants()) options.add(((Enum<?>) c).name());
+        }
+        return options;
+    }
+
+    /** The Java type of the last attribute of a dotted path, or null when the path does not resolve. */
+    private Class<?> leafType(Class<?> entity, String path) {
+        if (entity == null || path == null || path.isEmpty()) return null;
+        try {
+            ManagedType<?> type = entityManager.getMetamodel().managedType(entity);
+            String[] segments = path.split("\\.");
+            for (int i = 0; ; i++) {
+                Attribute<?, ?> attr = type.getAttribute(segments[i]);
+                if (i == segments.length - 1) return attr.getJavaType();
+                Class<?> next = attr instanceof PluralAttribute<?, ?, ?> plural
+                        ? plural.getElementType().getJavaType() : attr.getJavaType();
+                type = entityManager.getMetamodel().managedType(next);
+            }
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**
