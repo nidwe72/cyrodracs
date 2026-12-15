@@ -276,6 +276,19 @@ class ValidityRuleTest {
         assertEquals(List.of(), persistence.check(form("e2eValidity", null, values("e2eVName", "row", "e2eVYear", 1999))));
     }
 
+    @Test
+    void aRuleThatReadsTheParentFailsOnlyWithTheParent() {
+        // e2eYearInRange: not before the producer's first year (187: 1932).
+        // Without a parent (row editor of an unsaved producer) it passes;
+        // as a pending row of producer 187 it is named (CW51A W5b test case).
+        assertEquals(List.of(), persistence.check(form("e2eValidity", null, values("e2eVName", "row", "e2eVYear", 1920))));
+        List<ValidityResult> results = persistence.check(form("e2eValidityParent", 187L, values(),
+                row(values("e2eVName", "vr-early-" + System.nanoTime(), "e2eVYear", 1920))));
+        assertEquals(1, results.size(), results.toString());
+        assertEquals("Row 1: field 'e2eVYear': Year must not be before the producer's first year 1932.",
+                results.get(0).getMessage());
+    }
+
     // ── GraphQL ──────────────────────────────────────────────────────
 
     @Test
