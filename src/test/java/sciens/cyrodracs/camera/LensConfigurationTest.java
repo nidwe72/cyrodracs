@@ -245,6 +245,35 @@ class LensConfigurationTest {
         assertTrue(mine.isEmpty(), mine.toString());
     }
 
+    /** V0015 (CW51A W3): the two enum fields are editable dropdowns over their enum's constants. */
+    @Test
+    void theEnumFieldsAreEditableSelectsOfTheirEnumValues() {
+        var kind = store.getAppConfig().getDataForms().get("lensModelForm").getElements().get("kind");
+        assertEquals(sciens.cyrodracs.appconfig.DataFormElementType.SELECT, kind.getType());
+        assertTrue(kind.canWrite());
+        assertEquals(List.of("NORMAL", "WIDE", "TELE", "ZOOM", "MACRO", "FISHEYE", "MIRROR", "CONVERTER",
+                "ENLARGER", "SPECIAL", "OTHER"), kind.getOptions());
+        var certainty = store.getAppConfig().getDataForms().get("lensForm").getElements().get("mountCertainty");
+        assertEquals(sciens.cyrodracs.appconfig.DataFormElementType.SELECT, certainty.getType());
+        assertTrue(certainty.canWrite());
+        assertEquals(List.of("CERTAIN", "PARTLY", "UNCLEAR"), certainty.getOptions());
+    }
+
+    @Test
+    void aChosenKindIsSaved() {
+        long model = modelId(TWO_MOUNT_MODEL);
+        CameraLensKind before = tx.execute(s -> models.findById(model).orElseThrow().getKind());
+        undo.add(() -> tx.executeWithoutResult(s -> models.findById(model).orElseThrow().setKind(before)));
+        DataFormData data = new DataFormData();
+        data.setDataFormCode("lensModelForm");
+        data.setEntityId(model);
+        data.setValues(new LinkedHashMap<>(Map.of("kind", "WIDE")));
+        saveService.save(data);
+        assertEquals(CameraLensKind.WIDE, tx.execute(s -> models.findById(model).orElseThrow().getKind()));
+        assertEquals("7Artisans AF 10 mm f/2,5", tx.execute(s -> models.findById(model).orElseThrow().getName()),
+                "fields not sent keep their value");
+    }
+
     @Test
     void everyFormElementHasAnEditableRow() {
         Number missing = tx.execute(s -> (Number) em.createNativeQuery("""
