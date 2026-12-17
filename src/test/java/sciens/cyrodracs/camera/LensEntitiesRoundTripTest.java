@@ -68,6 +68,13 @@ class LensEntitiesRoundTripTest {
         model.setNote("Focal: ca. 50");
         model.setMilestone(true);
         model.setDoubtful(false);
+        model.setFromEarliest(1961);
+        model.setFromLatest(1962);
+        model.setFromCirca(true);
+        model.setToEarliest(1976);
+        model.setToLatest(1977);
+        model.setDatingCertainty(Certainty.PROBABLE);
+        model.setDatingReason("catalogue 1962, price list 1977");
         model.setSourceKey("lens:test-50");
         em.persist(model);
 
@@ -103,6 +110,14 @@ class LensEntitiesRoundTripTest {
         assertEquals("Focal: ca. 50", m.getNote());
         assertTrue(m.getMilestone());
         assertFalse(m.getDoubtful());
+        assertEquals(1961, m.getFromEarliest());
+        assertEquals(1962, m.getFromLatest());
+        assertTrue(m.getFromCirca());
+        assertEquals(1976, m.getToEarliest());
+        assertEquals(1977, m.getToLatest());
+        assertFalse(m.getToOngoing());
+        assertEquals(Certainty.PROBABLE, m.getDatingCertainty());
+        assertEquals("catalogue 1962, price list 1977", m.getDatingReason());
         assertEquals("Test Optik (Testwerk)", m.getProducer().getCompany().getFullName());
         assertEquals(1932, m.getProducer().getFromYear());
 
@@ -117,6 +132,8 @@ class LensEntitiesRoundTripTest {
                 "select mount_certainty from camera_lens where id = " + lens.getId()).getSingleResult());
         assertEquals("NORMAL", em.createNativeQuery(
                 "select kind from camera_lens_model where id = " + model.getId()).getSingleResult());
+        assertEquals("PROBABLE", em.createNativeQuery(
+                "select dating_certainty from camera_lens_model where id = " + model.getId()).getSingleResult());
     }
 
     @Test

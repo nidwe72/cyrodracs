@@ -60,6 +60,46 @@ public class CameraLensModel {
     @Column(name = "year_to")
     private Integer yearTo;
 
+    /*
+     * Dating (lenses.md L18.12, decision MDT, V0027): the year of first
+     * appearance and the end year as ranges (earliest / latest; an exact
+     * year is earliest = latest), with circa, ongoing, a certainty and a
+     * reason. They replace year, yearTo and doubtful (dropped in A2d).
+     */
+
+    /** Earliest year of first appearance. */
+    @Column(name = "from_earliest")
+    private Integer fromEarliest;
+
+    /** Latest year of first appearance. */
+    @Column(name = "from_latest")
+    private Integer fromLatest;
+
+    /** The from years are approximate; required, false by default. */
+    @Column(name = "from_circa", nullable = false)
+    private Boolean fromCirca = false;
+
+    /** Earliest end year. */
+    @Column(name = "to_earliest")
+    private Integer toEarliest;
+
+    /** Latest end year. */
+    @Column(name = "to_latest")
+    private Integer toLatest;
+
+    /** Still made or sold (then the to years stay empty); required, false by default. */
+    @Column(name = "to_ongoing", nullable = false)
+    private Boolean toOngoing = false;
+
+    /** How sure the dating is; required, UNKNOWN by default (ND2). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dating_certainty", nullable = false)
+    private Certainty datingCertainty = Certainty.UNKNOWN;
+
+    /** Why these years (free text). */
+    @Column(name = "dating_reason")
+    private String datingReason;
+
     /** Number of lens elements. */
     @Column(name = "element_count")
     private Integer elements;
@@ -125,6 +165,30 @@ public class CameraLensModel {
 
     public Integer getYearTo() { return yearTo; }
     public void setYearTo(Integer yearTo) { this.yearTo = yearTo; }
+
+    public Integer getFromEarliest() { return fromEarliest; }
+    public void setFromEarliest(Integer fromEarliest) { this.fromEarliest = fromEarliest; }
+
+    public Integer getFromLatest() { return fromLatest; }
+    public void setFromLatest(Integer fromLatest) { this.fromLatest = fromLatest; }
+
+    public Boolean getFromCirca() { return fromCirca; }
+    public void setFromCirca(Boolean fromCirca) { this.fromCirca = fromCirca; }
+
+    public Integer getToEarliest() { return toEarliest; }
+    public void setToEarliest(Integer toEarliest) { this.toEarliest = toEarliest; }
+
+    public Integer getToLatest() { return toLatest; }
+    public void setToLatest(Integer toLatest) { this.toLatest = toLatest; }
+
+    public Boolean getToOngoing() { return toOngoing; }
+    public void setToOngoing(Boolean toOngoing) { this.toOngoing = toOngoing; }
+
+    public Certainty getDatingCertainty() { return datingCertainty; }
+    public void setDatingCertainty(Certainty datingCertainty) { this.datingCertainty = datingCertainty; }
+
+    public String getDatingReason() { return datingReason; }
+    public void setDatingReason(String datingReason) { this.datingReason = datingReason; }
 
     public Integer getElements() { return elements; }
     public void setElements(Integer elements) { this.elements = elements; }

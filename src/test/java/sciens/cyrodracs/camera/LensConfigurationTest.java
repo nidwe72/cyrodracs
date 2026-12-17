@@ -221,6 +221,10 @@ class LensConfigurationTest {
             CameraLensModel saved = models.findById(model).orElseThrow();
             assertEquals("Astro-Berlin", saved.getProducer().getCompany().getName());
             assertEquals(Boolean.TRUE, saved.getDoubtful());
+            // the form does not bind the dating fields yet (A2c): a new model gets the defaults (V0027)
+            assertEquals(Certainty.UNKNOWN, saved.getDatingCertainty());
+            assertEquals(Boolean.FALSE, saved.getFromCirca());
+            assertEquals(Boolean.FALSE, saved.getToOngoing());
         });
     }
 
