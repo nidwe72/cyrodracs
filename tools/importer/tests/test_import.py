@@ -16,6 +16,7 @@ from lensimport.store import Baseline, change_key, connect, history_lookup, key_
 
 MODEL = 'lens:elmarit-r-35mm-f2-8-1964'
 OLD_LENS = f'{MODEL}@leica-r'
+B5_SOURCES = 3765  # the thelensdb pages of the market prices (V0040, phase B5)
 
 
 def run_cli(*args):
@@ -77,7 +78,8 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(write_source(conn, rec)[0], 'stored')
             self.assertEqual(write_source(conn, rec)[0], 'same')
             self.assertEqual(write_source(conn, dict(rec, title='Y')), ('conflict', ['title']))
-            self.assertEqual(conn.execute('SELECT title FROM source').fetchall()[0][0], 'X')
+            self.assertEqual(conn.execute("SELECT title FROM source WHERE source_key = 'url:https://x'").fetchone()[0],
+                             'X')
 
 
 def small_export(d):
@@ -137,7 +139,7 @@ class ImporterTest(unittest.TestCase):
             self.assertIn('from 1979 after to 1970', texts[('B3', SKIPPED, f'{MODEL}/v3')])
             self.assertIn('already replaced', texts[('B3', SKIPPED, f'{MODEL}/v1@leica-r#2-cam')])
             self.assertIn('in neither mounts.yaml nor photracs', texts[('B3', SKIPPED, f'{MODEL}/v1@leica-r#9-cam')])
-            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], 1)
+            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], B5_SOURCES + 1)
 
     def test_a_model_wide_value_fills_the_only_version(self):
         with TempDir() as d:
@@ -171,15 +173,17 @@ class PilotTest(unittest.TestCase):
             self.assertEqual(code, 0, out)
             self.assertNotIn('NOT BALANCED', out)
             self.assertNotIn('warning', out)
-            self.assertIn('B0   sources.yaml                       in  1622 = stored/would store  1622', out)
+            # since B5 (V0040) the snapshot holds 3,765 thelensdb pages; 558 of the pilot's
+            # sources are such pages: 490 the same, 68 without a title in the pilot
+            self.assertIn('B0   sources.yaml                       in  1622 = stored/would store  1064 + skipped  558', out)
             conn = sqlite3.connect(db)
-            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], 1622)
+            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], B5_SOURCES + 1064)
             self.assertEqual(conn.execute('SELECT count(*) FROM source WHERE kind IS NULL').fetchone()[0], 0)
             self.assertTrue(os.path.getsize(review_md) > 0)
             # a second run stores nothing again: every source is "already there"
             code, out = run_cli(db, PILOT, '--phase', 'B0', '--write', 'B0')
             self.assertIn('in  1622 = stored/would store     0 + skipped 1622', out)
-            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], 1622)
+            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], B5_SOURCES + 1064)
 
     def test_the_pilot_review_names_the_known_weaknesses(self):
         with TempDir() as d:
@@ -200,7 +204,7 @@ class PilotTest(unittest.TestCase):
             db = snapshot_copy(d)
             code, out = run_cli(db, PILOT, '--phase', 'B0', '--write', 'B0', '--dry-run')
             self.assertEqual(code, 0, out)
-            self.assertEqual(sqlite3.connect(db).execute('SELECT count(*) FROM source').fetchone()[0], 0)
+            self.assertEqual(sqlite3.connect(db).execute('SELECT count(*) FROM source').fetchone()[0], B5_SOURCES)
             old = os.path.join(d, 'old')
             os.makedirs(old)
             code, out = run_cli(snapshot_copy(old, with_v0039=False) if not _snapshot_has_v0039() else db,

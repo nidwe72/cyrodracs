@@ -2,13 +2,16 @@
 """Export importer of the lens model update (phase B0; lenses.md L18.18,
 L18.19 track B, L18.32; decisions UR, UF, IA, RP, XF, PL).
 
-  tools/importer/lens_import.py <db> <export folder> [options]
+  tools/importer/lens_import.py <db> [<export folder>] [--prices <folder>] [options]
 
     --phase B1 B3 ...   phases to run (default: all with export fields)
     --write B0 ...      phases to store; the others only plan ("would store")
     --baseline <db>     the end-of-track-A backup for the hand-edit check (IA)
     --review <file.md>  write the counts and the review list (Markdown)
     --tsv <file.tsv>    the full review list as TSV
+    --prices <folder>   knowhowAi lens-prices/*.yaml for B5 (read directly, no
+                        export file, decision XF P6); the snapshot in git is
+                        exports/lens-prices-<date>/
     --dry-run           run the writers, then roll back
 
 The export folder holds the knowhowAi files (one per area); each delivered
@@ -18,10 +21,12 @@ the importer warns when it reads files from elsewhere. Every phase prints
 balance stops the run with nothing written. Matching is by source key
 (KS); an area is a phase (IA): each phase takes only its own fields
 (lensimport/fieldmap.py). Rows photracs changed since the baseline are not
-overwritten but listed (IA). Writers so far: B0 (sources.yaml -> source).
+overwritten but listed (IA). Writers so far: B0 (sources.yaml -> source),
+B5 (lens prices -> camera_lens_market_price with one source per page).
 The pilot import runs only on a copy of the database (PL).
 """
 import argparse
+import hashlib
 import os
 import sys
 
@@ -29,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lensimport import fieldmap  # noqa: E402
 from lensimport.checks import Importer, WRITERS  # noqa: E402
-from lensimport.export import ExportError, load_dir, sha256  # noqa: E402
+from lensimport.export import PRICES, ExportError, load_dir, load_prices, sha256  # noqa: E402
 from lensimport.store import Baseline, connect, has_table  # noqa: E402
 
 SNAPSHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exports')
@@ -38,7 +43,8 @@ SNAPSHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exports')
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('db')
-    ap.add_argument('export')
+    ap.add_argument('export', nargs='?')
+    ap.add_argument('--prices')
     ap.add_argument('--phase', nargs='*')
     ap.add_argument('--write', nargs='*', default=[])
     ap.add_argument('--baseline')
@@ -50,14 +56,27 @@ def main(argv=None):
     if not os.path.isfile(a.db):
         print(f'lens_import: no database file {a.db}', file=sys.stderr)
         return 1
+    if not a.export and not a.prices:
+        print('lens_import: give an export folder, --prices <folder> or both', file=sys.stderr)
+        return 1
+    files, unknown, sums = {}, [], None
     try:
-        files, unknown = load_dir(a.export)
+        if a.export:
+            files, unknown = load_dir(a.export)
+        if a.prices:
+            files[PRICES], sums = load_prices(a.prices)
     except ExportError as e:
         print(f'lens_import: {e}', file=sys.stderr)
         return 2
-    if not os.path.abspath(a.export).startswith(SNAPSHOTS + os.sep):
-        print(f'warning: {a.export} is not a snapshot under {SNAPSHOTS} (UR: keep every imported export in git)')
+    for folder in (a.export, a.prices):
+        if folder and not os.path.abspath(folder).startswith(SNAPSHOTS + os.sep):
+            print(f'warning: {folder} is not a snapshot under {SNAPSHOTS} (UR: keep every imported export in git)')
     for name in files:
+        if name == PRICES:
+            digest = hashlib.sha256(sums.encode('utf-8')).hexdigest()
+            print(f'read     {name:26} {len(files[name]["records"]):6} records  '
+                  f'{sums.count(chr(10))} files, sha256 of their SHA256SUMS {digest[:16]}')
+            continue
         print(f'read     {name:26} {len(files[name]["records"]):6} records  sha256 {sha256(os.path.join(a.export, name))[:16]}')
     for name in unknown:
         print(f'unknown  {name} (not an export file of the request: not read)')
@@ -83,8 +102,11 @@ def main(argv=None):
         print('lens_import: the baseline must be another file (the end-of-track-A backup)', file=sys.stderr)
         return 1
     conn = connect(a.db)
-    if 'B0' in write and not has_table(conn, 'source'):
+    if ('B0' in write or 'B5' in write) and not has_table(conn, 'source'):
         print('lens_import: the database has no table source: apply V0039 first', file=sys.stderr)
+        return 1
+    if 'B5' in write and not has_table(conn, 'camera_lens_market_price'):
+        print('lens_import: the database has no table camera_lens_market_price: apply V0040 first', file=sys.stderr)
         return 1
     baseline = Baseline(conn, a.baseline) if a.baseline else None
     conn.execute('BEGIN')
@@ -111,7 +133,8 @@ def main(argv=None):
         kinds[(it[0], it[2])] = kinds.get((it[0], it[2]), 0) + 1
     for (p, k), n in sorted(kinds.items()):
         print(f'review   {p:4} {k:17} {n:5}')
-    title = f'Import review: {os.path.basename(os.path.normpath(a.export))} into {os.path.basename(a.db)}'
+    what = ' + '.join(os.path.basename(os.path.normpath(x)) for x in (a.export, a.prices) if x)
+    title = f'Import review: {what} into {os.path.basename(a.db)}'
     if a.review:
         with open(a.review, 'w', encoding='utf-8') as f:
             f.write(review.markdown(title, 'stored / would store', limit=40))

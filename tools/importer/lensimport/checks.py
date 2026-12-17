@@ -13,12 +13,12 @@ import re
 from collections import defaultdict
 
 from . import fieldmap
-from .export import LISTS, CERTAINTY, YearError, parse_dating, parse_year, relation_target, relation_years
+from .export import LISTS, CERTAINTY, PRICES, YearError, parse_dating, parse_year, relation_target, relation_years
 from .review import (Review, SKIPPED, UNMATCHED, CONFLICT, EXPORT_CONFLICT, MODEL_WIDE, HAND_EDIT, MISSING,
                      EXPORTER_SKIPPED, FIELD, INFO)
-from .store import Db, PHASE_COLUMNS, key_kind, write_source
+from .store import Db, PHASE_COLUMNS, history_lookup, key_kind, write_market_price, write_source
 
-WRITERS = {'B0'}                      # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B5'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 VERSION_RE = re.compile(r'^(lens:[^/@]+)/v(\d+)$')
@@ -50,6 +50,8 @@ class Importer:
     def _index(self):
         ex = defaultdict(dict)
         for name, data in self.files.items():
+            if name == PRICES:
+                continue  # prices are keyed by model but are not export models
             for r in data.get('records') or []:
                 k = r.get('key')
                 kind = key_kind(k)
@@ -726,8 +728,89 @@ class Importer:
             else:
                 self.review.stored('B13', part)
 
-    def phase_B5(self, write):
-        """B5 reads knowhowAi lens-prices/*.yaml directly (XF P6): no export file."""
-
     def phase_B11(self, write):
         """B11 waits for the cameras topic: no export file yet."""
+
+    def phase_B5(self, write):
+        """Used-market prices (MU, L18.16): knowhowAi lens-prices/*.yaml, read
+        directly (XF P6, export.load_prices), one CameraLensMarketPrice on the
+        model per entry with its own Source per thelensdb page (L18.13); a
+        model photracs does not have (also not by an old key, RP) is skipped;
+        an entry with `variant: true` keeps its name as version text."""
+        f = PRICES
+        followed = {}
+
+        def model_id(key):
+            rid = self.db.id(key)
+            if rid is None and key_kind(key) == 'model':
+                new = history_lookup(self.conn, key)
+                if new is not None:
+                    rid = self.db.id(new)
+                    if rid is not None:
+                        followed[key] = new
+            return rid
+
+        def check(r, _):
+            key = r.get('key')
+            if key_kind(key) != 'model':
+                return f'key {key!r} is not a model key'
+            if r.get('price_source') != 'thelensdb':
+                return f'price source {r.get("price_source")!r} is not thelensdb'
+            if model_id(key) is None:
+                return 'model not in photracs'
+            try:
+                price(r)
+            except ValueError as e:
+                return str(e)
+            return None
+
+        def store(phase, part, r):
+            state, _, source_state = write_market_price(self.conn, model_id(r['key']), price(r))
+            if isinstance(source_state, list):
+                self.review.note(phase, part, CONFLICT, f'url:{r["url"]}',
+                                 f'source already in photracs with other {", ".join(source_state)}: '
+                                 f'not overwritten, the price of {r["key"]} links to it')
+            if state == 'same':
+                self.review.skip(phase, part, r['key'], 'the model has a price from this page already')
+            else:
+                self.review.stored(phase, part)
+
+        self._each('B5', f, 'record', check, store if write else None)
+        for old, new in sorted(followed.items()):
+            self.review.note('B5', f, INFO, old, f'old model key, the price goes to {new} (source key history)')
+
+
+USED_USD = re.compile(r'^\$(\d{1,3}(?:,\d{3})*|\d+)(?:–\$(\d{1,3}(?:,\d{3})*|\d+))?$')
+DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def parse_used_usd(text):
+    """'$352–$429' -> (352, 429); a single '$999' -> (999, 999) (XF P6: one
+    price format). Raises ValueError."""
+    m = USED_USD.match(str(text or '').strip())
+    if not m:
+        raise ValueError(f'used_usd {text!r} is not "$low–$high" or "$price"')
+    low = int(m.group(1).replace(',', ''))
+    high = int((m.group(2) or m.group(1)).replace(',', ''))
+    if high < low:
+        raise ValueError(f'used_usd {text!r}: high below low')
+    return low, high
+
+
+def price(r):
+    """The values of one price entry for write_market_price; raises ValueError."""
+    low, high = parse_used_usd(r.get('used_usd'))
+    url, name, date = r.get('url'), r.get('name'), r.get('date')
+    if not isinstance(url, str) or not url.startswith('https://'):
+        raise ValueError(f'url {url!r} is not a web address')
+    if len(url) > 1000 - len('url:'):
+        raise ValueError('url longer than 996 characters')
+    if not isinstance(name, str) or not name.strip() or len(name) > 1000:
+        raise ValueError('name empty or longer than 1000 characters')
+    if not isinstance(date, str) or not DATE.match(date):
+        raise ValueError(f'date {date!r} is not YYYY-MM-DD')
+    if not isinstance(r.get('variant'), bool):
+        raise ValueError(f'variant {r.get("variant")!r} is not true / false')
+    return {'low': low, 'high': high, 'currency': 'USD', 'date': date,
+            'version_text': name if r['variant'] else None,
+            'title': name, 'link': url, 'kind': 'DATABASE'}

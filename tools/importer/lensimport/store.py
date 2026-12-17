@@ -209,3 +209,37 @@ def write_source(conn, rec):
         return 'stored', rid
     diff = [c for c, v in zip(SOURCE_COLUMNS, vals) if row[c] != v]
     return ('same', row['id']) if not diff else ('conflict', diff)
+
+
+# --- B5 writer: knowhowAi lens-prices -> camera_lens_market_price ---------
+
+PRICE_TABLE = 'camera_lens_market_price'
+
+
+def write_market_price(conn, model_id, price):
+    """Store one used-market price on the model (phase B5; L18.16, MU) with
+    its own Source per page URL (L18.13, key `url:<URL>`). `price` holds
+    low, high, currency, date, version_text and the source fields title,
+    link, kind. An existing source is reused, never overwritten; a source
+    whose stored title, link or kind differ is reported. Returns
+    ('stored', price id, source state) | ('same', price id, source state),
+    'same' when the model already has a price from that source (an import
+    runs once, UR); source state is 'stored', 'same' or the list of
+    differing source columns."""
+    src = {'key': f'url:{price["link"]}', 'title': price['title'], 'author': None, 'link': price['link'],
+           'kind': price['kind']}
+    state, info = write_source(conn, src)
+    if state == 'conflict':
+        source_state = info
+        sid = conn.execute('SELECT id FROM source WHERE source_key = ?', (src['key'],)).fetchone()[0]
+    else:
+        source_state, sid = state, info
+    row = conn.execute(f'SELECT id FROM {PRICE_TABLE} WHERE model_id = ? AND source_id = ?',
+                       (model_id, sid)).fetchone()
+    if row is not None:
+        return 'same', row[0], source_state
+    pid = conn.execute(f"""INSERT INTO {PRICE_TABLE} (model_id, low, high, currency, price_date, version_text, source_id)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                       (model_id, price['low'], price['high'], price['currency'], price['date'],
+                        price['version_text'], sid)).lastrowid
+    return 'stored', pid, source_state

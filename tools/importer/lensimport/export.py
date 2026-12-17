@@ -78,6 +78,44 @@ def load_file(path):
     return data
 
 
+# knowhowAi `lens-prices/<maker>.yaml` (decision XF P6): read directly, there
+# is no export file for used-market prices. Kept under this pseudo file name.
+PRICES = 'lens-prices'
+
+
+def load_prices(folder):
+    """The used-market prices of knowhowAi `lens-prices/*.yaml` (phase B5;
+    lenses.md L18.16, decision XF P6). Each file maps a model id (the model
+    source key without `lens:`) to its price sources (today only
+    `thelensdb`) with date, name, url, used_usd and variant. Returns the
+    parsed data as one pseudo export file {'export', 'records'} with one
+    record per model and price source (key `lens:<id>`, the source in
+    `price_source`), and the `sha256sum` lines of the files read (the same
+    text as the snapshot's SHA256SUMS)."""
+    records, sums = [], []
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith('.yaml'):
+            continue
+        path = os.path.join(folder, name)
+        sums.append(f'{sha256(path)}  {name}\n')
+        with open(path, encoding='utf-8') as f:
+            data = yaml.load(f, Loader=_Loader)
+        if data is None:
+            continue
+        if not isinstance(data, dict):
+            raise ExportError(f'{PRICES}/{name}: not a YAML mapping')
+        for model, sources in data.items():
+            if not isinstance(sources, dict):
+                raise ExportError(f'{PRICES}/{name}: {model}: not a mapping of price sources')
+            for src, entry in sources.items():
+                if not isinstance(entry, dict):
+                    raise ExportError(f'{PRICES}/{name}: {model}.{src}: not a mapping')
+                rec = {'key': f'lens:{model}', 'price_source': src}
+                rec.update(entry)
+                records.append(rec)
+    return {'export': PRICES, 'records': records}, ''.join(sums)
+
+
 def load_dir(folder):
     """{file name: parsed file} for every known export file in the folder, plus
     the list of unknown .yaml files (listed, never read)."""

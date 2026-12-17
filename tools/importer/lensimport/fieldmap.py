@@ -79,6 +79,9 @@ FIELDS = {
 
     ('lines.yaml', 'record'): _level('B10', 'name', 'producer', 'kind', 'parent', 'from', 'to', 'note', 'members'),
 
+    # not an export file: knowhowAi lens-prices/*.yaml, read directly (XF P6)
+    ('lens-prices', 'record'): _level('B5', 'price_source', 'date', 'name', 'url', 'used_usd', 'variant'),
+
     ('collection.yaml', 'record'): _level(
         'B13', 'status', 'lens', 'camera', 'model', 'serial', 'engraving', 'condition', 'built', 'built_certainty',
         'built_sources', 'shutter', 'fitted_with', 'wish_reason', 'note'),

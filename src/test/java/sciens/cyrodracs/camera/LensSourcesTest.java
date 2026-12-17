@@ -12,8 +12,9 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Sources and the source key history, phase B0 of the lens model update
  * (migration V0039; lenses.md L18.13, L18.32; decisions ND, SK, RP): both
- * tables exist and are empty until the export import fills them; the
+ * tables exist and the history is empty until the export import fills it; the
  * kind list and the required history columns are enforced by the database.
+ * Since B5 (V0040) the sources hold the thelensdb pages of the market prices.
  */
 @SpringBootTest
 @Transactional
@@ -26,8 +27,11 @@ class LensSourcesTest {
     }
 
     @Test
-    void bothTablesAreEmptyBeforeTheImport() {
-        assertEquals(0, count("select count(s) from Source s"));
+    void theSourcesAreTheThelensdbPagesOfTheMarketPricesAndTheHistoryIsEmpty() {
+        // B5 (V0040): one source per thelensdb page of a stored market price
+        assertEquals(3765, count("select count(s) from Source s"));
+        assertEquals(3765, count("select count(s) from Source s where s.kind = sciens.cyrodracs.camera.SourceKind.DATABASE"
+                + " and s.sourceKey like 'url:https://thelensdb.com/%'"));
         assertEquals(0, count("select count(h) from SourceKeyHistory h"));
     }
 
