@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * End-to-end test: calls GridDataService for cameraProducer / lensMountMappings
- * with Fuji (id from DB) and verifies the GRID returns the correct filtered rows.
+ * with Pentax (id from DB) and verifies the GRID returns the correct filtered rows.
  */
 @SpringBootTest
 class GridDataEndToEndTest {
@@ -25,25 +25,23 @@ class GridDataEndToEndTest {
 
     @Test
     @Transactional(readOnly = true)
-    void gridReturnsFilteredMountsForFuji() {
+    void gridReturnsFilteredMountsForPentax() {
         appConfigStore.reload();  // pick up config data present in the snapshot (photo app configuration)
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm")
-                .orElseThrow(() -> new IllegalStateException(
-                    "Fuji not found — run FujiLensMountInsertTest first"));
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         // the producer form's state: its company select (lens phase L3c)
         Map<String, String> formState = Map.of(
-                "company", String.valueOf(fuji.getCompany().getId())
+                "company", String.valueOf(pentax.getCompany().getId())
         );
 
         GridDataService.GridPagedResult result = gridDataService.getGridData(
                 "cameraProducer", "lensMountMappings",
-                fuji.getId(), formState,
+                pentax.getId(), formState,
                 0, 10);
 
-        // Fuji has 2 mount mappings: M42 and X-Mount
+        // Pentax has 2 mount mappings: M42 and Pentax K
         assertEquals(2, result.totalCount(),
-                "Expected 2 CameraLensMount2CameraProducer rows for Fuji");
+                "Expected 2 CameraLensMount2CameraProducer rows for Pentax");
         assertEquals(2, result.items().size());
 
         // Verify rows have the expected columns
@@ -53,12 +51,12 @@ class GridDataEndToEndTest {
             assertNotNull(row.get("cameraLensMount.producer"), "Row should have Inventor (cameraLensMount.producer) column");
         }
 
-        // Check that mount names are M42 and X-Mount (sorted by cameraLensMount.name ASC)
+        // Check that mount names are M42 and Pentax K (sorted by cameraLensMount.name ASC)
         var mountNames = result.items().stream()
                 .map(row -> row.get("cameraLensMount").toString())
                 .toList();
         assertTrue(mountNames.contains("M42"), "Should contain M42");
-        assertTrue(mountNames.contains("X-Mount"), "Should contain X-Mount");
+        assertTrue(mountNames.contains("Pentax K"), "Should contain Pentax K");
     }
 
     @Test

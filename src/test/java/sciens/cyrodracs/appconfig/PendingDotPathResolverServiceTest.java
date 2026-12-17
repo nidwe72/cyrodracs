@@ -1,7 +1,5 @@
 package sciens.cyrodracs.appconfig;
 
-import sciens.cyrodracs.testsupport.KnownRows;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,13 +149,13 @@ class PendingDotPathResolverServiceTest {
     @Transactional(readOnly = true)
     void multiplePendingRows_singleDotPathColumn_batchedResolution() {
         CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
-        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
+        CameraLensMount kMount = mountRepo.findBySourceKey("mount:pentax-k").orElseThrow();
 
         var results = service.resolve(
                 ROW_ENTITY_TYPE,
                 List.of(
                         new DirectFieldValue(0, "cameraLensMount", m42.getId()),
-                        new DirectFieldValue(1, "cameraLensMount", xMount.getId())
+                        new DirectFieldValue(1, "cameraLensMount", kMount.getId())
                 ),
                 List.of(new DotPathColumn("cameraLensMount.producer", "producerCaption"))
         );
@@ -170,8 +168,8 @@ class PendingDotPathResolverServiceTest {
 
         assertEquals("Zeiss Ikon", byIndex.get(0).getDisplayValue(),
                 "Row 0 → M42 → ZeissIkon");
-        assertEquals("Fujifilm", byIndex.get(1).getDisplayValue(),
-                "Row 1 → X-Mount → Fuji");
+        assertEquals("Pentax", byIndex.get(1).getDisplayValue(),
+                "Row 1 → Pentax K → Pentax");
     }
 
     /**

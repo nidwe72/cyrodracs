@@ -108,11 +108,12 @@ class SearchableSelectTest {
     void theUnsavedFormValuesFilterTheCandidates() {
         // The camera form's mount select (provider mountsForCamera) depends on
         // the producer chosen in the form (reloadOnChangeOf, F3)
-        String fuji = producers.findByCompanySourceKey("maker:fujifilm").orElseThrow().getId().toString();
-        var forFuji = selects.candidatesFor("camera", "cameraLensMount2CameraProducer", null,
-                Map.of("producer", fuji), null, null);
-        assertEquals(2, forFuji.getTotalCount());
-        assertEquals(2, forFuji.getItems().size());
+        // Pentax has the 2 mappings M42 and Pentax K
+        String pentax = producers.findByCompanySourceKey("maker:pentax").orElseThrow().getId().toString();
+        var forPentax = selects.candidatesFor("camera", "cameraLensMount2CameraProducer", null,
+                Map.of("producer", pentax), null, null);
+        assertEquals(2, forPentax.getTotalCount());
+        assertEquals(2, forPentax.getItems().size());
     }
 
     @Test

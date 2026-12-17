@@ -1,7 +1,5 @@
 package sciens.cyrodracs.appconfig;
 
-import sciens.cyrodracs.testsupport.KnownRows;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * Prerequisites (seeded by other tests running in the same suite):
  * - FujiLensMountInsertTest: producers (Fuji, ZeissIkon, Pentax, Praktica),
- *   mounts (M42, K-mount, X-Mount), mappings
+ *   mounts (M42, Pentax K), mappings
  * - photo app configuration in the snapshot: cameraMountFilter expression, mountsForCamera provider,
  *   mountMappingCaption renderer, camera DataForm
  */
@@ -45,33 +43,6 @@ class FilteredEntitySelectEndToEndTest {
 
     @Test
     // No write transaction around it: expressions run only in read-only ones (B4)
-    void filteredOptionsReturnMountsForFuji() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
-
-        Map<String, String> formState = Map.of("producer", fuji.getId().toString());
-
-        List<EntityOption> options = entitySelectService.getOptions(
-                "mountsForCamera", "mountMappingCaption",
-                "camera", null, formState);
-
-        // Fuji has 2 mappings: M42 and X-Mount
-        assertEquals(2, options.size(), "Fuji should have 2 lens mount mappings");
-
-        List<String> labels = options.stream().map(EntityOption::getLabel).toList();
-        assertTrue(labels.stream().anyMatch(l -> l.contains("M42")),
-                "Should contain M42: " + labels);
-        assertTrue(labels.stream().anyMatch(l -> l.contains("X-Mount")),
-                "Should contain X-Mount: " + labels);
-
-        // Verify renderer format: "mountName (producerName)"
-        for (String label : labels) {
-            assertTrue(label.contains("(") && label.contains(")"),
-                    "Label should contain parenthesized producer name: " + label);
-        }
-    }
-
-    @Test
-    // No write transaction around it: expressions run only in read-only ones (B4)
     void filteredOptionsReturnMountsForPentax() {
         CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
@@ -89,6 +60,12 @@ class FilteredEntitySelectEndToEndTest {
                 "Should contain Pentax K: " + labels);
         assertTrue(labels.stream().anyMatch(l -> l.contains("M42")),
                 "Should contain M42: " + labels);
+
+        // Verify renderer format: "mountName (producerName)"
+        for (String label : labels) {
+            assertTrue(label.contains("(") && label.contains(")"),
+                    "Label should contain parenthesized producer name: " + label);
+        }
     }
 
     @Test
@@ -110,18 +87,18 @@ class FilteredEntitySelectEndToEndTest {
 
     @Test
     void savesCameraWithValidLensMount() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
-        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
-        CameraLensMount2CameraProducer xMountFuji = mappingRepo
-                .findByCameraLensMountAndCameraProducer(xMount, fuji).orElseThrow();
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
+        CameraLensMount kMount = mountRepo.findBySourceKey("mount:pentax-k").orElseThrow();
+        CameraLensMount2CameraProducer kMountPentax = mappingRepo
+                .findByCameraLensMountAndCameraProducer(kMount, pentax).orElseThrow();
 
         DataFormData data = new DataFormData();
         data.setDataFormCode("camera");
         Map<String, Object> values = new LinkedHashMap<>();
-        values.put("name", "X-T5");
-        values.put("releaseYear", "2022-11");
-        values.put("cameraProducer", fuji.getId());
-        values.put("cameraLensMount2CameraProducer", xMountFuji.getId());
+        values.put("name", "K-1");
+        values.put("releaseYear", "2016-04");
+        values.put("cameraProducer", pentax.getId());
+        values.put("cameraLensMount2CameraProducer", kMountPentax.getId());
         data.setValues(values);
 
         // The filter expression runs in the check before the save, in its own

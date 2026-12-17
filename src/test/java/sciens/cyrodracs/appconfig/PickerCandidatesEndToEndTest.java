@@ -1,7 +1,5 @@
 package sciens.cyrodracs.appconfig;
 
-import sciens.cyrodracs.testsupport.KnownRows;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,14 +52,14 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void rejectsUnknownColumnKey() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 pickerService.getCandidates(
                         null, "cameraProducer", "lensMountMappings",
                         "doesNotExist", null,
                         0, 20,
-                        null, fuji.getId()));
+                        null, pentax.getId()));
 
         assertTrue(ex.getMessage().contains("doesNotExist"),
                 "Error should name the offending column: " + ex.getMessage());
@@ -83,14 +81,14 @@ class PickerCandidatesEndToEndTest {
     @Test
     @Transactional(readOnly = true)
     void rejectsNonEntityRefColumnKey() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 pickerService.getCandidates(
                         null, "cameraProducer", "lensMountMappings",
                         "id", null,
                         0, 20,
-                        null, fuji.getId()));
+                        null, pentax.getId()));
 
         assertTrue(ex.getMessage().toLowerCase().contains("entity reference")
                         || ex.getMessage().toLowerCase().contains("not found"),
@@ -99,39 +97,39 @@ class PickerCandidatesEndToEndTest {
     }
 
     /**
-     * I1 — Canonical CF3.4.3 worked example. Editing Fuji, no other filters,
+     * I1 — Canonical CF3.4.3 worked example. Editing Pentax, no other filters,
      * Inventor picker returns the 2 distinct inventors visible in the GRID:
-     * ZeissIkon (invented M42) and Fuji (invented X-Mount).
+     * ZeissIkon (invented M42) and Pentax (invented Pentax K).
      */
     @Test
     @Transactional(readOnly = true)
-    void inventorPickerOnFujiReturnsZeissIkonAndFuji() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+    void inventorPickerOnPentaxReturnsZeissIkonAndPentax() {
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
                 "cameraLensMount.producer", null,
                 0, 20,
-                null, fuji.getId());
+                null, pentax.getId());
 
         assertEquals(2, result.getTotalCount(),
-                "CF3.4.3 should restrict the Inventor picker to {ZeissIkon, Fuji}");
+                "CF3.4.3 should restrict the Inventor picker to {ZeissIkon, Pentax}");
         Set<String> labels = result.getItems().stream()
                 .map(PickerCandidate::getLabel)
                 .collect(Collectors.toSet());
-        assertEquals(Set.of("Zeiss Ikon", "Fujifilm"), labels);
+        assertEquals(Set.of("Zeiss Ikon", "Pentax"), labels);
     }
 
     /**
      * I9 — TDD anchor. Inventor picker with cameraLensMount=M42 set on a
      * different column. The inner DISTINCT runs with both clauses
-     * (cameraProducer.id=Fuji.id AND cameraLensMount.id=M42.id), narrowing
+     * (cameraProducer.id=Pentax.id AND cameraLensMount.id=M42.id), narrowing
      * to the single row whose inventor is ZeissIkon (M42's creator).
      */
     @Test
     @Transactional(readOnly = true)
     void inventorPickerWithCameraLensMountM42_narrowsToZeissIkonOnly() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
         CameraLensMount m42 = mountRepo.findAll().stream()
                 .filter(m -> "M42".equals(m.getName()))
                 .findFirst().orElseThrow();
@@ -151,7 +149,7 @@ class PickerCandidatesEndToEndTest {
                 null, "cameraProducer", "lensMountMappings",
                 "cameraLensMount.producer", null,
                 0, 20,
-                userFilter, fuji.getId());
+                userFilter, pentax.getId());
 
         assertEquals(1, result.getTotalCount(),
                 "CF3.4.3 inner DISTINCT should respect otherUserFilters: M42's only inventor is ZeissIkon");
@@ -161,12 +159,12 @@ class PickerCandidatesEndToEndTest {
     /**
      * I2 — Same picker, user has already selected ZeissIkon. Excel-autofilter
      * convention: own filter is excluded from the inner DISTINCT, so the user
-     * can switch to Fuji.
+     * can switch to Pentax.
      */
     @Test
     @Transactional(readOnly = true)
     void inventorPickerWithOwnFilterSet_stillReturnsBothCandidates() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
         CameraProducer zeissIkon = producerRepo.findByCompanySourceKey("maker:zeiss-ikon").orElseThrow();
 
         // picker's own column is "cameraLensMount.producer"; an ENTITY_REF, so the
@@ -185,52 +183,53 @@ class PickerCandidatesEndToEndTest {
                 null, "cameraProducer", "lensMountMappings",
                 "cameraLensMount.producer", null,
                 0, 20,
-                userFilter, fuji.getId());
+                userFilter, pentax.getId());
 
         assertEquals(2, result.getTotalCount(),
                 "Picker's own filter MUST be stripped — user must be able to switch values");
     }
 
     /**
-     * I3 — cameraLensMount picker on Fuji's GRID. 3 mounts in the system; only
-     * 2 (M42, X-Mount) appear in Fuji's mappings (K-mount excluded).
+     * I3 — cameraLensMount picker on Pentax's GRID. Only the 2 mounts of
+     * Pentax's mappings (M42, Pentax K) appear; e.g. Nikon F is excluded.
      */
     @Test
     @Transactional(readOnly = true)
-    void cameraLensMountPickerOnFujiReturnsM42AndXMount() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+    void cameraLensMountPickerOnPentaxReturnsM42AndPentaxK() {
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
                 "cameraLensMount", null,
                 0, 20,
-                null, fuji.getId());
+                null, pentax.getId());
 
         assertEquals(2, result.getTotalCount(),
-                "CF3.4.3 should restrict cameraLensMount picker to mounts Fuji has adopted");
+                "CF3.4.3 should restrict cameraLensMount picker to mounts Pentax has adopted");
         Set<String> labels = result.getItems().stream()
                 .map(PickerCandidate::getLabel)
                 .collect(Collectors.toSet());
-        assertEquals(Set.of("M42", "X-Mount"), labels);
+        assertEquals(Set.of("M42", "Pentax K"), labels);
+        assertFalse(labels.contains("Nikon F"));
     }
 
     /**
-     * I7 — Typeahead matches via name. With the canonical {ZeissIkon, Fuji}
-     * candidate set, typing "Fuji" narrows to one match.
+     * I7 — Typeahead matches via name. With the canonical {ZeissIkon, Pentax}
+     * candidate set, typing "Pent" narrows to one match.
      */
     @Test
     @Transactional(readOnly = true)
-    void typeaheadByName_narrowsToFuji() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+    void typeaheadByName_narrowsToPentax() {
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
-                "cameraLensMount.producer", "Fuji",
+                "cameraLensMount.producer", "Pent",
                 0, 20,
-                null, fuji.getId());
+                null, pentax.getId());
 
         assertEquals(1, result.getTotalCount());
-        assertEquals("Fujifilm", result.getItems().get(0).getLabel());
+        assertEquals("Pentax", result.getItems().get(0).getLabel());
     }
 
     /**
@@ -262,26 +261,26 @@ class PickerCandidatesEndToEndTest {
     /**
      * I8 — Typeahead matches via a non-displayed searchField. The
      * producerCaption template renders only the company name, but its
-     * searchFields include company.foundedYear. Typing "1934" matches
-     * Fujifilm via that year even though the displayed label doesn't show it — the
+     * searchFields include company.foundedYear. Typing "1919" matches
+     * Pentax via that year even though the displayed label doesn't show it — the
      * search/display decoupling promise of CF3.5.1.
      */
     @Test
     @Transactional(readOnly = true)
-    void typeaheadByFoundationYear_matchesFujiViaNonDisplayedField() {
-        CameraProducer fuji = producerRepo.findByCompanySourceKey("maker:fujifilm").orElseThrow();
+    void typeaheadByFoundationYear_matchesPentaxViaNonDisplayedField() {
+        CameraProducer pentax = producerRepo.findByCompanySourceKey("maker:pentax").orElseThrow();
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
-                "cameraLensMount.producer", "1934",
+                "cameraLensMount.producer", "1919",
                 0, 20,
-                null, fuji.getId());
+                null, pentax.getId());
 
-        // Fujifilm was founded 1934, Zeiss Ikon 1926 (lens data): only
-        // Fujifilm matches "1934".
+        // Pentax was founded 1919, Zeiss Ikon 1926 (lens data): only
+        // Pentax matches "1919".
         assertEquals(1, result.getTotalCount(),
-                "searchFields[company.foundedYear] should match Fujifilm even though the template only shows name");
-        assertEquals("Fujifilm", result.getItems().get(0).getLabel());
+                "searchFields[company.foundedYear] should match Pentax even though the template only shows name");
+        assertEquals("Pentax", result.getItems().get(0).getLabel());
     }
 
     // ─── CF3.4.4 — Pending Rows in the Picker Candidate Set ────────────────
@@ -296,10 +295,10 @@ class PickerCandidatesEndToEndTest {
     @Transactional(readOnly = true)
     void directColumn_pendingIdsBecomeCandidates_inCreateNewMode() {
         CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
-        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
+        CameraLensMount kMount = mountRepo.findBySourceKey("mount:pentax-k").orElseThrow();
 
         Map<String, List<Long>> pending = Map.of(
-                "cameraLensMount", List.of(m42.getId(), xMount.getId()));
+                "cameraLensMount", List.of(m42.getId(), kMount.getId()));
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
@@ -313,8 +312,8 @@ class PickerCandidatesEndToEndTest {
                 .collect(Collectors.toSet());
         assertEquals(2, result.getTotalCount(),
                 "Direct-column augmentation: 2 pending IDs → 2 candidates");
-        assertTrue(labels.contains("M42") && labels.contains("X-Mount"),
-                "Picker should surface M42 and X-Mount from pending IDs: " + labels);
+        assertTrue(labels.contains("M42") && labels.contains("Pentax K"),
+                "Picker should surface M42 and Pentax K from pending IDs: " + labels);
     }
 
     /**
@@ -327,10 +326,10 @@ class PickerCandidatesEndToEndTest {
     @Transactional(readOnly = true)
     void dotPathColumn_pendingIdsResolveViaRemainder_inCreateNewMode() {
         CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
-        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
+        CameraLensMount kMount = mountRepo.findBySourceKey("mount:pentax-k").orElseThrow();
 
         Map<String, List<Long>> pending = Map.of(
-                "cameraLensMount", List.of(m42.getId(), xMount.getId()));
+                "cameraLensMount", List.of(m42.getId(), kMount.getId()));
 
         var result = pickerService.getCandidates(
                 null, "cameraProducer", "lensMountMappings",
@@ -342,11 +341,11 @@ class PickerCandidatesEndToEndTest {
         Set<String> labels = result.getItems().stream()
                 .map(PickerCandidate::getLabel)
                 .collect(Collectors.toSet());
-        // M42 was invented by ZeissIkon; X-Mount was invented by Fuji.
+        // M42 was invented by ZeissIkon; Pentax K was invented by Pentax.
         assertEquals(2, result.getTotalCount(),
                 "Dot-path augmentation: backend walks .producer to yield 2 inventors");
-        assertTrue(labels.contains("Zeiss Ikon") && labels.contains("Fujifilm"),
-                "Picker should surface ZeissIkon and Fuji as inventors: " + labels);
+        assertTrue(labels.contains("Zeiss Ikon") && labels.contains("Pentax"),
+                "Picker should surface ZeissIkon and Pentax as inventors: " + labels);
     }
 
     /**

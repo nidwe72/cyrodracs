@@ -4,8 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
-import sciens.cyrodracs.testsupport.KnownRows;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
@@ -26,7 +24,6 @@ class FujiLensMountInsertTest {
 
         CameraLensMount m42 = mountRepo.findBySourceKey("mount:m42").orElseThrow();
         CameraLensMount kMount = mountRepo.findBySourceKey("mount:pentax-k").orElseThrow();
-        CameraLensMount xMount = mountRepo.findById(KnownRows.X_MOUNT_ID).orElseThrow();
 
         // ── Mappings: which producer uses which mount ──
         // M42 — used by ZeissIkon (creator), Pentax, Praktica, Fuji
@@ -38,15 +35,12 @@ class FujiLensMountInsertTest {
         // K-mount — used by Pentax (creator)
         findOrCreateMapping(kMount, pentax);
 
-        // X-Mount — used by Fuji (creator)
-        findOrCreateMapping(xMount, fuji);
-
         // ── Verify ──
         assertNotNull(fuji.getId());
         assertNotNull(m42.getId());
-        assertNotNull(xMount.getId());
+        assertNotNull(kMount.getId());
         assertEquals(zeissIkon.getId(), m42.getProducer().getId());
-        assertEquals(fuji.getId(), xMount.getProducer().getId());
+        assertEquals(pentax.getId(), kMount.getProducer().getId());
     }
 
     @Test
