@@ -258,7 +258,7 @@ class LensConfigurationTest {
         var certainty = store.getAppConfig().getDataForms().get("lensForm").getElements().get("mountCertainty");
         assertEquals(sciens.cyrodracs.appconfig.DataFormElementType.SELECT, certainty.getType());
         assertTrue(certainty.canWrite());
-        assertEquals(List.of("CERTAIN", "PARTLY", "UNCLEAR"), certainty.getOptions());
+        assertEquals(List.of("SURE", "PROBABLE", "GUESSED", "UNKNOWN"), certainty.getOptions());
     }
 
     @Test

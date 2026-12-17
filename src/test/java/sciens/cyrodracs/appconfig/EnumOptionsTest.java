@@ -34,7 +34,7 @@ class EnumOptionsTest {
     void aSelectAndARadioGroupBoundToAnEnumGetItsConstants() {
         assertEquals(List.of("ENTRY_LEVEL", "ENTHUSIAST", "PROSUMER", "PROFESSIONAL"),
                 element("e2eFields", "e2eSegment").getOptions());
-        assertEquals(List.of("CERTAIN", "PARTLY", "UNCLEAR"),
+        assertEquals(List.of("SURE", "PROBABLE", "GUESSED", "UNKNOWN"),
                 element("e2eLensFields", "e2eCertainty").getOptions());
     }
 
@@ -58,6 +58,6 @@ class EnumOptionsTest {
                 .findFirst().orElseThrow();
         Map<String, Object> radio = ((List<Map<String, Object>>) form.get("elements")).stream()
                 .filter(e -> "e2eCertainty".equals(e.get("code"))).findFirst().orElseThrow();
-        assertEquals(List.of("CERTAIN", "PARTLY", "UNCLEAR"), radio.get("options"));
+        assertEquals(List.of("SURE", "PROBABLE", "GUESSED", "UNKNOWN"), radio.get("options"));
     }
 }

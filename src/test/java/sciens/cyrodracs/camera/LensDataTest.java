@@ -49,7 +49,7 @@ class LensDataTest {
     void sampleLenses() {
         CameraLens nikkor = lens("lens:af-nikkor-50mm-f1.4-1986@nikon-f");
         assertEquals("Nikon F", nikkor.getMount().getName(), "the existing F-Mount, renamed in V0011");
-        assertEquals(MountCertainty.CERTAIN, nikkor.getMountCertainty());
+        assertEquals(Certainty.SURE, nikkor.getMountCertainty(), "CERTAIN before V0026");
         CameraLensModel m = nikkor.getModel();
         assertEquals("AF Nikkor 50 mm f/1.4", m.getName());
         assertEquals(CameraLensKind.NORMAL, m.getKind());
@@ -75,7 +75,7 @@ class LensDataTest {
     void aLensWithoutMountIsOnTheUnknownMount() {
         CameraLens metrogon = lens("lens:bl-metrogon-6in-f6.3-1940@none");
         assertEquals("Unknown mount", metrogon.getMount().getName(), "moved from 'no mount' (V0024)");
-        assertNull(metrogon.getMountCertainty(), "empty until A2a maps it to UNKNOWN");
+        assertEquals(Certainty.UNKNOWN, metrogon.getMountCertainty(), "empty after V0024, UNKNOWN since V0026");
         assertEquals(ApplicationArea.CAMERA, metrogon.getApplicationArea());
         assertTrue(metrogon.getModel().getMilestone());
         assertTrue(metrogon.getModel().getDoubtful());
@@ -154,8 +154,8 @@ class LensDataTest {
         assertEquals("Unknown mount", unknown.getName());
         assertEquals(CameraLensMountKind.UNKNOWN, unknown.getKind());
         assertEquals(666, count("select count(l) from CameraLens l where l.mount.id = 53"));
-        assertEquals(0, count("select count(l) from CameraLens l where l.mount.id = 53 and l.mountCertainty is not null"),
-                "empty until A2a maps it to UNKNOWN");
+        assertEquals(666, count("select count(l) from CameraLens l where l.mount.id = 53 "
+                + "and l.mountCertainty = sciens.cyrodracs.camera.Certainty.UNKNOWN"), "empty after V0024, UNKNOWN since V0026");
         assertEquals(0, count("select count(m) from CameraLensMount m where m.name = 'X-Mount' or m.sourceKey in "
                 + "('mount:cine', 'mount:enlarger', 'mount:projection', 'mount:interchangeable')"));
         assertEquals(7, count("select count(x) from CameraLensMount2CameraProducer x"));

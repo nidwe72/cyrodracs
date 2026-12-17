@@ -74,7 +74,7 @@ class LensEntitiesRoundTripTest {
         CameraLens lens = new CameraLens();
         lens.setModel(model);
         lens.setMount(mount);
-        lens.setMountCertainty(MountCertainty.PARTLY);
+        lens.setMountCertainty(Certainty.PROBABLE);
         lens.setSourceKey("lens:test-50@test-bayonet");
         em.persist(lens);
 
@@ -82,7 +82,7 @@ class LensEntitiesRoundTripTest {
         em.clear();
 
         CameraLens back = em.find(CameraLens.class, lens.getId());
-        assertEquals(MountCertainty.PARTLY, back.getMountCertainty());
+        assertEquals(Certainty.PROBABLE, back.getMountCertainty());
         assertEquals("lens:test-50@test-bayonet", back.getSourceKey());
         assertEquals(CameraLensMountKind.BAYONET, back.getMount().getKind());
         assertEquals(46.5, back.getMount().getFlangeMm());
@@ -113,7 +113,7 @@ class LensEntitiesRoundTripTest {
         assertEquals("Testwerk K.K.", em.find(CompanyName.class, name.getId()).getName());
 
         // Enums are stored by name (EnumValuesService needs that)
-        assertEquals("PARTLY", em.createNativeQuery(
+        assertEquals("PROBABLE", em.createNativeQuery(
                 "select mount_certainty from camera_lens where id = " + lens.getId()).getSingleResult());
         assertEquals("NORMAL", em.createNativeQuery(
                 "select kind from camera_lens_model where id = " + model.getId()).getSingleResult());

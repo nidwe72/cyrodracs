@@ -35,9 +35,10 @@ public class CameraLens {
     @Column(name = "to_year")
     private Integer toYear;
 
+    /** How sure the sources are about the lens on this mount; required, UNKNOWN by default (V0026, ND2). */
     @Enumerated(EnumType.STRING)
-    @Column(name = "mount_certainty")
-    private MountCertainty mountCertainty;
+    @Column(name = "mount_certainty", nullable = false)
+    private Certainty mountCertainty = Certainty.UNKNOWN;
 
     /** What the lens is used for; required, CAMERA by default (ND2). */
     @Enumerated(EnumType.STRING)
@@ -63,8 +64,8 @@ public class CameraLens {
     public Integer getToYear() { return toYear; }
     public void setToYear(Integer toYear) { this.toYear = toYear; }
 
-    public MountCertainty getMountCertainty() { return mountCertainty; }
-    public void setMountCertainty(MountCertainty mountCertainty) { this.mountCertainty = mountCertainty; }
+    public Certainty getMountCertainty() { return mountCertainty; }
+    public void setMountCertainty(Certainty mountCertainty) { this.mountCertainty = mountCertainty; }
 
     public ApplicationArea getApplicationArea() { return applicationArea; }
     public void setApplicationArea(ApplicationArea applicationArea) { this.applicationArea = applicationArea; }
