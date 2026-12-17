@@ -53,7 +53,9 @@ class LensDataTest {
         CameraLensModel m = nikkor.getModel();
         assertEquals("AF Nikkor 50 mm f/1.4", m.getName());
         assertEquals(CameraLensKind.NORMAL, m.getKind());
-        assertEquals(1986, m.getYear());
+        assertEquals(1986, m.getFromEarliest(), "year 1986 until V0029 (A2d)");
+        assertEquals(1986, m.getFromLatest());
+        assertEquals(Certainty.SURE, m.getDatingCertainty(), "not doubtful until V0029");
         assertEquals(7, m.getElements(), "the clean design 7/6 moved into the numbers (V0018)");
         assertEquals(6, m.getGroups());
         assertNull(m.getDesign());
@@ -78,7 +80,7 @@ class LensDataTest {
         assertEquals(Certainty.UNKNOWN, metrogon.getMountCertainty(), "empty after V0024, UNKNOWN since V0026");
         assertEquals(ApplicationArea.CAMERA, metrogon.getApplicationArea());
         assertTrue(metrogon.getModel().getMilestone());
-        assertTrue(metrogon.getModel().getDoubtful());
+        assertEquals(Certainty.PROBABLE, metrogon.getModel().getDatingCertainty(), "doubtful with a year until V0029 (A2d)");
         assertEquals("Bausch & Lomb", metrogon.getModel().getProducer().getCompany().getName());
     }
 

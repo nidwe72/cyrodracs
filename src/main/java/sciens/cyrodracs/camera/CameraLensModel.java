@@ -52,19 +52,12 @@ public class CameraLensModel {
     @Column(name = "kind")
     private CameraLensKind kind;
 
-    /** First year known. */
-    @Column(name = "year")
-    private Integer year;
-
-    /** Last year known. */
-    @Column(name = "year_to")
-    private Integer yearTo;
-
     /*
      * Dating (lenses.md L18.12, decision MDT, V0027): the year of first
      * appearance and the end year as ranges (earliest / latest; an exact
      * year is earliest = latest), with circa, ongoing, a certainty and a
-     * reason. They replace year, yearTo and doubtful (dropped in A2d).
+     * reason. They replaced year, yearTo and doubtful (dropped in A2d,
+     * V0029).
      */
 
     /** Earliest year of first appearance. */
@@ -119,10 +112,6 @@ public class CameraLensModel {
     @Column(name = "milestone")
     private Boolean milestone;
 
-    /** Some detail of the entry was not confirmed (source {@code doubt}, L16). */
-    @Column(name = "doubtful")
-    private Boolean doubtful;
-
     /**
      * Free text; also what the old focal/aperture texts said beyond the
      * numbers, as "Focal: … · Aperture: …" (V0018).
@@ -160,12 +149,6 @@ public class CameraLensModel {
     public CameraLensKind getKind() { return kind; }
     public void setKind(CameraLensKind kind) { this.kind = kind; }
 
-    public Integer getYear() { return year; }
-    public void setYear(Integer year) { this.year = year; }
-
-    public Integer getYearTo() { return yearTo; }
-    public void setYearTo(Integer yearTo) { this.yearTo = yearTo; }
-
     public Integer getFromEarliest() { return fromEarliest; }
     public void setFromEarliest(Integer fromEarliest) { this.fromEarliest = fromEarliest; }
 
@@ -201,9 +184,6 @@ public class CameraLensModel {
 
     public Boolean getMilestone() { return milestone; }
     public void setMilestone(Boolean milestone) { this.milestone = milestone; }
-
-    public Boolean getDoubtful() { return doubtful; }
-    public void setDoubtful(Boolean doubtful) { this.doubtful = doubtful; }
 
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }

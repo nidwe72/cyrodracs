@@ -16,7 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * Model dating, phase A2b of the lens model update (migration V0027;
  * lenses.md L18.12, L18.18, L18.19; decisions DC, DF, YI, UM2, MDT, IB; R1
  * answer Q1): the eight dating fields on the model, filled from the old
- * year / year_to / doubtful and the source's year ranges.
+ * year / year_to / doubtful (dropped in A2d, V0029) and the source's year
+ * ranges.
  */
 @SpringBootTest
 class LensModelDatingTest {
@@ -46,10 +47,13 @@ class LensModelDatingTest {
 
     @Test
     void exactYearsAreEarliestEqualsLatest() {
-        assertEquals(6062, count("year is not null and from_earliest = year and from_latest = year"));
-        assertEquals(1639, count("year_to is not null and to_earliest = year_to and to_latest = year_to"));
-        assertEquals(0, count("year_to is null and (to_earliest is not null or to_latest is not null)"));
-        assertEquals(1691, count("year is null and from_earliest is not null"), "the source's year ranges (YI)");
+        // year, year_to and doubtful are gone since V0029 (A2d): the exact years
+        // are the SURE / PROBABLE models, the year ranges the GUESSED ones
+        assertEquals(6062, count("dating_certainty in ('SURE', 'PROBABLE') and from_earliest = from_latest"));
+        assertEquals(0, count("dating_certainty in ('SURE', 'PROBABLE') and (from_earliest is null or from_earliest <> from_latest)"));
+        assertEquals(1639, count("to_earliest is not null and to_earliest = to_latest"), "the old year_to");
+        assertEquals(0, count("(to_earliest is null) <> (to_latest is null)"));
+        assertEquals(1691, count("dating_certainty = 'GUESSED' and from_earliest is not null"), "the source's year ranges (YI)");
         assertEquals(36, count("from_earliest is null and to_latest is null"));
         assertEquals(0, count("from_circa <> 0 or to_ongoing <> 0 or dating_reason is not null"),
                 "circa, ongoing and reason come with the export (B1)");
@@ -107,6 +111,15 @@ class LensModelDatingTest {
         assertEquals(Certainty.UNKNOWN, fresh.getDatingCertainty());
         assertFalse(fresh.getFromCirca());
         assertFalse(fresh.getToOngoing());
+    }
+
+    @Test
+    void theOldYearYearToAndDoubtfulColumnsAreGone() {
+        // A2d (V0029, decision IB): dropped; Hibernate must not re-add them either
+        long left = tx.execute(s -> ((Number) em.createNativeQuery(
+                "select count(*) from pragma_table_info('camera_lens_model') where name in ('year', 'year_to', 'doubtful')")
+                .getSingleResult()).longValue());
+        assertEquals(0, left);
     }
 
     private CameraLensModel model(String key) {
