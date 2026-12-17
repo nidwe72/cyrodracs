@@ -11,7 +11,10 @@ public enum DataFormEntityType {
     COMPANY_NAME("sciens.cyrodracs.camera.CompanyName"),
     CAMERA_LENS_PRODUCER("sciens.cyrodracs.camera.CameraLensProducer"),
     CAMERA_LENS_MODEL("sciens.cyrodracs.camera.CameraLensModel"),
-    CAMERA_LENS("sciens.cyrodracs.camera.CameraLens");
+    CAMERA_LENS("sciens.cyrodracs.camera.CameraLens"),
+    // Versions and generations (lenses.md L18.19, phase A3a-1)
+    CAMERA_LENS_VERSION("sciens.cyrodracs.camera.CameraLensVersion"),
+    CAMERA_LENS_MOUNT_GENERATION("sciens.cyrodracs.camera.CameraLensMountGeneration");
 
     private final String fqcn;
 

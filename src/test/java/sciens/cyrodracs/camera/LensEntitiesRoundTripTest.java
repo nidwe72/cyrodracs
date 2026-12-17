@@ -75,9 +75,31 @@ class LensEntitiesRoundTripTest {
         model.setSourceKey("lens:test-50");
         em.persist(model);
 
+        CameraLensVersion version = new CameraLensVersion();
+        version.setModel(model);
+        version.setName("II");
+        version.setNote("built-in hood");
+        version.setFromEarliest(1964);
+        version.setFromLatest(1965);
+        version.setToOngoing(true);
+        version.setDatingCertainty(Certainty.SURE);
+        version.setDatingReason("price list 1965");
+        version.setSourceKey("lens:test-50/v2");
+        em.persist(version);
+
+        CameraLensMountGeneration generation = new CameraLensMountGeneration();
+        generation.setMount(mount);
+        generation.setName("AI-S");
+        generation.setFromYear(1981);
+        generation.setSourceKey("test-bayonet#ai-s");
+        em.persist(generation);
+
         CameraLens lens = new CameraLens();
         lens.setModel(model);
         lens.setMount(mount);
+        lens.setVersion(version);
+        lens.setGeneration(generation);
+        lens.setNameAddition("Testausgabe");
         lens.setMountCertainty(Certainty.PROBABLE);
         lens.setSourceKey("lens:test-50@test-bayonet");
         em.persist(lens);
@@ -88,6 +110,25 @@ class LensEntitiesRoundTripTest {
         CameraLens back = em.find(CameraLens.class, lens.getId());
         assertEquals(Certainty.PROBABLE, back.getMountCertainty());
         assertEquals("lens:test-50@test-bayonet", back.getSourceKey());
+        assertEquals("Testausgabe", back.getNameAddition());
+        CameraLensVersion v = back.getVersion();
+        assertEquals(back.getModel().getId(), v.getModel().getId());
+        assertEquals("II", v.getName());
+        assertEquals("built-in hood", v.getNote());
+        assertEquals(1964, v.getFromEarliest());
+        assertEquals(1965, v.getFromLatest());
+        assertFalse(v.getFromCirca());
+        assertNull(v.getToEarliest());
+        assertTrue(v.getToOngoing());
+        assertEquals(Certainty.SURE, v.getDatingCertainty());
+        assertEquals("price list 1965", v.getDatingReason());
+        assertEquals("lens:test-50/v2", v.getSourceKey());
+        CameraLensMountGeneration g = back.getGeneration();
+        assertEquals(back.getMount().getId(), g.getMount().getId());
+        assertEquals("AI-S", g.getName());
+        assertEquals(1981, g.getFromYear());
+        assertNull(g.getToYear());
+        assertEquals("test-bayonet#ai-s", g.getSourceKey());
         assertEquals(CameraLensMountKind.BAYONET, back.getMount().getKind());
         assertEquals(46.5, back.getMount().getFlangeMm());
         assertEquals("mount:test-bayonet", back.getMount().getSourceKey());
@@ -128,6 +169,8 @@ class LensEntitiesRoundTripTest {
                 "select kind from camera_lens_model where id = " + model.getId()).getSingleResult());
         assertEquals("PROBABLE", em.createNativeQuery(
                 "select dating_certainty from camera_lens_model where id = " + model.getId()).getSingleResult());
+        assertEquals("SURE", em.createNativeQuery(
+                "select dating_certainty from camera_lens_version where id = " + version.getId()).getSingleResult());
     }
 
     @Test

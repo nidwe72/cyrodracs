@@ -11,7 +11,9 @@ import jakarta.persistence.*;
 @Table(name = "CAMERA_LENS",
         indexes = {
                 @Index(name = "idx_camera_lens_model", columnList = "model_id"),
-                @Index(name = "idx_camera_lens_mount", columnList = "mount_id")},
+                @Index(name = "idx_camera_lens_mount", columnList = "mount_id"),
+                @Index(name = "idx_camera_lens_version", columnList = "version_id"),
+                @Index(name = "idx_camera_lens_generation", columnList = "generation_id")},
         uniqueConstraints = @UniqueConstraint(name = "uk_camera_lens_model_mount_area",
                 columnNames = {"model_id", "mount_id", "application_area"}))
 public class CameraLens {
@@ -28,6 +30,24 @@ public class CameraLens {
     @ManyToOne
     @JoinColumn(name = "mount_id")
     private CameraLensMount mount;
+
+    /**
+     * The version of the model this lens belongs to (V0030; decision LV: the
+     * model link stays until A3c-2). Optional in Java until A3a-2 makes it
+     * required on the form; every stored lens has one.
+     */
+    @ManyToOne
+    @JoinColumn(name = "version_id")
+    private CameraLensVersion version;
+
+    /** Coupling generation of the mount (V0030, KN: "unknown" when not known); optional in Java until A3a-2. */
+    @ManyToOne
+    @JoinColumn(name = "generation_id")
+    private CameraLensMountGeneration generation;
+
+    /** Optional addition to the computed name (decision VA); a lens has no name of its own. */
+    @Column(name = "name_addition")
+    private String nameAddition;
 
     @Column(name = "from_year")
     private Integer fromYear;
@@ -57,6 +77,15 @@ public class CameraLens {
 
     public CameraLensMount getMount() { return mount; }
     public void setMount(CameraLensMount mount) { this.mount = mount; }
+
+    public CameraLensVersion getVersion() { return version; }
+    public void setVersion(CameraLensVersion version) { this.version = version; }
+
+    public CameraLensMountGeneration getGeneration() { return generation; }
+    public void setGeneration(CameraLensMountGeneration generation) { this.generation = generation; }
+
+    public String getNameAddition() { return nameAddition; }
+    public void setNameAddition(String nameAddition) { this.nameAddition = nameAddition; }
 
     public Integer getFromYear() { return fromYear; }
     public void setFromYear(Integer fromYear) { this.fromYear = fromYear; }
