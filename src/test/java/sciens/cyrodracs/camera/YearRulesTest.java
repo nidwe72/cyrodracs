@@ -133,7 +133,7 @@ class YearRulesTest {
             });
         }
         assertEquals(List.of(), failures, "stored records that break a rule");
-        assertEquals(Map.of("cameraLensMount", 2 * 125, "cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11296,
+        assertEquals(Map.of("cameraLensMount", 2 * 125, "cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 326, "companyNameForm", 2 * 582, "lensForm", 2 * 11296,
                 "lensModelForm", 4 * 7789, "lensProducerForm", 2 * 321,
                 "lensVersionForm", 4 * 7789, "lensGenerationForm", 2 * 125), checked, "rule runs per form");
     }

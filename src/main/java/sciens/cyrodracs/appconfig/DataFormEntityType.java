@@ -14,7 +14,12 @@ public enum DataFormEntityType {
     CAMERA_LENS("sciens.cyrodracs.camera.CameraLens"),
     // Versions and generations (lenses.md L18.19, phase A3a-1)
     CAMERA_LENS_VERSION("sciens.cyrodracs.camera.CameraLensVersion"),
-    CAMERA_LENS_MOUNT_GENERATION("sciens.cyrodracs.camera.CameraLensMountGeneration");
+    CAMERA_LENS_MOUNT_GENERATION("sciens.cyrodracs.camera.CameraLensMountGeneration"),
+    // Shutters (lenses.md L18.8, L18.19, phase A4a)
+    CAMERA_LENS_SHUTTER_PRODUCER("sciens.cyrodracs.camera.CameraLensShutterProducer"),
+    CAMERA_LENS_SHUTTER("sciens.cyrodracs.camera.CameraLensShutter"),
+    CAMERA_LENS_SHUTTER_SIZE("sciens.cyrodracs.camera.CameraLensShutterSize"),
+    CAMERA_LENS_SHUTTER_OPTION("sciens.cyrodracs.camera.CameraLensShutterOption");
 
     private final String fqcn;
 

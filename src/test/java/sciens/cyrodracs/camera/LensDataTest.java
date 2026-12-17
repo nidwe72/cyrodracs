@@ -34,8 +34,8 @@ class LensDataTest {
 
     @Test
     void theCountsMatchTheSpec() {
-        assertEquals(325, count("select count(c) from PhotoEquipmentCompany c"));
-        assertEquals(581, count("select count(n) from CompanyName n"));
+        assertEquals(326, count("select count(c) from PhotoEquipmentCompany c"), "325 + the company \"unknown\" (V0036, USP)");
+        assertEquals(582, count("select count(n) from CompanyName n"), "581 + the name of the company \"unknown\" (V0036)");
         assertEquals(321, count("select count(p) from CameraLensProducer p"));
         assertEquals(125, count("select count(m) from CameraLensMount m"), "4 existing + 125 new, minus X-Mount, Cine, Enlarger, Projection (V0024)");
         assertEquals(125, count("select count(m) from CameraLensMount m where m.sourceKey is not null"), "every mount (V0024)");
