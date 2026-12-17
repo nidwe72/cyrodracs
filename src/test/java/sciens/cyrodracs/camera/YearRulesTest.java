@@ -31,8 +31,11 @@ import static org.junit.jupiter.api.Assertions.*;
  * validity.md, dataForms.md "Year picker"): 10 YEAR_PICKER elements with a
  * validity rule each, plus the 4 of V0020 (phase W9: the Camera Role form's
  * fromYear/toYear and the camera producer's roleFromYear/roleToYear) and
- * the 2 of V0025 (lens model update A1b: the mount form's fromYear/toYear) (1700 .. next year; a "to" year not before its "from"
- * year). The two locked dotted years of the cameraProducer form stay
+ * the 2 of V0025 (lens model update A1b: the mount form's fromYear/toYear);
+ * since V0028 (lens model update A2c) the lens model form has the four dating
+ * years fromEarliest, fromLatest, toEarliest, toLatest instead of year and
+ * yearTo (1700 .. next year; a "to" year not before its "from"
+ * year; the model's own rules are in {@link LensModelDatingFormTest}). The two locked dotted years of the cameraProducer form stay
  * INPUT_NUMBER without rules (review 4 R4-10).
  *
  * <p>Data fit (validity.md VR9): every stored record of every app form
@@ -51,7 +54,8 @@ class YearRulesTest {
             "companyForm.closedYear", "companyForm.foundedYear",
             "companyNameForm.fromYear", "companyNameForm.toYear",
             "lensForm.fromYear", "lensForm.toYear",
-            "lensModelForm.year", "lensModelForm.yearTo",
+            "lensModelForm.fromEarliest", "lensModelForm.fromLatest",
+            "lensModelForm.toEarliest", "lensModelForm.toLatest",
             "lensProducerForm.fromYear", "lensProducerForm.toYear");
 
     private static final int NEXT_YEAR = Year.now().getValue() + 1;
@@ -69,7 +73,7 @@ class YearRulesTest {
     }
 
     @Test
-    void theAppHasSixteenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
+    void theAppHasEighteenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
         Map<String, String> pickers = new TreeMap<>();
         for (DataForm f : store.getAppConfig().getDataForms().values()) {
             if (!appForm(f)) continue;
@@ -127,7 +131,7 @@ class YearRulesTest {
         }
         assertEquals(List.of(), failures, "stored records that break a rule");
         assertEquals(Map.of("cameraLensMount", 2 * 125, "cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11296,
-                "lensModelForm", 2 * 7789, "lensProducerForm", 2 * 321), checked, "rule runs per form");
+                "lensModelForm", 4 * 7789, "lensProducerForm", 2 * 321), checked, "rule runs per form");
     }
 
     // ── the rules on the check path ───────────────────────────────────
@@ -157,8 +161,8 @@ class YearRulesTest {
         assertEquals(Map.of("foundedYear", RANGE), check("companyForm", company, "foundedYear", 1699));
         assertEquals(Map.of("foundedYear", RANGE), check("companyForm", company, "foundedYear", NEXT_YEAR + 1));
 
-        long model = anyId("CameraLensModel", "x.year is not null and x.yearTo is null");
-        assertEquals(Map.of("yearTo", RANGE), check("lensModelForm", model, "yearTo", 1650));
+        long model = anyId("CameraLensModel", "x.fromEarliest is not null and x.toLatest is null");
+        assertEquals(Map.of("toLatest", RANGE), check("lensModelForm", model, "toLatest", 1650));
     }
 
     @Test
@@ -181,12 +185,12 @@ class YearRulesTest {
         assertEquals(Map.of("toYear", "Must not be before fromYear."),
                 check("cameraLensMount", mount, "fromYear", 1990, "toYear", 1980));
         assertEquals(Map.of("fromYear", RANGE), check("cameraLensMount", mount, "fromYear", 1699));
-        long model = anyId("CameraLensModel", "x.year is not null");
-        assertEquals(Map.of("yearTo", "Must not be before year."),
-                check("lensModelForm", model, "year", 1990, "yearTo", 1980));
+        long model = anyId("CameraLensModel", "x.fromEarliest is not null and x.toEarliest is null");
+        assertEquals(Map.of("fromLatest", "Must not be before fromEarliest."),
+                check("lensModelForm", model, "fromEarliest", 1990, "fromLatest", 1980));
         // only "to" empty or only "from" empty: fine
-        assertEquals(Map.of(), check("lensModelForm", model, "year", 1990, "yearTo", null));
-        assertEquals(Map.of(), check("lensModelForm", model, "year", null, "yearTo", 1980));
+        assertEquals(Map.of(), check("lensModelForm", model, "fromEarliest", 1990, "fromLatest", null));
+        assertEquals(Map.of(), check("lensModelForm", model, "fromEarliest", null, "fromLatest", 1980));
     }
 
     @Test

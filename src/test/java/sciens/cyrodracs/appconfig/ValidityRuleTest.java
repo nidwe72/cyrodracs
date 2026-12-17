@@ -33,7 +33,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * (lens models) and e2eValidityParent (lens producers with a table of
  * lens models) from test-config.sql. Model 1 is a WIDE lens (2011–2018,
  * focal 10/10, aperture to 2.8, design 6/5), model 2 a ZOOM (focal
- * 11/27.5, aperture to 5.6), both of producer 187. Saved records are put
+ * 11/27.5, aperture to 5.6), both of producer 187. The year fields bind
+ * fromEarliest and toLatest (lens model update A2c). Saved records are put
  * back afterwards.
  */
 @SpringBootTest
@@ -66,8 +67,8 @@ class ValidityRuleTest {
             CameraLensModel m = models.findById(id).orElseThrow();
             m.setName(before.getName());
             m.setKind(before.getKind());
-            m.setYear(before.getYear());
-            m.setYearTo(before.getYearTo());
+            m.setFromEarliest(before.getFromEarliest());
+            m.setToLatest(before.getToLatest());
             m.setFocalMin(before.getFocalMin());
             m.setFocalMax(before.getFocalMax());
             m.setApertureMax(before.getApertureMax());
@@ -118,7 +119,7 @@ class ValidityRuleTest {
 
     @Test
     void theCheckCollectsEveryMessageAndSeesTheStoredRecord() {
-        // yearTo is not sent: the rule reads the stored 2018 against the new 2020
+        // e2eVYearTo (toLatest) is not sent: the rule reads the stored 2018 against the new 2020
         assertEquals(Map.of("e2eVYearTo", "Invalid value",
                         "e2eVDesign", "Design bad is not allowed."),
                 check(1L, values("e2eVYear", 2020, "e2eVDesign", "bad")));
@@ -132,7 +133,7 @@ class ValidityRuleTest {
         CameraLensModel before = keep(1L);
         check(1L, values("e2eVYear", 1600, "e2eVName", "changed by the check"));
         CameraLensModel after = models.findById(1L).orElseThrow();
-        assertEquals(before.getYear(), after.getYear());
+        assertEquals(before.getFromEarliest(), after.getFromEarliest());
         assertEquals(before.getName(), after.getName());
     }
 
@@ -152,8 +153,8 @@ class ValidityRuleTest {
         keep(1L);
         saveService.save(form("e2eValidity", 1L, values("e2eVYear", 2010, "e2eVYearTo", 2019)));
         CameraLensModel m = models.findById(1L).orElseThrow();
-        assertEquals(2010, m.getYear());
-        assertEquals(2019, m.getYearTo());
+        assertEquals(2010, m.getFromEarliest());
+        assertEquals(2019, m.getToLatest());
     }
 
     // ── Wrong kind of value (B4) ──────────────────────────────────────
@@ -174,11 +175,11 @@ class ValidityRuleTest {
     void theFormEvaluationKeepsWorkingWithAWrongNumber() {
         // The record the expressions see leaves the year empty; kind still counts
         Map<String, ElementState> states = evaluation.evaluate("e2eValidity", 2L, null,
-                Map.of("year", "19.5", "kind", "ZOOM"));
+                Map.of("fromEarliest", "19.5", "kind", "ZOOM"));
         assertTrue(states.get("e2eVFocalTo").isVisible());
         CameraLensModel built = tx.execute(s -> editorEntityBuilder.buildFromFormState(CameraLensModel.class, null,
-                Map.of("year", "19.5", "name", "x", "producer", "not a number")));
-        assertNull(built.getYear());
+                Map.of("fromEarliest", "19.5", "name", "x", "producer", "not a number")));
+        assertNull(built.getFromEarliest());
         assertNull(built.getProducer());
         assertEquals("x", built.getName());
     }

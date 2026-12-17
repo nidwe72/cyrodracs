@@ -73,8 +73,8 @@ class LensModelFormTest {
     @Test
     void theFormElementsAreInMockUpOrder() {
         assertEquals(List.of("producer", "company", "name", "focalKind", "focalFrom", "focalTo", "apertureFrom",
-                "apertureTo", "kind", "year", "yearTo", "elements", "groups", "design", "note", "milestone",
-                "doubtful", "lenses"), List.copyOf(form().getElements().keySet()));
+                "apertureTo", "kind", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing",
+                "datingCertainty", "datingReason", "elements", "groups", "design", "note", "milestone", "lenses"), List.copyOf(form().getElements().keySet()));
     }
 
     private static List<String> headers(ViewNode view) {
@@ -98,11 +98,11 @@ class LensModelFormTest {
     @Test
     void theListsShowNumberColumnsAndTheNoteInTheDecidedOrder() {
         assertEquals(List.of("Producer", "Lens", "Focal from", "Focal to", "Aperture from", "Aperture to", "Kind",
-                "Year", "Doubtful", "Note"), headers(view("lensModels")));
+                "From", "Dating certainty", "Note"), headers(view("lensModels")));
         assertEquals(List.of("Producer", "Lens", "Mount", "Application area", "Focal from", "Focal to", "Aperture from", "Aperture to",
-                "Kind", "Year", "Note"), headers(view("lenses")));
+                "Kind", "From", "Note"), headers(view("lenses")));
         assertEquals(List.of("producer.company.name", "name", "focalMin", "focalMax", "apertureMin", "apertureMax",
-                "kind", "year", "doubtful", "note"),
+                "kind", "fromEarliest", "datingCertainty", "note"),
                 view("lensModels").getTableColumns().stream().map(TableColumn::getKey).toList());
     }
 
@@ -111,9 +111,6 @@ class LensModelFormTest {
         Map<String, DataFormElement> e = form().getElements();
         assertEquals(DataFormElementType.SELECT, e.get("kind").getType(), "V0015");
         assertTrue(e.get("kind").canWrite(), "V0015");
-        assertEquals(DataFormElementType.YEAR_PICKER, e.get("year").getType(), "V0017");
-        assertEquals("lensModelYearValid", e.get("year").getValidityRule().getExpressionRef(), "V0017");
-        assertEquals("lensModelYearToValid", e.get("yearTo").getValidityRule().getExpressionRef(), "V0017");
         assertEquals("design", e.get("design").bindingPath());
         assertEquals("lensForm", e.get("lenses").getDataFormRef());
         assertEquals("model", e.get("lenses").getParentReference());
@@ -328,14 +325,19 @@ class LensModelFormTest {
             case "apertureMin" -> row.getApertureMin();
             case "apertureMax" -> row.getApertureMax();
             case "kind" -> row.getKind();
-            case "year" -> row.getYear();
-            case "yearTo" -> row.getYearTo();
+            case "fromEarliest" -> row.getFromEarliest();
+            case "fromLatest" -> row.getFromLatest();
+            case "fromCirca" -> row.getFromCirca();
+            case "toEarliest" -> row.getToEarliest();
+            case "toLatest" -> row.getToLatest();
+            case "toOngoing" -> row.getToOngoing();
+            case "datingCertainty" -> row.getDatingCertainty();
+            case "datingReason" -> row.getDatingReason();
             case "elements" -> row.getElements();
             case "groups" -> row.getGroups();
             case "design" -> row.getDesign();
             case "note" -> row.getNote();
             case "milestone" -> row.getMilestone();
-            case "doubtful" -> row.getDoubtful();
             default -> throw new IllegalStateException("no value for " + e.bindingPath());
         };
         return v instanceof String str && str.isBlank() ? null : v;

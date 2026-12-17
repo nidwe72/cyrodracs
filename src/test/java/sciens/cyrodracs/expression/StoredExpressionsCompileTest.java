@@ -65,11 +65,11 @@ class StoredExpressionsCompileTest {
             if (!r.valid()) failures.add(e.getCode() + " (" + e.getId() + "): " + r.errors());
         }
         assertEquals(List.of(), failures, "stored expression bodies that do not compile");
-        assertEquals(25, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
+        assertEquals(28, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
                 "app expressions: " + counted);
         assertEquals(10, counted.getOrDefault("test INJECTABLE_CLASS", 0) + counted.getOrDefault("test INJECTABLE_SNIPPET", 0),
                 "test-config expressions: " + counted);
-        assertEquals(23, counted.get("app INJECTABLE_CLASS"), counted.toString());
+        assertEquals(26, counted.get("app INJECTABLE_CLASS"), counted.toString());
         assertEquals(2, counted.get("app INJECTABLE_SNIPPET"), counted.toString());
     }
 

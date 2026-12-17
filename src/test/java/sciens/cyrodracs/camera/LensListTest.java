@@ -58,7 +58,7 @@ class LensListTest {
         assertEquals(25, first.items().size());
         Map<String, Object> row = first.items().get(0);
         assertEquals("7Artisans", row.get("model.producer.company.name"), row.toString());
-        assertTrue(row.containsKey("model.name") && row.containsKey("mount.name") && row.containsKey("model.year"),
+        assertTrue(row.containsKey("model.name") && row.containsKey("mount.name") && row.containsKey("model.fromEarliest"),
                 row.toString());
         ViewDataService.PagedResult last = viewData.getDataPaged("lenses", 11296 / 25, 25);
         assertEquals(11296 % 25, last.items().size());

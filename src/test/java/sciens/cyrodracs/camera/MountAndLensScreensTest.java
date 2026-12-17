@@ -170,7 +170,7 @@ class MountAndLensScreensTest {
     void theLensesListShowsTheApplicationAreaAfterTheMount() {
         assertEquals(List.of("model.producer.company.name", "model.name", "mount.name", "applicationArea",
                 "model.focalMin", "model.focalMax", "model.apertureMin", "model.apertureMax", "model.kind",
-                "model.year", "model.note"), keys(view("lenses")));
+                "model.fromEarliest", "model.note"), keys(view("lenses")));
     }
 
     @Test

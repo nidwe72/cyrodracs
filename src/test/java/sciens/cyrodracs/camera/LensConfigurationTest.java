@@ -110,11 +110,11 @@ class LensConfigurationTest {
         assertEquals("7Artisans", page.items().get(0).get("producer.company.name"), page.items().get(0).toString());
 
         ViewDataService.PagedResult astro = viewData.getDataPaged("lensModels", 0, 50,
-                like("producer.company.name", "astro-berlin"), List.of(sort("year", SortDirection.DESC)));
+                like("producer.company.name", "astro-berlin"), List.of(sort("fromEarliest", SortDirection.DESC)));
         assertEquals(34, astro.totalCount());
         assertTrue(astro.items().stream().allMatch(r -> "Astro-Berlin".equals(r.get("producer.company.name"))));
-        List<Integer> years = astro.items().stream().map(r -> (Integer) r.get("year")).filter(Objects::nonNull).toList();
-        assertEquals(years.stream().sorted((a, b) -> b - a).toList(), years, "sorted by year, newest first");
+        List<Integer> years = astro.items().stream().map(r -> (Integer) r.get("fromEarliest")).filter(Objects::nonNull).toList();
+        assertEquals(years.stream().sorted((a, b) -> b - a).toList(), years, "sorted by from earliest (A2c), newest first");
     }
 
     @Test
@@ -140,7 +140,7 @@ class LensConfigurationTest {
         var telastan = selects.candidatesFor("lensForm", "model", null, Map.of(), "telastan", null);
         assertEquals(4, telastan.getTotalCount());
         assertTrue(telastan.getItems().stream().anyMatch(o -> o.getLabel().matches("Telastan .* \\(\\d{4}\\)")),
-                "the model label shows the year: " + telastan.getItems());
+                "the model label shows the from earliest year (A2c): " + telastan.getItems());
         // the producer's company is a search field too
         assertEquals(34, selects.candidatesFor("lensForm", "model", null, Map.of(), "astro-berlin", null).getTotalCount());
     }
@@ -204,7 +204,7 @@ class LensConfigurationTest {
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensModelForm");
         data.setValues(new LinkedHashMap<>(Map.of("producer", lensProducerOf("maker:astro-berlin"),
-                "name", "e2e-model-" + System.nanoTime(), "year", 2024, "doubtful", true,
+                "name", "e2e-model-" + System.nanoTime(), "fromEarliest", 2024, "toOngoing", true, "datingCertainty", "GUESSED",
                 "focalKind", "UNIFOCAL", "focalFrom", 50)));
         data.setPendingChildren(new ArrayList<>(List.of(
                 pendingLens(mountId("mount:m42")), pendingLens(mountId("mount:pentax-k")))));
@@ -220,11 +220,11 @@ class LensConfigurationTest {
         tx.executeWithoutResult(s -> {
             CameraLensModel saved = models.findById(model).orElseThrow();
             assertEquals("Astro-Berlin", saved.getProducer().getCompany().getName());
-            assertEquals(Boolean.TRUE, saved.getDoubtful());
-            // the form does not bind the dating fields yet (A2c): a new model gets the defaults (V0027)
-            assertEquals(Certainty.UNKNOWN, saved.getDatingCertainty());
+            // the form binds the dating fields since A2c (V0028); fromCirca keeps its default
+            assertEquals(2024, saved.getFromEarliest());
+            assertEquals(Certainty.GUESSED, saved.getDatingCertainty());
             assertEquals(Boolean.FALSE, saved.getFromCirca());
-            assertEquals(Boolean.FALSE, saved.getToOngoing());
+            assertEquals(Boolean.TRUE, saved.getToOngoing());
         });
     }
 

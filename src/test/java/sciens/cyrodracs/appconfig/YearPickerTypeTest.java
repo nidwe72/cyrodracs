@@ -22,7 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The element type YEAR_PICKER (FC3, `dataForms.md`) on the test form
  * e2eYearPicker of test-config.sql (lens models; e2eYPYear with the year
- * rule 1700..2100 of e2eValidity). The type is read from the
+ * rule 1700..2100 of e2eValidity; bound to fromEarliest since lens model
+ * update A2c). The type is read from the
  * configuration and sent to the frontend; the picker has no range of its
  * own (only the rule gives a message) and its value is a whole number.
  */
@@ -88,14 +89,14 @@ class YearPickerTypeTest {
 
     @Test
     void aYearIsSavedAsAWholeNumber() {
-        Integer before = models.findById(1L).orElseThrow().getYear();
+        Integer before = models.findById(1L).orElseThrow().getFromEarliest();
         try {
             saveService.save(form(Map.of("e2eYPYear", 2015)));
-            assertEquals(2015, models.findById(1L).orElseThrow().getYear());
+            assertEquals(2015, models.findById(1L).orElseThrow().getFromEarliest());
         } finally {
             tx.executeWithoutResult(s -> {
                 CameraLensModel m = models.findById(1L).orElseThrow();
-                m.setYear(before);
+                m.setFromEarliest(before);
                 models.save(m);
             });
         }
