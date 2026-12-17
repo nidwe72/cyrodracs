@@ -49,9 +49,10 @@ class SchemaDriftTest {
      *   <li>the mapping's unique constraint, checked by
      *       {@code DataFormPersistenceService.checkUniqueConstraints} instead
      *       (lenses.md L18.19 P1, review 10 F3);</li>
-     *   <li>{@code uk_camera_lens_key} (phase A3b-1): its expression column
-     *       {@code ifnull(focal_min,-1)} has no name in {@code pragma_index_info},
-     *       so the entity's {@code focal_min} cannot match (review 11 F7).</li>
+     *   <li>{@code uk_camera_lens_key} (phase A3b-1, V0032): the index is on the
+     *       generated column {@code focal_key = ifnull(focal_min,-1)} (decision
+     *       FK2), the entity names {@code focal_min}, so the columns cannot match
+     *       (review 11 F7); {@code LensFocalOnTheLensTest} checks the index.</li>
      * </ul>
      */
     private static final Set<String> ALLOWED_MISSING = Set.of(

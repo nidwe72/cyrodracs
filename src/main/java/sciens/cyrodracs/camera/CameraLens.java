@@ -4,8 +4,13 @@ import jakarta.persistence.*;
 
 /**
  * One lens per mount: what was sold and what someone owns (lenses.md
- * L3.7). At most one lens per model, mount and application area (V0024,
- * decision UA).
+ * L3.7). The lens key (V0032, decisions VK, KF, UA, KN): at most one lens
+ * per version, mount, generation, focal and application area. The database
+ * index {@code uk_camera_lens_key} uses the generated column
+ * {@code focal_key = ifnull(focal_min,-1)} (decision FK2, not mapped here), so
+ * an empty focal counts as one value; the constraint below names
+ * {@code focal_min}, so the form save checks the key only when the focal is
+ * filled and otherwise the database refuses the duplicate.
  */
 @Entity
 @Table(name = "CAMERA_LENS",
@@ -14,8 +19,8 @@ import jakarta.persistence.*;
                 @Index(name = "idx_camera_lens_mount", columnList = "mount_id"),
                 @Index(name = "idx_camera_lens_version", columnList = "version_id"),
                 @Index(name = "idx_camera_lens_generation", columnList = "generation_id")},
-        uniqueConstraints = @UniqueConstraint(name = "uk_camera_lens_model_mount_area",
-                columnNames = {"model_id", "mount_id", "application_area"}))
+        uniqueConstraints = @UniqueConstraint(name = "uk_camera_lens_key",
+                columnNames = {"version_id", "mount_id", "generation_id", "focal_min", "application_area"}))
 public class CameraLens {
 
     @Id
@@ -66,6 +71,30 @@ public class CameraLens {
     @Column(name = "application_area", nullable = false)
     private ApplicationArea applicationArea = ApplicationArea.CAMERA;
 
+    /**
+     * One, a range or several focal lengths (decisions KF, FK; V0032, copied
+     * from the model). The model's focal fields stay until A3b-2 / A3c-1.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "focal_kind")
+    private FocalKind focalKind;
+
+    /** Focal length, or the first one (mm; a factor for converters); part of the lens key. */
+    @Column(name = "focal_min")
+    private Double focalMin;
+
+    /** Last focal length: only for VARIOFOCAL and RANGE. */
+    @Column(name = "focal_max")
+    private Double focalMax;
+
+    /** Largest aperture at the short end, or the only one (decision AN; the model's aperture_min). */
+    @Column(name = "largest_aperture_wide")
+    private Double largestApertureWide;
+
+    /** Largest aperture at the long end: only for VARIOFOCAL and RANGE (AN; the model's aperture_max). */
+    @Column(name = "largest_aperture_tele")
+    private Double largestApertureTele;
+
     /** {@code lens:<lens id>@<mount id>}, or {@code @none} without mount (L16). */
     @Column(name = "source_key")
     private String sourceKey;
@@ -99,6 +128,21 @@ public class CameraLens {
 
     public ApplicationArea getApplicationArea() { return applicationArea; }
     public void setApplicationArea(ApplicationArea applicationArea) { this.applicationArea = applicationArea; }
+
+    public FocalKind getFocalKind() { return focalKind; }
+    public void setFocalKind(FocalKind focalKind) { this.focalKind = focalKind; }
+
+    public Double getFocalMin() { return focalMin; }
+    public void setFocalMin(Double focalMin) { this.focalMin = focalMin; }
+
+    public Double getFocalMax() { return focalMax; }
+    public void setFocalMax(Double focalMax) { this.focalMax = focalMax; }
+
+    public Double getLargestApertureWide() { return largestApertureWide; }
+    public void setLargestApertureWide(Double largestApertureWide) { this.largestApertureWide = largestApertureWide; }
+
+    public Double getLargestApertureTele() { return largestApertureTele; }
+    public void setLargestApertureTele(Double largestApertureTele) { this.largestApertureTele = largestApertureTele; }
 
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }

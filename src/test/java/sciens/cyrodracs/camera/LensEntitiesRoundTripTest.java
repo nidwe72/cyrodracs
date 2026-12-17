@@ -100,6 +100,11 @@ class LensEntitiesRoundTripTest {
         lens.setVersion(version);
         lens.setGeneration(generation);
         lens.setNameAddition("Testausgabe");
+        lens.setFocalKind(FocalKind.VARIOFOCAL);
+        lens.setFocalMin(35.0);
+        lens.setFocalMax(70.0);
+        lens.setLargestApertureWide(3.5);
+        lens.setLargestApertureTele(4.5);
         lens.setMountCertainty(Certainty.PROBABLE);
         lens.setSourceKey("lens:test-50@test-bayonet");
         em.persist(lens);
@@ -111,6 +116,11 @@ class LensEntitiesRoundTripTest {
         assertEquals(Certainty.PROBABLE, back.getMountCertainty());
         assertEquals("lens:test-50@test-bayonet", back.getSourceKey());
         assertEquals("Testausgabe", back.getNameAddition());
+        assertEquals(FocalKind.VARIOFOCAL, back.getFocalKind());
+        assertEquals(35.0, back.getFocalMin());
+        assertEquals(70.0, back.getFocalMax());
+        assertEquals(3.5, back.getLargestApertureWide());
+        assertEquals(4.5, back.getLargestApertureTele());
         CameraLensVersion v = back.getVersion();
         assertEquals(back.getModel().getId(), v.getModel().getId());
         assertEquals("II", v.getName());
@@ -173,36 +183,48 @@ class LensEntitiesRoundTripTest {
                 "select dating_certainty from camera_lens_version where id = " + version.getId()).getSingleResult());
     }
 
+    /**
+     * The lens key (V0032, phase A3b-1; decisions VK, KF, UA, KN): one lens
+     * per version, mount, generation, focal and application area; an empty
+     * focal counts as one value (index on the generated column
+     * {@code focal_key = ifnull(focal_min,-1)}, FK2).
+     */
     @Test
-    void oneLensPerModelAndMount() {
+    void oneLensPerVersionMountGenerationFocalAndArea() {
         CameraLensModel model = new CameraLensModel();
         model.setName("Twice");
         em.persist(model);
         CameraLensMount mount = mounts.findAll().get(0);
-        // version and generation are required since A3a-2 (V0031, IB)
         CameraLensVersion version = new CameraLensVersion();
         version.setModel(model);
         em.persist(version);
         CameraLensMountGeneration generation = em.createQuery(
                 "select g from CameraLensMountGeneration g where g.mount = :m", CameraLensMountGeneration.class)
                 .setParameter("m", mount).getResultList().get(0);
-        CameraLens first = new CameraLens();
-        first.setModel(model);
-        first.setMount(mount);
-        first.setVersion(version);
-        first.setGeneration(generation);
-        em.persist(first);
-        CameraLens second = new CameraLens();
-        second.setModel(model);
-        second.setMount(mount);
-        second.setVersion(version);
-        second.setGeneration(generation);
+        java.util.function.Function<Double, CameraLens> lens = focal -> {
+            CameraLens l = new CameraLens();
+            l.setModel(model);
+            l.setMount(mount);
+            l.setVersion(version);
+            l.setGeneration(generation);
+            l.setFocalMin(focal);
+            return l;
+        };
+        em.persist(lens.apply(null));
+        em.persist(lens.apply(50.0));
+        em.persist(lens.apply(85.0));     // another focal: another lens
+        CameraLens otherArea = lens.apply(50.0);
+        otherArea.setApplicationArea(ApplicationArea.ENLARGER);
+        em.persist(otherArea);            // another area: another lens
+        em.flush();
         // Identity ids: the insert happens at persist
-        RuntimeException e = assertThrows(RuntimeException.class, () -> {
-            em.persist(second);
-            em.flush();
-        });
-        assertTrue(String.valueOf(e.getMessage()).contains("camera_lens.model_id, camera_lens.mount_id"),
-                "unique index uk_camera_lens_model_mount_area (V0024): " + e.getMessage());
+        for (Double focal : new Double[]{null, 50.0}) {
+            RuntimeException e = assertThrows(RuntimeException.class, () -> {
+                em.persist(lens.apply(focal));
+                em.flush();
+            }, "a second lens with focal " + focal);
+            assertTrue(String.valueOf(e.getMessage()).contains("camera_lens.generation_id, camera_lens.focal_key"),
+                    "unique index uk_camera_lens_key on focal_key (V0032, FK2): " + e.getMessage());
+        }
     }
 }
