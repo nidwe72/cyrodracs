@@ -59,9 +59,10 @@ class LensDataTest {
         assertEquals(7, m.getElements(), "the clean design 7/6 moved into the numbers (V0018)");
         assertEquals(6, m.getGroups());
         assertNull(m.getDesign());
-        assertEquals(FocalKind.UNIFOCAL, m.getFocalKind());
-        assertEquals(50.0, m.getFocalMin());
-        assertNull(m.getFocalMax(), "'to' emptied for UNIFOCAL (V0018)");
+        // focal on the lens since V0032, the model's fields dropped in V0034 (A3c-1)
+        assertEquals(FocalKind.UNIFOCAL, nikkor.getFocalKind());
+        assertEquals(50.0, nikkor.getFocalMin());
+        assertNull(nikkor.getFocalMax(), "'to' emptied for UNIFOCAL (V0018)");
         assertEquals("Nikon", m.getProducer().getCompany().getName());
 
         CameraLens telephoto = lens("lens:af-i-nikkor-500mm-f4d-ed-if-1994@nikon-f");

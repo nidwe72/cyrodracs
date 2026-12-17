@@ -56,9 +56,6 @@ class LensEntitiesRoundTripTest {
         CameraLensModel model = new CameraLensModel();
         model.setProducer(lensProducer);
         model.setName("Test-Nikkor 50");
-        model.setFocalKind(FocalKind.UNIFOCAL);
-        model.setFocalMin(50.0);
-        model.setApertureMin(1.4);
         model.setKind(CameraLensKind.NORMAL);
         model.setElements(7);
         model.setGroups(5);
@@ -146,10 +143,6 @@ class LensEntitiesRoundTripTest {
         CameraLensModel m = back.getModel();
         assertEquals("Test-Nikkor 50", m.getName());
         assertEquals(CameraLensKind.NORMAL, m.getKind());
-        assertEquals(1.4, m.getApertureMin());
-        assertEquals(FocalKind.UNIFOCAL, m.getFocalKind());
-        assertEquals(50.0, m.getFocalMin());
-        assertNull(m.getFocalMax());
         assertEquals(7, m.getElements());
         assertEquals(5, m.getGroups());
         assertEquals("Planar", m.getDesign());

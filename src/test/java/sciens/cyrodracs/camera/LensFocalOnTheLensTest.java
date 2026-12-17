@@ -24,7 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * and the lens key is version, mount, generation, focal and application
  * area (index {@code uk_camera_lens_key} on the generated column
  * {@code focal_key = ifnull(focal_min,-1)}, decision FK2: an empty focal
- * counts as one value). The screens still show the model's fields (A3b-2).
+ * counts as one value). The screens moved to the lens in A3b-2 (V0033); the
+ * model's focal fields and texts were dropped in A3c-1 (V0034).
  */
 @SpringBootTest
 class LensFocalOnTheLensTest {
@@ -60,16 +61,31 @@ class LensFocalOnTheLensTest {
 
     // ── data (Done when of A3b-1) ─────────────────────────────────
 
+    /**
+     * V0032 copied the model's values (review 9 mapping); V0034 (A3c-1) checked
+     * that every lens still held them before it dropped the model's seven
+     * columns, so the lens values are now the only copy: pinned by count.
+     */
     @Test
-    void everyLensHoldsItsModelsFocalAndAperturesByTheMapping() {
+    void theLensesHoldTheFocalAndAperturesTheModelsHad() {
         assertEquals(11296, count("select count(*) from camera_lens"));
-        assertEquals(0, count("""
-                select count(*) from camera_lens l join camera_lens_model m on m.id = l.model_id
-                where l.focal_kind is not m.focal_kind or l.focal_min is not m.focal_min
-                   or l.focal_max is not m.focal_max or l.largest_aperture_wide is not m.aperture_min
-                   or l.largest_aperture_tele is not m.aperture_max"""),
-                "model focal_min / focal_max -> lens focal_min / focal_max, aperture_min -> largest_aperture_wide, "
-                        + "aperture_max -> largest_aperture_tele, focal_kind -> focal_kind");
+        assertEquals(10407, count("select count(*) from camera_lens where focal_min is not null"));
+        assertEquals(3614, count("select count(*) from camera_lens where focal_max is not null"));
+        assertEquals(10781, count("select count(*) from camera_lens where largest_aperture_wide is not null"));
+        assertEquals(3569, count("select count(*) from camera_lens where largest_aperture_tele is not null"));
+    }
+
+    /** A3c-1 (V0034; decisions KF, FT): the model has no focal fields and no focal / aperture text. */
+    @Test
+    void theModelsFocalColumnsAndFieldsAreGone() {
+        for (String c : List.of("focal_kind", "focal_min", "focal_max", "aperture_min", "aperture_max", "focal",
+                "aperture")) {
+            assertEquals(0, count("select count(*) from pragma_table_info('camera_lens_model') where name = '" + c + "'"),
+                    c);
+        }
+        for (java.lang.reflect.Field f : CameraLensModel.class.getDeclaredFields()) {
+            assertFalse(f.getName().startsWith("focal") || f.getName().startsWith("aperture"), f.getName());
+        }
     }
 
     @Test

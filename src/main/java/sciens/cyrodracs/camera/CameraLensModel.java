@@ -23,32 +23,12 @@ public class CameraLensModel {
     @Column(name = "name")
     private String name;
 
-    /**
-     * One, a range or several focal lengths (L17.8). The old text columns
-     * {@code focal} and {@code aperture} stay in the table until the topic
-     * "Lens model update" but are no longer mapped (CW51A N8). Since A3b-2
-     * (V0033) focal and aperture are edited on the lens; these five fields
-     * are on no screen and go in A3c-1 (V0034).
+    /*
+     * Focal kind, focal and apertures live on the lens (decision KF; V0032
+     * copied them, V0033 moved the screens); the model's fields and its
+     * focal / aperture text columns were dropped in A3c-1 (V0034, decision
+     * FT): the name already holds the focal.
      */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "focal_kind")
-    private FocalKind focalKind;
-
-    /** Focal length, or the first one (mm; a factor for converters). */
-    @Column(name = "focal_min")
-    private Double focalMin;
-
-    /** Last focal length: only for VARIOFOCAL and RANGE. */
-    @Column(name = "focal_max")
-    private Double focalMax;
-
-    /** Largest opening (smallest f-number). */
-    @Column(name = "aperture_min")
-    private Double apertureMin;
-
-    /** Aperture at the long end: only for VARIOFOCAL and RANGE. */
-    @Column(name = "aperture_max")
-    private Double apertureMax;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "kind")
@@ -132,21 +112,6 @@ public class CameraLensModel {
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
-
-    public FocalKind getFocalKind() { return focalKind; }
-    public void setFocalKind(FocalKind focalKind) { this.focalKind = focalKind; }
-
-    public Double getFocalMin() { return focalMin; }
-    public void setFocalMin(Double focalMin) { this.focalMin = focalMin; }
-
-    public Double getFocalMax() { return focalMax; }
-    public void setFocalMax(Double focalMax) { this.focalMax = focalMax; }
-
-    public Double getApertureMin() { return apertureMin; }
-    public void setApertureMin(Double apertureMin) { this.apertureMin = apertureMin; }
-
-    public Double getApertureMax() { return apertureMax; }
-    public void setApertureMax(Double apertureMax) { this.apertureMax = apertureMax; }
 
     public CameraLensKind getKind() { return kind; }
     public void setKind(CameraLensKind kind) { this.kind = kind; }
