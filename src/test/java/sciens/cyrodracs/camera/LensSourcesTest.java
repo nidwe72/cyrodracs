@@ -1,0 +1,74 @@
+package sciens.cyrodracs.camera;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Sources and the source key history, phase B0 of the lens model update
+ * (migration V0039; lenses.md L18.13, L18.32; decisions ND, SK, RP): both
+ * tables exist and are empty until the export import fills them; the
+ * kind list and the required history columns are enforced by the database.
+ */
+@SpringBootTest
+@Transactional
+class LensSourcesTest {
+
+    @Autowired EntityManager em;
+
+    private long count(String jpql) {
+        return em.createQuery(jpql, Long.class).getSingleResult();
+    }
+
+    @Test
+    void bothTablesAreEmptyBeforeTheImport() {
+        assertEquals(0, count("select count(s) from Source s"));
+        assertEquals(0, count("select count(h) from SourceKeyHistory h"));
+    }
+
+    @Test
+    void aSourceAndAKeyHistoryRowRoundTrip() {
+        Source s = new Source();
+        s.setTitle("Leica R bayonet");
+        s.setLink("https://en.wikipedia.org/wiki/Leica_R_bayonet");
+        s.setKind(SourceKind.WEBSITE);
+        s.setSourceKey("url:https://en.wikipedia.org/wiki/Leica_R_bayonet");
+        em.persist(s);
+        SourceKeyHistory h = new SourceKeyHistory();
+        h.setRecordType(SourceKeyRecordType.LENS);
+        h.setRecordId(193L);
+        h.setOldKey("lens:elmarit-r-35mm-f2-8-1964@leica-r");
+        h.setNewKey("lens:elmarit-r-35mm-f2-8-1964/v1@leica-r#1-cam");
+        h.setPhase("B3");
+        em.persist(h);
+        em.flush();
+        em.clear();
+        Source back = em.find(Source.class, s.getId());
+        assertEquals(SourceKind.WEBSITE, back.getKind());
+        assertEquals("url:https://en.wikipedia.org/wiki/Leica_R_bayonet", back.getSourceKey());
+        assertNull(back.getAuthor());
+        SourceKeyHistory hb = em.createQuery(
+                "select h from SourceKeyHistory h where h.oldKey = :k", SourceKeyHistory.class)
+                .setParameter("k", "lens:elmarit-r-35mm-f2-8-1964@leica-r").getSingleResult();
+        assertEquals(SourceKeyRecordType.LENS, hb.getRecordType());
+        assertEquals(193L, hb.getRecordId());
+        assertEquals("B3", hb.getPhase());
+    }
+
+    @Test
+    void theDatabaseRefusesAnUnknownKindAndAHistoryRowWithoutOldKey() {
+        assertThrows(PersistenceException.class, () -> em.createNativeQuery(
+                "insert into source (kind, source_key) values ('PATENT', 'url:probe')").executeUpdate());
+        assertThrows(PersistenceException.class, () -> em.createNativeQuery(
+                "insert into source_key_history (record_type, record_id, phase) values ('LENS', 1, 'B3')")
+                .executeUpdate());
+        assertThrows(PersistenceException.class, () -> em.createNativeQuery(
+                "insert into source_key_history (record_type, record_id, old_key, phase) values ('MOUNT', 1, 'a', 'B3')")
+                .executeUpdate());
+    }
+}

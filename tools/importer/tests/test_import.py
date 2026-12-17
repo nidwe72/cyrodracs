@@ -1,0 +1,220 @@
+"""The importer on a copy of the UI-test snapshot (with V0039): key history
+(RP), hand edits (IA), the B0 writer, the review list and the pilot run."""
+import contextlib
+import io
+import os
+import sqlite3
+import unittest
+
+from helpers import PILOT, TempDir, snapshot_copy, write_export
+
+import lens_import
+from lensimport.checks import Importer
+from lensimport.export import load_dir
+from lensimport.review import CONFLICT, HAND_EDIT, MISSING, MODEL_WIDE, SKIPPED, UNMATCHED
+from lensimport.store import Baseline, change_key, connect, history_lookup, key_kind, write_source
+
+MODEL = 'lens:elmarit-r-35mm-f2-8-1964'
+OLD_LENS = f'{MODEL}@leica-r'
+
+
+def run_cli(*args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = lens_import.main(list(args))
+    return code, out.getvalue()
+
+
+class StoreTest(unittest.TestCase):
+    def test_key_kinds(self):
+        self.assertEqual(key_kind(MODEL), 'model')
+        self.assertEqual(key_kind(f'{MODEL}/v3'), 'version')
+        self.assertEqual(key_kind(f'{MODEL}/v3@leica-r#3-cam'), 'lens')
+        self.assertEqual(key_kind(OLD_LENS), 'lens')
+        self.assertEqual(key_kind('leica-r#rom'), 'generation')
+        self.assertEqual(key_kind('shutter:copal'), 'shutter')
+        self.assertEqual(key_kind('shutter:copal:3'), 'shutter_size')
+        self.assertEqual(key_kind('url:https://x'), 'source')
+        self.assertEqual(key_kind('patent:DE74437'), 'patent')
+
+    def test_a_key_change_keeps_the_row_and_writes_the_history(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            rid = conn.execute('SELECT id FROM camera_lens WHERE source_key = ?', (OLD_LENS,)).fetchone()[0]
+            new = f'{MODEL}/v1@leica-r#1-cam'
+            self.assertEqual(change_key(conn, 'lens', rid, new, 'B3'), OLD_LENS)
+            self.assertEqual(conn.execute('SELECT source_key FROM camera_lens WHERE id = ?', (rid,)).fetchone()[0], new)
+            h = conn.execute('SELECT record_type, record_id, old_key, new_key, phase FROM source_key_history').fetchall()
+            self.assertEqual([tuple(r) for r in h], [('LENS', rid, OLD_LENS, new, 'B3')])
+            self.assertEqual(history_lookup(conn, OLD_LENS), new)
+            # a second change follows the chain; a retired key leads nowhere
+            change_key(conn, 'lens', rid, new + '~35', 'B3')
+            self.assertEqual(history_lookup(conn, OLD_LENS), new + '~35')
+            mid = conn.execute('SELECT id FROM camera_lens_model WHERE source_key = ?', (MODEL,)).fetchone()[0]
+            change_key(conn, 'model', mid, None, 'B3')
+            self.assertIsNone(history_lookup(conn, MODEL))
+            self.assertIsNone(history_lookup(conn, 'lens:never-there'))
+
+    def test_hand_edits_are_found_against_the_baseline(self):
+        with TempDir() as d:
+            base = snapshot_copy(d)
+            work = os.path.join(d, 'work.db')
+            with open(base, 'rb') as a, open(work, 'wb') as b:
+                b.write(a.read())
+            conn = connect(work)
+            conn.execute("UPDATE camera_lens_model SET from_earliest = 1963 WHERE source_key = ?", (MODEL,))
+            conn.execute("INSERT INTO camera_lens_mount (name, kind) VALUES ('new', 'BAYONET')")
+            new_id = conn.execute('SELECT max(id) FROM camera_lens_mount').fetchone()[0]
+            bl = Baseline(conn, base)
+            self.assertEqual(bl.changed('camera_lens_model', 2361, ['from_earliest', 'from_latest']), ['from_earliest'])
+            self.assertEqual(bl.changed('camera_lens_mount', new_id, ['name']), ['(new row)'])
+            bl.detach()
+
+    def test_a_source_is_stored_once_and_never_overwritten(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            rec = {'key': 'url:https://x', 'link': 'https://x', 'kind': 'WEBSITE', 'title': 'X'}
+            self.assertEqual(write_source(conn, rec)[0], 'stored')
+            self.assertEqual(write_source(conn, rec)[0], 'same')
+            self.assertEqual(write_source(conn, dict(rec, title='Y')), ('conflict', ['title']))
+            self.assertEqual(conn.execute('SELECT title FROM source').fetchall()[0][0], 'X')
+
+
+def small_export(d):
+    v1 = {'key': f'{MODEL}/v1', 'model': MODEL, 'name': 'I', 'from': 1964, 'to': 1974, 'certainty': 'PROBABLE',
+          'sources': ['url:https://a'],
+          'lenses': [
+              {'key': f'{MODEL}/v1@leica-r#1-cam', 'replaces': OLD_LENS, 'mount': 'mount:leica-r',
+               'generation': 'leica-r#1-cam', 'application_area': 'CAMERA', 'focal_kind': 'UNIFOCAL',
+               'focal_min': 35, 'focal_max': 35, 'mount_certainty': 'PROBABLE', 'certainty': 'PROBABLE'},
+              {'key': f'{MODEL}/v1@leica-r#2-cam', 'replaces': OLD_LENS, 'mount': 'mount:leica-r',
+               'generation': 'leica-r#2-cam', 'focal_kind': 'UNIFOCAL', 'focal_min': 35, 'focal_max': 35},
+              {'key': f'{MODEL}/v1@leica-r#9-cam', 'mount': 'mount:leica-r', 'generation': 'leica-r#9-cam',
+               'focal_kind': 'UNIFOCAL'},
+          ]}
+    v3 = {'key': f'{MODEL}/v3', 'model': MODEL, 'from': 1979, 'to': 1970, 'lenses': []}
+    return write_export(d, {
+        'sources.yaml': [{'key': 'url:https://a', 'link': 'https://a', 'kind': 'WEBSITE'},
+                         {'key': 'url:https://b', 'kind': 'PATENT'}],
+        'mounts.yaml': [{'key': 'mount:leica-r', 'name': 'Leica R', 'kind': 'BAYONET', 'flange_mm': 47.1,
+                         'generations': [{'key': 'leica-r#1-cam', 'name': '1-cam'},
+                                         {'key': 'leica-r#2-cam', 'name': '2-cam'},
+                                         {'key': 'leica-r#unknown', 'name': 'unknown'}]}],
+        'lens_model_dating.yaml': [{'key': MODEL, 'from': 1964, 'to': 1996, 'dating_certainty': 'SURE'},
+                                   {'key': 'lens:nowhere-1999', 'from': 1999}],
+        'lens.yaml': [v1, v3],
+        'lens_model.yaml': [{'key': MODEL, 'name': 'Elmarit-R 35 mm f/2.8', 'producer': 'maker:leitz',
+                             'kind': 'WIDE', 'model_wide': {'weight_g': 310}}],
+    })
+
+
+class ImporterTest(unittest.TestCase):
+    def test_the_review_list_of_a_small_export(self):
+        with TempDir() as d:
+            db = snapshot_copy(d)
+            files, _ = load_dir(small_export(os.path.join(d, 'x')))
+            conn = connect(db)
+            conn.execute("UPDATE camera_lens_model SET dating_reason = 'by hand' WHERE source_key = ?", (MODEL,))
+            base = os.path.join(d, 'base.db')
+            sqlite3.connect(f'file:{db}?mode=ro', uri=True).backup(sqlite3.connect(base))
+            conn.execute("UPDATE camera_lens_model SET dating_reason = 'edited later' WHERE source_key = ?", (MODEL,))
+            imp = Importer(files, conn, Baseline(conn, base))
+            review = imp.run(['B0', 'B1', 'B2', 'B3'], write=['B0'])
+            self.assertEqual(review.balanced(), [])
+            c = review.counts
+            self.assertEqual(c[('B0', 'sources.yaml')], {'in': 2, 'stored': 1, 'skipped': 1})
+            self.assertEqual(c[('B1', 'lens_model_dating.yaml')], {'in': 2, 'stored': 1, 'skipped': 1})
+            self.assertEqual(c[('B3', 'lens.yaml')], {'in': 2, 'stored': 1, 'skipped': 1})
+            self.assertEqual(c[('B3', 'lens.yaml lenses')], {'in': 3, 'stored': 1, 'skipped': 2})
+            # two versions of the model in the export: the model-wide weight fits none (UF)
+            self.assertEqual(c[('B3', 'lens_model.yaml model_wide')], {'in': 1, 'stored': 0, 'skipped': 1})
+            self.assertEqual(len(review.of('B3', MODEL_WIDE)), 1)
+            texts = {(i[0], i[2], i[3]): i[4] for i in review.items}
+            self.assertIn('not a source kind', texts[('B0', SKIPPED, 'url:https://b')])
+            self.assertIn('not marked new', texts[('B1', SKIPPED, 'lens:nowhere-1999')])
+            self.assertIn('dating_reason', texts[('B1', HAND_EDIT, MODEL)])
+            self.assertIn('flange_mm', texts[('B2', CONFLICT, 'mount:leica-r')])
+            self.assertIn('from 1979 after to 1970', texts[('B3', SKIPPED, f'{MODEL}/v3')])
+            self.assertIn('already replaced', texts[('B3', SKIPPED, f'{MODEL}/v1@leica-r#2-cam')])
+            self.assertIn('in neither mounts.yaml nor photracs', texts[('B3', SKIPPED, f'{MODEL}/v1@leica-r#9-cam')])
+            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], 1)
+
+    def test_a_model_wide_value_fills_the_only_version(self):
+        with TempDir() as d:
+            db = snapshot_copy(d)
+            folder = small_export(os.path.join(d, 'x'))
+            files, _ = load_dir(folder)
+            del files['lens.yaml']['records'][1]
+            imp = Importer(files, connect(db))
+            review = imp.run(['B3'])
+            self.assertEqual(review.counts[('B3', 'lens_model.yaml model_wide')], {'in': 1, 'stored': 1, 'skipped': 0})
+            self.assertEqual(review.of('B3', MODEL_WIDE), [])
+
+    def test_only_built_writers_can_write(self):
+        with TempDir() as d:
+            files, _ = load_dir(small_export(os.path.join(d, 'x')))
+            with self.assertRaises(ValueError):
+                Importer(files, connect(snapshot_copy(d))).run(['B3'], write=['B3'])
+
+
+class PilotTest(unittest.TestCase):
+    """The pilot export (snapshot in exports/, PL) on a copy of the snapshot DB."""
+
+    def test_the_pilot_import_balances_and_stores_the_sources(self):
+        with TempDir() as d:
+            db = snapshot_copy(d)
+            base = os.path.join(d, 'base')
+            os.makedirs(base)
+            base = snapshot_copy(base)
+            review_md = os.path.join(d, 'review.md')
+            code, out = run_cli(db, PILOT, '--write', 'B0', '--baseline', base, '--review', review_md)
+            self.assertEqual(code, 0, out)
+            self.assertNotIn('NOT BALANCED', out)
+            self.assertNotIn('warning', out)
+            self.assertIn('B0   sources.yaml                       in  1622 = stored/would store  1622', out)
+            conn = sqlite3.connect(db)
+            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], 1622)
+            self.assertEqual(conn.execute('SELECT count(*) FROM source WHERE kind IS NULL').fetchone()[0], 0)
+            self.assertTrue(os.path.getsize(review_md) > 0)
+            # a second run stores nothing again: every source is "already there"
+            code, out = run_cli(db, PILOT, '--phase', 'B0', '--write', 'B0')
+            self.assertIn('in  1622 = stored/would store     0 + skipped 1622', out)
+            self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], 1622)
+
+    def test_the_pilot_review_names_the_known_weaknesses(self):
+        with TempDir() as d:
+            files, _ = load_dir(PILOT)
+            review = Importer(files, connect(snapshot_copy(d))).run(
+                ['B0', 'B1', 'B2', 'B3', 'B4', 'B6', 'B7', 'B8', 'B10', 'B12', 'B13'])
+            self.assertEqual(review.balanced(), [])
+            self.assertEqual(review.of(kind=MISSING), [])
+            # the 7 Fuji X lenses carry replaces of keys photracs never had
+            self.assertEqual(len([i for i in review.of('B3', UNMATCHED) if '@fujifilm-x' in i[4]]), 7)
+            # weakness (3): the extra key `shutter` in shutter options
+            self.assertTrue(any("['shutter']" in i[4] for i in review.of('B4')))
+            # weakness (1): models whose versions share all mounts
+            self.assertEqual(len([i for i in review.of('B3') if 'not restricted per version' in i[4]]), 9)
+
+    def test_dry_run_and_missing_v0039(self):
+        with TempDir() as d:
+            db = snapshot_copy(d)
+            code, out = run_cli(db, PILOT, '--phase', 'B0', '--write', 'B0', '--dry-run')
+            self.assertEqual(code, 0, out)
+            self.assertEqual(sqlite3.connect(db).execute('SELECT count(*) FROM source').fetchone()[0], 0)
+            old = os.path.join(d, 'old')
+            os.makedirs(old)
+            code, out = run_cli(snapshot_copy(old, with_v0039=False) if not _snapshot_has_v0039() else db,
+                                PILOT, '--phase', 'B0', '--write', 'B0')
+            if not _snapshot_has_v0039():
+                self.assertEqual(code, 1)
+                self.assertIn('apply V0039 first', out)
+
+
+def _snapshot_has_v0039():
+    from helpers import SNAPSHOT
+    c = sqlite3.connect(f'file:{SNAPSHOT}?mode=ro', uri=True)
+    return c.execute("SELECT 1 FROM db_migration WHERE version = 'V0039'").fetchone() is not None
+
+
+if __name__ == '__main__':
+    unittest.main()

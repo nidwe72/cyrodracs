@@ -1,0 +1,211 @@
+"""The photracs side of the import: the source keys in the database, the
+end-of-track-A baseline for hand edits (IA), the source key history (RP)
+and the writers of the phases built so far (B0: sources).
+"""
+import sqlite3
+from datetime import datetime, timezone
+
+# key kind -> (table, key column)
+KEY_TABLES = {
+    'company': ('photo_equipment_company', 'source_key'),
+    'mount': ('camera_lens_mount', 'source_key'),
+    'generation': ('camera_lens_mount_generation', 'source_key'),
+    'model': ('camera_lens_model', 'source_key'),
+    'version': ('camera_lens_version', 'source_key'),
+    'lens': ('camera_lens', 'source_key'),
+    'shutter': ('camera_lens_shutter', 'source_key'),
+    'shutter_size': ('camera_lens_shutter_size', 'source_key'),
+    'source': ('source', 'source_key'),
+}
+RECORD_TYPES = {'lens': ('LENS', 'camera_lens'), 'version': ('VERSION', 'camera_lens_version'),
+                'model': ('MODEL', 'camera_lens_model')}
+
+# Columns a phase writes on rows photracs already has: compared with the
+# baseline before they are written (IA: a hand edit is listed, never
+# overwritten).
+PHASE_COLUMNS = {
+    'B1': {'model': ['from_earliest', 'from_latest', 'from_circa', 'to_earliest', 'to_latest', 'to_ongoing',
+                     'dating_certainty', 'dating_reason']},
+    'B2': {'mount': ['name', 'kind', 'flange_mm', 'from_year', 'to_year', 'producer_id']},
+    'B3': {'version': ['name', 'note', 'from_earliest', 'from_latest', 'from_circa', 'to_earliest', 'to_latest',
+                       'to_ongoing', 'dating_certainty', 'dating_reason'],
+           'lens': ['mount_id', 'generation_id', 'version_id', 'application_area', 'mount_certainty', 'focal_kind',
+                    'focal_min', 'focal_max', 'largest_aperture_wide', 'largest_aperture_tele', 'name_addition',
+                    'from_year', 'to_year']},
+    'B6': {'company': ['name', 'full_name', 'founded_year', 'closed_year']},
+    'B7': {'model': ['name', 'kind', 'note', 'milestone']},
+}
+
+
+def key_kind(key):
+    """The kind of a source key (L18.18, KS), or None."""
+    if not isinstance(key, str):
+        return None
+    if key.startswith('maker:'):
+        return 'company'
+    if key.startswith('mount:'):
+        return 'mount'
+    if key.startswith('lens:'):
+        if '@' in key:
+            return 'lens'
+        if '/v' in key:
+            return 'version'
+        return 'model'
+    if key.startswith('shutter:'):
+        return 'shutter_size' if key.count(':') >= 2 else 'shutter'
+    if key.startswith(('source:', 'url:')):
+        return 'source'
+    for p, k in (('construction:', 'construction'), ('patent:', 'patent'), ('ctype:', 'ctype'), ('line:', 'line'),
+                 ('brand:', 'brand'), ('format:', 'format'), ('item:', 'item'), ('camera:', 'camera')):
+        if key.startswith(p):
+            return k
+    if ':' not in key and '#' in key:
+        return 'generation'
+    return None
+
+
+def connect(path, readonly=False):
+    uri = f'file:{path}?mode=ro' if readonly else f'file:{path}'
+    conn = sqlite3.connect(uri, uri=True, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def has_table(conn, table, schema='main'):
+    return conn.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?",
+                        (table,)).fetchone() is not None
+
+
+class Db:
+    """The source keys of the database: key -> row id, per key kind."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.ids = {}
+        for kind, (table, col) in KEY_TABLES.items():
+            if has_table(conn, table):
+                self.ids[kind] = {r[0]: r[1] for r in conn.execute(
+                    f'SELECT {col}, id FROM {table} WHERE {col} IS NOT NULL')}
+            else:
+                self.ids[kind] = None  # table not built yet
+
+    def has(self, key):
+        kind = key_kind(key)
+        ids = self.ids.get(kind)
+        return bool(ids) and key in ids
+
+    def id(self, key):
+        ids = self.ids.get(key_kind(key)) or {}
+        return ids.get(key)
+
+    def row(self, table, rid):
+        return self.conn.execute(f'SELECT * FROM {table} WHERE id = ?', (rid,)).fetchone()
+
+    def models_of_makers(self, makers):
+        """{model key: (id, name, kind, producer key)} of the models whose producer is one of the makers."""
+        q = ','.join('?' * len(makers))
+        return {r['source_key']: r for r in self.conn.execute(f"""
+            SELECT m.source_key, m.id, m.name, m.kind, c.source_key AS producer
+            FROM camera_lens_model m
+            JOIN camera_lens_producer p ON p.id = m.producer_id
+            JOIN photo_equipment_company c ON c.id = p.company_id
+            WHERE c.source_key IN ({q})""", [f'maker:{m}' for m in makers])}
+
+    def lenses_of_models(self, model_keys):
+        """{lens key: row} of the lenses of these models (through their version)."""
+        out = {}
+        keys = list(model_keys)
+        for i in range(0, len(keys), 500):
+            part = keys[i:i + 500]
+            q = ','.join('?' * len(part))
+            for r in self.conn.execute(f"""
+                SELECT l.source_key, l.id, l.application_area, mt.source_key AS mount, m.source_key AS model,
+                       v.source_key AS version
+                FROM camera_lens l JOIN camera_lens_version v ON v.id = l.version_id
+                JOIN camera_lens_model m ON m.id = v.model_id JOIN camera_lens_mount mt ON mt.id = l.mount_id
+                WHERE m.source_key IN ({q})""", part):
+                out[r['source_key']] = r
+        return out
+
+
+class Baseline:
+    """The database as it was at the end of track A (IA): a value that differs
+    from it was edited by hand since and is not overwritten."""
+
+    def __init__(self, conn, path):
+        self.conn = conn
+        self.path = path
+        # read-only (the connection is opened with uri=True by connect())
+        conn.execute('ATTACH DATABASE ? AS base', (f'file:{path}?mode=ro',))
+
+    def changed(self, table, rid, columns):
+        """Columns of the row that differ from the baseline; ['(new row)'] when
+        the row was added after the baseline."""
+        if not has_table(self.conn, table, 'base'):
+            return ['(new table)']
+        base = self.conn.execute(f'SELECT * FROM base.{table} WHERE id = ?', (rid,)).fetchone()
+        if base is None:
+            return ['(new row)']
+        now = self.conn.execute(f'SELECT * FROM main.{table} WHERE id = ?', (rid,)).fetchone()
+        return [c for c in columns if now[c] != base[c]]
+
+    def detach(self):
+        self.conn.execute('DETACH DATABASE base')
+
+
+def now_utc():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def change_key(conn, kind, rid, new_key, phase):
+    """Give the lens, version or model row a new source key (or retire its key
+    with new_key None) and write the old key into source_key_history (RP).
+    The row keeps its id. Returns the old key."""
+    record_type, table = RECORD_TYPES[kind]
+    old = conn.execute(f'SELECT source_key FROM {table} WHERE id = ?', (rid,)).fetchone()
+    if old is None:
+        raise KeyError(f'{table} {rid} does not exist')
+    old = old[0]
+    if old is None:
+        raise ValueError(f'{table} {rid} has no source key to change')
+    if old == new_key:
+        return old
+    conn.execute(f'UPDATE {table} SET source_key = ? WHERE id = ?', (new_key, rid))
+    conn.execute("""INSERT INTO source_key_history (record_type, record_id, old_key, new_key, phase, changed_at)
+                    VALUES (?, ?, ?, ?, ?, ?)""", (record_type, rid, old, new_key, phase, now_utc()))
+    return old
+
+
+def history_lookup(conn, old_key):
+    """The current key of a record by one of its old keys, following the chain."""
+    seen = set()
+    key = old_key
+    while key not in seen:
+        seen.add(key)
+        r = conn.execute('SELECT new_key FROM source_key_history WHERE old_key = ? ORDER BY id DESC LIMIT 1',
+                         (key,)).fetchone()
+        if r is None:
+            return key if key != old_key else None
+        if r[0] is None:
+            return None
+        key = r[0]
+    raise ValueError(f'loop in source_key_history at {old_key}')
+
+
+# --- B0 writer: sources.yaml -> source -----------------------------------
+
+SOURCE_COLUMNS = ('title', 'author', 'link', 'kind')
+
+
+def write_source(conn, rec):
+    """Insert one source; an existing key is not overwritten. Returns
+    ('stored', id) | ('same', id) | ('conflict', [columns])."""
+    key = rec['key']
+    row = conn.execute('SELECT id, title, author, link, kind FROM source WHERE source_key = ?', (key,)).fetchone()
+    vals = tuple(rec.get(c) for c in SOURCE_COLUMNS)
+    if row is None:
+        rid = conn.execute('INSERT INTO source (title, author, link, kind, source_key) VALUES (?, ?, ?, ?, ?)',
+                           vals + (key,)).lastrowid
+        return 'stored', rid
+    diff = [c for c, v in zip(SOURCE_COLUMNS, vals) if row[c] != v]
+    return ('same', row['id']) if not diff else ('conflict', diff)

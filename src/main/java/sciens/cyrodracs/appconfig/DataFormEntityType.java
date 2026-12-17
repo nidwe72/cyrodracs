@@ -19,7 +19,9 @@ public enum DataFormEntityType {
     CAMERA_LENS_SHUTTER_PRODUCER("sciens.cyrodracs.camera.CameraLensShutterProducer"),
     CAMERA_LENS_SHUTTER("sciens.cyrodracs.camera.CameraLensShutter"),
     CAMERA_LENS_SHUTTER_SIZE("sciens.cyrodracs.camera.CameraLensShutterSize"),
-    CAMERA_LENS_SHUTTER_OPTION("sciens.cyrodracs.camera.CameraLensShutterOption");
+    CAMERA_LENS_SHUTTER_OPTION("sciens.cyrodracs.camera.CameraLensShutterOption"),
+    // Sources (lenses.md L18.13, phase B0, no screen yet)
+    SOURCE("sciens.cyrodracs.camera.Source");
 
     private final String fqcn;
 

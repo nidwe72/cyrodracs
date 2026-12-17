@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Export importer of the lens model update (phase B0; lenses.md L18.18,
+L18.19 track B, L18.32; decisions UR, UF, IA, RP, XF, PL).
+
+  tools/importer/lens_import.py <db> <export folder> [options]
+
+    --phase B1 B3 ...   phases to run (default: all with export fields)
+    --write B0 ...      phases to store; the others only plan ("would store")
+    --baseline <db>     the end-of-track-A backup for the hand-edit check (IA)
+    --review <file.md>  write the counts and the review list (Markdown)
+    --tsv <file.tsv>    the full review list as TSV
+    --dry-run           run the writers, then roll back
+
+The export folder holds the knowhowAi files (one per area); each delivered
+export is kept as a snapshot in git under tools/importer/exports/ (UR), and
+the importer warns when it reads files from elsewhere. Every phase prints
+"in = stored + listed as skipped" per file (XF); a phase whose counts do not
+balance stops the run with nothing written. Matching is by source key
+(KS); an area is a phase (IA): each phase takes only its own fields
+(lensimport/fieldmap.py). Rows photracs changed since the baseline are not
+overwritten but listed (IA). Writers so far: B0 (sources.yaml -> source).
+The pilot import runs only on a copy of the database (PL).
+"""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from lensimport import fieldmap  # noqa: E402
+from lensimport.checks import Importer, WRITERS  # noqa: E402
+from lensimport.export import ExportError, load_dir, sha256  # noqa: E402
+from lensimport.store import Baseline, connect, has_table  # noqa: E402
+
+SNAPSHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exports')
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('db')
+    ap.add_argument('export')
+    ap.add_argument('--phase', nargs='*')
+    ap.add_argument('--write', nargs='*', default=[])
+    ap.add_argument('--baseline')
+    ap.add_argument('--review')
+    ap.add_argument('--tsv')
+    ap.add_argument('--dry-run', action='store_true')
+    a = ap.parse_args(argv)
+
+    if not os.path.isfile(a.db):
+        print(f'lens_import: no database file {a.db}', file=sys.stderr)
+        return 1
+    try:
+        files, unknown = load_dir(a.export)
+    except ExportError as e:
+        print(f'lens_import: {e}', file=sys.stderr)
+        return 2
+    if not os.path.abspath(a.export).startswith(SNAPSHOTS + os.sep):
+        print(f'warning: {a.export} is not a snapshot under {SNAPSHOTS} (UR: keep every imported export in git)')
+    for name in files:
+        print(f'read     {name:26} {len(files[name]["records"]):6} records  sha256 {sha256(os.path.join(a.export, name))[:16]}')
+    for name in unknown:
+        print(f'unknown  {name} (not an export file of the request: not read)')
+
+    bad = fieldmap.check_map()
+    if bad:
+        print('lens_import: field map broken: ' + '; '.join(bad), file=sys.stderr)
+        return 2
+    phases = a.phase or [p for p in fieldmap.PHASES
+                         if any(p in fieldmap.phases_of_file(f) for f in files) or p == 'B12']
+    phases = [p for p in fieldmap.PHASES if p in phases]
+    write = list(a.write or [])
+    if any(p not in phases for p in write):
+        print('lens_import: --write names a phase not in --phase', file=sys.stderr)
+        return 1
+    missing = [p for p in write if p not in WRITERS]
+    if missing:
+        print(f'lens_import: no writer for {", ".join(missing)} yet (built: {", ".join(sorted(WRITERS))})',
+              file=sys.stderr)
+        return 1
+
+    if a.baseline and os.path.realpath(a.baseline) == os.path.realpath(a.db):
+        print('lens_import: the baseline must be another file (the end-of-track-A backup)', file=sys.stderr)
+        return 1
+    conn = connect(a.db)
+    if 'B0' in write and not has_table(conn, 'source'):
+        print('lens_import: the database has no table source: apply V0039 first', file=sys.stderr)
+        return 1
+    baseline = Baseline(conn, a.baseline) if a.baseline else None
+    conn.execute('BEGIN')
+    try:
+        imp = Importer(files, conn, baseline)
+        review = imp.run(phases, write)
+        unbalanced = review.balanced()
+        if unbalanced:
+            raise RuntimeError(f'counts do not balance: {unbalanced}')
+        if write and not a.dry_run:
+            conn.execute('COMMIT')
+        else:
+            conn.execute('ROLLBACK')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+    finally:
+        if baseline:
+            baseline.detach()
+    for line in review.count_lines('stored/would store'):
+        print(line)
+    kinds = {}
+    for it in review.items:
+        kinds[(it[0], it[2])] = kinds.get((it[0], it[2]), 0) + 1
+    for (p, k), n in sorted(kinds.items()):
+        print(f'review   {p:4} {k:17} {n:5}')
+    title = f'Import review: {os.path.basename(os.path.normpath(a.export))} into {os.path.basename(a.db)}'
+    if a.review:
+        with open(a.review, 'w', encoding='utf-8') as f:
+            f.write(review.markdown(title, 'stored / would store', limit=40))
+    if a.tsv:
+        with open(a.tsv, 'w', encoding='utf-8') as f:
+            f.write(review.tsv())
+    state = ('written: ' + ', '.join(write)) if write and not a.dry_run else 'nothing written'
+    print(f'{state} ({", ".join(p for p in phases if p not in write)} planned only): {a.db}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
