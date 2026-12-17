@@ -154,8 +154,9 @@ class MountAndLensScreensTest {
     void theLensFormHasAMandatoryMountAndApplicationArea() {
         Map<String, DataFormElement> e = form("lensForm").getElements();
         assertEquals(List.of("model", "company", "version", "mount", "generation", "focalKind", "focalFrom", "focalTo",
-                "apertureFrom", "apertureTo", "applicationArea", "fromYear", "toYear", "mountCertainty"),
-                List.copyOf(e.keySet()), "version and generation since A3a-2 (V0031), company and focal since A3b-2 (V0033)");
+                "apertureFrom", "apertureTo", "applicationArea", "fromYear", "toYear", "mountCertainty", "shutterOptions"),
+                List.copyOf(e.keySet()), "version and generation since A3a-2 (V0031), company and focal since A3b-2 (V0033), "
+                        + "the option table since A4b (V0037)");
         assertTrue(e.get("mount").isMandatory(), "else a lens without mount slips past the unique index (gap 10)");
         DataFormElement area = e.get("applicationArea");
         assertEquals(DataFormElementType.SELECT, area.getType());

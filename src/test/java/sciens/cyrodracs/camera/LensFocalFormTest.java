@@ -71,7 +71,8 @@ class LensFocalFormTest {
     @Test
     void theFocalBlockFollowsTheOtherPartsOfTheLensKey() {
         assertEquals(List.of("model", "company", "version", "mount", "generation", "focalKind", "focalFrom", "focalTo",
-                "apertureFrom", "apertureTo", "applicationArea", "fromYear", "toYear", "mountCertainty"),
+                "apertureFrom", "apertureTo", "applicationArea", "fromYear", "toYear", "mountCertainty",
+                "shutterOptions"), // the option table of A4b (V0037)
                 List.copyOf(form().getElements().keySet()));
     }
 

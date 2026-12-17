@@ -58,8 +58,11 @@ class YearRulesTest {
             "lensModelForm.fromEarliest", "lensModelForm.fromLatest",
             "lensModelForm.toEarliest", "lensModelForm.toLatest",
             "lensProducerForm.fromYear", "lensProducerForm.toYear",
+            "lensShutterForm.fromYear", "lensShutterForm.toYear", // A4b (V0037)
+            "lensShutterOptionForm.fromYear", "lensShutterOptionForm.toYear", // A4b (V0037)
             "lensVersionForm.fromEarliest", "lensVersionForm.fromLatest", // A3a-2 (V0031)
-            "lensVersionForm.toEarliest", "lensVersionForm.toLatest");
+            "lensVersionForm.toEarliest", "lensVersionForm.toLatest",
+            "shutterProducerForm.fromYear", "shutterProducerForm.toYear"); // A4b (V0037)
 
     private static final int NEXT_YEAR = Year.now().getValue() + 1;
     private static final String RANGE = "Year must be between 1700 and " + NEXT_YEAR + ".";
@@ -76,7 +79,7 @@ class YearRulesTest {
     }
 
     @Test
-    void theAppHasTwentyFourYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
+    void theAppHasThirtyYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
         Map<String, String> pickers = new TreeMap<>();
         for (DataForm f : store.getAppConfig().getDataForms().values()) {
             if (!appForm(f)) continue;
@@ -133,9 +136,21 @@ class YearRulesTest {
             });
         }
         assertEquals(List.of(), failures, "stored records that break a rule");
-        assertEquals(Map.of("cameraLensMount", 2 * 125, "cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 326, "companyNameForm", 2 * 582, "lensForm", 2 * 11296,
-                "lensModelForm", 4 * 7789, "lensProducerForm", 2 * 321,
-                "lensVersionForm", 4 * 7789, "lensGenerationForm", 2 * 125), checked, "rule runs per form");
+        assertEquals(Map.ofEntries(
+                Map.entry("cameraLensMount", 2 * 125),
+                Map.entry("cameraProducer", 2 * 13),
+                Map.entry("cameraRoleForm", 2 * 13),
+                Map.entry("companyForm", 2 * 326),
+                Map.entry("companyNameForm", 2 * 582),
+                Map.entry("lensForm", 2 * 11296),
+                Map.entry("lensModelForm", 4 * 7789),
+                Map.entry("lensProducerForm", 2 * 321),
+                Map.entry("lensVersionForm", 4 * 7789),
+                Map.entry("lensGenerationForm", 2 * 125),
+                Map.entry("lensShutterForm", 2 * 1),
+                Map.entry("lensShutterOptionForm", 2 * 625),
+                Map.entry("shutterProducerForm", 2 * 1)), // the last three since A4b (V0037)
+                checked, "rule runs per form");
     }
 
     // ── the rules on the check path ───────────────────────────────────
