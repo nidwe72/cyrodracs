@@ -4,15 +4,16 @@ import jakarta.persistence.*;
 
 /**
  * One lens per mount: what was sold and what someone owns (lenses.md
- * L3.7). At most one lens per model and mount.
+ * L3.7). At most one lens per model, mount and application area (V0024,
+ * decision UA).
  */
 @Entity
 @Table(name = "CAMERA_LENS",
         indexes = {
                 @Index(name = "idx_camera_lens_model", columnList = "model_id"),
                 @Index(name = "idx_camera_lens_mount", columnList = "mount_id")},
-        uniqueConstraints = @UniqueConstraint(name = "uk_camera_lens_model_mount",
-                columnNames = {"model_id", "mount_id"}))
+        uniqueConstraints = @UniqueConstraint(name = "uk_camera_lens_model_mount_area",
+                columnNames = {"model_id", "mount_id", "application_area"}))
 public class CameraLens {
 
     @Id
@@ -23,7 +24,7 @@ public class CameraLens {
     @JoinColumn(name = "model_id", nullable = false)
     private CameraLensModel model;
 
-    /** Empty: mount unknown. */
+    /** Empty only on a record made in the UI; the stored lenses with an unknown mount are on "Unknown mount" (V0024). */
     @ManyToOne
     @JoinColumn(name = "mount_id")
     private CameraLensMount mount;
@@ -37,6 +38,11 @@ public class CameraLens {
     @Enumerated(EnumType.STRING)
     @Column(name = "mount_certainty")
     private MountCertainty mountCertainty;
+
+    /** What the lens is used for; required, CAMERA by default (ND2). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "application_area", nullable = false)
+    private ApplicationArea applicationArea = ApplicationArea.CAMERA;
 
     /** {@code lens:<lens id>@<mount id>}, or {@code @none} without mount (L16). */
     @Column(name = "source_key")
@@ -59,6 +65,9 @@ public class CameraLens {
 
     public MountCertainty getMountCertainty() { return mountCertainty; }
     public void setMountCertainty(MountCertainty mountCertainty) { this.mountCertainty = mountCertainty; }
+
+    public ApplicationArea getApplicationArea() { return applicationArea; }
+    public void setApplicationArea(ApplicationArea applicationArea) { this.applicationArea = applicationArea; }
 
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }

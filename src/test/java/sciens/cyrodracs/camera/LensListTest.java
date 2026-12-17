@@ -22,9 +22,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The lenses list of phase L4b (migration V0014; lenses.md L6.1, L13).
- * Facts from the lens data of V0009: 11,311 lenses, 246 of them by Leitz,
- * 943 on the mount "Barrel" (source "Fassung (Messing/Tubus)"), 522
- * without mount.
+ * Facts from the lens data of V0009 after V0024: 11,296 lenses, 246 of
+ * them by Leitz, 943 on the mount "Barrel" (source "Fassung
+ * (Messing/Tubus)"), none without mount (666 on "Unknown mount").
  */
 @SpringBootTest
 class LensListTest {
@@ -54,14 +54,14 @@ class LensListTest {
     @Test
     void theListPagesThroughAllLenses() {
         ViewDataService.PagedResult first = viewData.getDataPaged("lenses", 0, 25);
-        assertEquals(11311, first.totalCount());
+        assertEquals(11296, first.totalCount());
         assertEquals(25, first.items().size());
         Map<String, Object> row = first.items().get(0);
         assertEquals("7Artisans", row.get("model.producer.company.name"), row.toString());
         assertTrue(row.containsKey("model.name") && row.containsKey("mount.name") && row.containsKey("model.year"),
                 row.toString());
-        ViewDataService.PagedResult last = viewData.getDataPaged("lenses", 11311 / 25, 25);
-        assertEquals(11311 % 25, last.items().size());
+        ViewDataService.PagedResult last = viewData.getDataPaged("lenses", 11296 / 25, 25);
+        assertEquals(11296 % 25, last.items().size());
     }
 
     @Test
@@ -76,11 +76,14 @@ class LensListTest {
     }
 
     @Test
-    void lensesWithoutMountAreListedWithAnEmptyMount() {
+    void lensesWithoutAKnownMountAreListedOnTheUnknownMount() {
         ViewDataService.PagedResult none = viewData.getDataPaged("lenses", 0, 5,
                 compare("mount", FilterOperator.IS_NULL, null), null);
-        assertEquals(522, none.totalCount());
-        assertNull(none.items().get(0).get("mount.name"));
+        assertEquals(0, none.totalCount(), "V0024 moved them to the Unknown mount");
+        ViewDataService.PagedResult unknown = viewData.getDataPaged("lenses", 0, 5,
+                compare("mount.name", FilterOperator.EQUALS, "Unknown mount"), null);
+        assertEquals(666, unknown.totalCount());
+        assertEquals("Unknown mount", unknown.items().get(0).get("mount.name"));
     }
 
     @Test

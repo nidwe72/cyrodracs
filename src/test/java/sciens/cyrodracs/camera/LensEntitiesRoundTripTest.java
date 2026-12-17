@@ -138,6 +138,6 @@ class LensEntitiesRoundTripTest {
             em.flush();
         });
         assertTrue(String.valueOf(e.getMessage()).contains("camera_lens.model_id, camera_lens.mount_id"),
-                "unique index uk_camera_lens_model_mount (V0007): " + e.getMessage());
+                "unique index uk_camera_lens_model_mount_area (V0024): " + e.getMessage());
     }
 }

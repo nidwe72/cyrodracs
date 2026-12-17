@@ -39,7 +39,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * table of a model (parentReference model) and saving lenses through it.
  * Facts from the lens data of V0009: 7,789 models, 325 companies, 34
  * models of Astro-Berlin, 4 models named Telastan; the model "7Artisans
- * MF 12 mm f/2,8 II" has one lens without mount.
+ * MF 12 mm f/2,8 II" has one lens without a known mount (on "Unknown
+ * mount" since V0024).
  */
 @SpringBootTest
 class LensConfigurationTest {
@@ -134,7 +135,7 @@ class LensConfigurationTest {
         assertTrue(states.get("model").isSearchable());
         assertEquals(7789L, states.get("model").getTotalCount());
         assertTrue(states.get("mount").isSearchable());
-        assertEquals(129L, states.get("mount").getTotalCount());
+        assertEquals(125L, states.get("mount").getTotalCount());
 
         var telastan = selects.candidatesFor("lensForm", "model", null, Map.of(), "telastan", null);
         assertEquals(4, telastan.getTotalCount());
@@ -158,13 +159,13 @@ class LensConfigurationTest {
     // ── the lens table of a model ────────────────────────────────
 
     @Test
-    void aLensWithoutMountRendersWithoutError() {
+    void aLensOnTheUnknownMountRendersWithoutError() {
         long model = modelId(NO_MOUNT_MODEL);
         GridDataService.GridPagedResult rows = grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50);
         assertEquals(1, rows.totalCount());
         Object lensId = rows.items().get(0).get("id");
-        assertEquals("", Objects.toString(rows.items().get(0).get("mount"), ""), rows.items().toString());
-        assertEquals("7Artisans MF 12 mm f/2,8 II",
+        assertEquals("Unknown mount", Objects.toString(rows.items().get(0).get("mount"), ""), rows.items().toString());
+        assertEquals("7Artisans MF 12 mm f/2,8 II (Unknown mount)",
                 selects.renderOne("lensesOfModel", "lensCaption", ((Number) lensId).longValue()).orElseThrow());
     }
 
