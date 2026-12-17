@@ -99,7 +99,7 @@ class LensModelFormTest {
     void theListsShowNumberColumnsAndTheNoteInTheDecidedOrder() {
         assertEquals(List.of("Producer", "Lens", "Focal from", "Focal to", "Aperture from", "Aperture to", "Kind",
                 "Year", "Doubtful", "Note"), headers(view("lensModels")));
-        assertEquals(List.of("Producer", "Lens", "Mount", "Focal from", "Focal to", "Aperture from", "Aperture to",
+        assertEquals(List.of("Producer", "Lens", "Mount", "Application area", "Focal from", "Focal to", "Aperture from", "Aperture to",
                 "Kind", "Year", "Note"), headers(view("lenses")));
         assertEquals(List.of("producer.company.name", "name", "focalMin", "focalMax", "apertureMin", "apertureMax",
                 "kind", "year", "doubtful", "note"),

@@ -30,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * The photo app's year fields after migration V0017 (topic CW51A, phase W7;
  * validity.md, dataForms.md "Year picker"): 10 YEAR_PICKER elements with a
  * validity rule each, plus the 4 of V0020 (phase W9: the Camera Role form's
- * fromYear/toYear and the camera producer's roleFromYear/roleToYear) (1700 .. next year; a "to" year not before its "from"
+ * fromYear/toYear and the camera producer's roleFromYear/roleToYear) and
+ * the 2 of V0025 (lens model update A1b: the mount form's fromYear/toYear) (1700 .. next year; a "to" year not before its "from"
  * year). The two locked dotted years of the cameraProducer form stay
  * INPUT_NUMBER without rules (review 4 R4-10).
  *
@@ -44,6 +45,7 @@ class YearRulesTest {
 
     /** form.element of every year picker of the app (test forms "e2e…" left out). */
     private static final List<String> YEAR_PICKERS = List.of(
+            "cameraLensMount.fromYear", "cameraLensMount.toYear",
             "cameraProducer.roleFromYear", "cameraProducer.roleToYear",
             "cameraRoleForm.fromYear", "cameraRoleForm.toYear",
             "companyForm.closedYear", "companyForm.foundedYear",
@@ -67,7 +69,7 @@ class YearRulesTest {
     }
 
     @Test
-    void theAppHasFourteenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
+    void theAppHasSixteenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
         Map<String, String> pickers = new TreeMap<>();
         for (DataForm f : store.getAppConfig().getDataForms().values()) {
             if (!appForm(f)) continue;
@@ -124,7 +126,7 @@ class YearRulesTest {
             });
         }
         assertEquals(List.of(), failures, "stored records that break a rule");
-        assertEquals(Map.of("cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11296,
+        assertEquals(Map.of("cameraLensMount", 2 * 125, "cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11296,
                 "lensModelForm", 2 * 7789, "lensProducerForm", 2 * 321), checked, "rule runs per form");
     }
 
@@ -175,6 +177,10 @@ class YearRulesTest {
         long lens = anyId("CameraLens", "x.id is not null");
         assertEquals(Map.of("toYear", "Must not be before fromYear."),
                 check("lensForm", lens, "fromYear", 1990, "toYear", 1980));
+        long mount = anyId("CameraLensMount", "x.fromYear is not null");
+        assertEquals(Map.of("toYear", "Must not be before fromYear."),
+                check("cameraLensMount", mount, "fromYear", 1990, "toYear", 1980));
+        assertEquals(Map.of("fromYear", RANGE), check("cameraLensMount", mount, "fromYear", 1699));
         long model = anyId("CameraLensModel", "x.year is not null");
         assertEquals(Map.of("yearTo", "Must not be before year."),
                 check("lensModelForm", model, "year", 1990, "yearTo", 1980));
