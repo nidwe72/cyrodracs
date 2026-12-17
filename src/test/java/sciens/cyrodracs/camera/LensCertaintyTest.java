@@ -91,13 +91,14 @@ class LensCertaintyTest {
                 .setParameter("k", TWO_MOUNT_MODEL).getSingleResult());
         long barrel = mounts.findBySourceKey("mount:barrel").orElseThrow().getId();
 
-        Map<String, Object> empty = new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "ENLARGER"));
+        Map<String, Object> empty = new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "ENLARGER",
+                "version", versionOf(model), "generation", generationOf(barrel)));
         empty.put("mountCertainty", null);
         assertTrue(assertThrows(IllegalArgumentException.class, () -> save(null, empty)).getMessage()
                 .contains("'mountCertainty' is mandatory"));
 
         long id = save(null, new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "ENLARGER",
-                "mountCertainty", "GUESSED")));
+                "mountCertainty", "GUESSED", "version", versionOf(model), "generation", generationOf(barrel))));
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
         assertEquals(Certainty.GUESSED, tx.execute(s -> lenses.findById(id).orElseThrow().getMountCertainty()));
 
@@ -110,10 +111,22 @@ class LensCertaintyTest {
         long model = tx.execute(s -> em.createQuery("select m.id from CameraLensModel m where m.sourceKey = :k", Long.class)
                 .setParameter("k", TWO_MOUNT_MODEL).getSingleResult());
         long barrel = mounts.findBySourceKey("mount:barrel").orElseThrow().getId();
-        long id = save(null, new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "CINE")));
+        long id = save(null, new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "CINE",
+                "version", versionOf(model), "generation", generationOf(barrel))));
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
         assertEquals(Certainty.UNKNOWN, tx.execute(s -> lenses.findById(id).orElseThrow().getMountCertainty()),
                 "the entity default, as for rows added through the model's lens table");
+    }
+
+    /** The model's one version (V0030) and the mount's "unknown" generation: required on a lens since A3a-2 (V0031). */
+    private long versionOf(long model) {
+        return tx.execute(s -> em.createQuery("select v.id from CameraLensVersion v where v.model.id = :m", Long.class)
+                .setParameter("m", model).getSingleResult());
+    }
+
+    private long generationOf(long mount) {
+        return tx.execute(s -> em.createQuery("select g.id from CameraLensMountGeneration g where g.mount.id = :m", Long.class)
+                .setParameter("m", mount).getSingleResult());
     }
 
     private long save(Long id, Map<String, Object> values) {

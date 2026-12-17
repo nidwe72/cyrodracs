@@ -54,9 +54,12 @@ class YearRulesTest {
             "companyForm.closedYear", "companyForm.foundedYear",
             "companyNameForm.fromYear", "companyNameForm.toYear",
             "lensForm.fromYear", "lensForm.toYear",
+            "lensGenerationForm.fromYear", "lensGenerationForm.toYear", // A3a-2 (V0031)
             "lensModelForm.fromEarliest", "lensModelForm.fromLatest",
             "lensModelForm.toEarliest", "lensModelForm.toLatest",
-            "lensProducerForm.fromYear", "lensProducerForm.toYear");
+            "lensProducerForm.fromYear", "lensProducerForm.toYear",
+            "lensVersionForm.fromEarliest", "lensVersionForm.fromLatest", // A3a-2 (V0031)
+            "lensVersionForm.toEarliest", "lensVersionForm.toLatest");
 
     private static final int NEXT_YEAR = Year.now().getValue() + 1;
     private static final String RANGE = "Year must be between 1700 and " + NEXT_YEAR + ".";
@@ -73,7 +76,7 @@ class YearRulesTest {
     }
 
     @Test
-    void theAppHasEighteenYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
+    void theAppHasTwentyFourYearPickersEachWithARuleAndTheLockedYearsStayNumbers() {
         Map<String, String> pickers = new TreeMap<>();
         for (DataForm f : store.getAppConfig().getDataForms().values()) {
             if (!appForm(f)) continue;
@@ -131,7 +134,8 @@ class YearRulesTest {
         }
         assertEquals(List.of(), failures, "stored records that break a rule");
         assertEquals(Map.of("cameraLensMount", 2 * 125, "cameraProducer", 2 * 13, "cameraRoleForm", 2 * 13, "companyForm", 2 * 325, "companyNameForm", 2 * 581, "lensForm", 2 * 11296,
-                "lensModelForm", 4 * 7789, "lensProducerForm", 2 * 321), checked, "rule runs per form");
+                "lensModelForm", 4 * 7789, "lensProducerForm", 2 * 321,
+                "lensVersionForm", 4 * 7789, "lensGenerationForm", 2 * 125), checked, "rule runs per form");
     }
 
     // ── the rules on the check path ───────────────────────────────────

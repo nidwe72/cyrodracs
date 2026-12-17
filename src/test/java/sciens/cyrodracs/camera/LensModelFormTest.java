@@ -74,7 +74,7 @@ class LensModelFormTest {
     void theFormElementsAreInMockUpOrder() {
         assertEquals(List.of("producer", "company", "name", "focalKind", "focalFrom", "focalTo", "apertureFrom",
                 "apertureTo", "kind", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing",
-                "datingCertainty", "datingReason", "elements", "groups", "design", "note", "milestone", "lenses"), List.copyOf(form().getElements().keySet()));
+                "datingCertainty", "datingReason", "elements", "groups", "design", "note", "milestone", "versions", "lenses"), List.copyOf(form().getElements().keySet()));
     }
 
     private static List<String> headers(ViewNode view) {
@@ -114,7 +114,8 @@ class LensModelFormTest {
         assertEquals("design", e.get("design").bindingPath());
         assertEquals("lensForm", e.get("lenses").getDataFormRef());
         assertEquals("model", e.get("lenses").getParentReference());
-        assertEquals(4, e.get("lenses").getTableColumns().size());
+        // Version and Generation since A3a-2 (V0031, mock-up MA3A = A)
+        assertEquals(6, e.get("lenses").getTableColumns().size());
     }
 
     @Test

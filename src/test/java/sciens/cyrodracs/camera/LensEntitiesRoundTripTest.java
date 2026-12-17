@@ -179,13 +179,24 @@ class LensEntitiesRoundTripTest {
         model.setName("Twice");
         em.persist(model);
         CameraLensMount mount = mounts.findAll().get(0);
+        // version and generation are required since A3a-2 (V0031, IB)
+        CameraLensVersion version = new CameraLensVersion();
+        version.setModel(model);
+        em.persist(version);
+        CameraLensMountGeneration generation = em.createQuery(
+                "select g from CameraLensMountGeneration g where g.mount = :m", CameraLensMountGeneration.class)
+                .setParameter("m", mount).getResultList().get(0);
         CameraLens first = new CameraLens();
         first.setModel(model);
         first.setMount(mount);
+        first.setVersion(version);
+        first.setGeneration(generation);
         em.persist(first);
         CameraLens second = new CameraLens();
         second.setModel(model);
         second.setMount(mount);
+        second.setVersion(version);
+        second.setGeneration(generation);
         // Identity ids: the insert happens at persist
         RuntimeException e = assertThrows(RuntimeException.class, () -> {
             em.persist(second);

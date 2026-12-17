@@ -33,16 +33,17 @@ public class CameraLens {
 
     /**
      * The version of the model this lens belongs to (V0030; decision LV: the
-     * model link stays until A3c-2). Optional in Java until A3a-2 makes it
-     * required on the form; every stored lens has one.
+     * model link stays until A3c-2). Required (A3a-2, V0031, decision IB):
+     * mandatory on the lens form, which also checks it is a version of the
+     * lens's model (validity rule lensVersionOfModel).
      */
-    @ManyToOne
-    @JoinColumn(name = "version_id")
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "version_id", nullable = false)
     private CameraLensVersion version;
 
-    /** Coupling generation of the mount (V0030, KN: "unknown" when not known); optional in Java until A3a-2. */
-    @ManyToOne
-    @JoinColumn(name = "generation_id")
+    /** Coupling generation of the mount (V0030, KN: "unknown" when not known); required since A3a-2 (V0031, IB). */
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "generation_id", nullable = false)
     private CameraLensMountGeneration generation;
 
     /** Optional addition to the computed name (decision VA); a lens has no name of its own. */

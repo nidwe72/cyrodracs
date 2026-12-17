@@ -95,7 +95,8 @@ class MountAndLensScreensTest {
     @Test
     void theMountFormShowsKindFlangeAndYears() {
         Map<String, DataFormElement> e = form("cameraLensMount").getElements();
-        assertEquals(List.of("name", "producer", "kind", "flangeMm", "fromYear", "toYear"), List.copyOf(e.keySet()));
+        assertEquals(List.of("name", "producer", "kind", "flangeMm", "fromYear", "toYear", "generations"),
+                List.copyOf(e.keySet()), "the generations table since A3a-2 (V0031)");
         assertEquals(DataFormElementType.SELECT, e.get("kind").getType());
         assertTrue(e.get("kind").canWrite());
         assertFalse(e.get("kind").isMandatory(), "a mount may stay without a kind until B2 (IK)");
@@ -152,8 +153,8 @@ class MountAndLensScreensTest {
     @Test
     void theLensFormHasAMandatoryMountAndApplicationArea() {
         Map<String, DataFormElement> e = form("lensForm").getElements();
-        assertEquals(List.of("model", "mount", "applicationArea", "fromYear", "toYear", "mountCertainty"),
-                List.copyOf(e.keySet()));
+        assertEquals(List.of("model", "version", "mount", "generation", "applicationArea", "fromYear", "toYear",
+                "mountCertainty"), List.copyOf(e.keySet()), "version and generation since A3a-2 (V0031)");
         assertTrue(e.get("mount").isMandatory(), "else a lens without mount slips past the unique index (gap 10)");
         DataFormElement area = e.get("applicationArea");
         assertEquals(DataFormElementType.SELECT, area.getType());
@@ -178,15 +179,20 @@ class MountAndLensScreensTest {
         long model = modelId(TWO_MOUNT_MODEL);
         long barrel = mountId("mount:barrel");
 
-        Map<String, Object> noMount = new HashMap<>(Map.of("model", model, "applicationArea", "ENLARGER"));
+        long version = versionOf(model);
+        long generation = generationOf(barrel);
+        Map<String, Object> noMount = new HashMap<>(Map.of("model", model, "applicationArea", "ENLARGER",
+                "version", version));
         assertTrue(assertThrows(IllegalArgumentException.class, () -> save(noMount)).getMessage()
                 .contains("'mount' is mandatory"));
-        Map<String, Object> noArea = new HashMap<>(Map.of("model", model, "mount", barrel));
+        Map<String, Object> noArea = new HashMap<>(Map.of("model", model, "mount", barrel, "version", version,
+                "generation", generation));
         noArea.put("applicationArea", null);
         assertTrue(assertThrows(IllegalArgumentException.class, () -> save(noArea)).getMessage()
                 .contains("'applicationArea' is mandatory"));
 
-        long id = save(new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "ENLARGER")));
+        long id = save(new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "ENLARGER",
+                "version", version, "generation", generation)));
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
         assertEquals(ApplicationArea.ENLARGER, tx.execute(s -> lenses.findById(id).orElseThrow().getApplicationArea()));
 
@@ -196,6 +202,17 @@ class MountAndLensScreensTest {
         d.setValues(new LinkedHashMap<>(Map.of("applicationArea", "CINE")));
         saveService.save(d);
         assertEquals(ApplicationArea.CINE, tx.execute(s -> lenses.findById(id).orElseThrow().getApplicationArea()));
+    }
+
+    /** The model's one version (V0030) and the mount's "unknown" generation: required on a lens since A3a-2 (V0031). */
+    private long versionOf(long model) {
+        return tx.execute(s -> em.createQuery("select v.id from CameraLensVersion v where v.model.id = :m", Long.class)
+                .setParameter("m", model).getSingleResult());
+    }
+
+    private long generationOf(long mount) {
+        return tx.execute(s -> em.createQuery("select g.id from CameraLensMountGeneration g where g.mount.id = :m", Long.class)
+                .setParameter("m", mount).getSingleResult());
     }
 
     private long save(Map<String, Object> values) {
