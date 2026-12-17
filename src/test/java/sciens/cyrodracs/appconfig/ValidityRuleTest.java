@@ -15,7 +15,9 @@ import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
 import sciens.cyrodracs.appconfig.service.DataFormSaveService;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
-import sciens.cyrodracs.camera.CameraLensKind;
+import sciens.cyrodracs.camera.CameraLens;
+import sciens.cyrodracs.camera.CameraLensRepository;
+import sciens.cyrodracs.camera.FocalKind;
 import sciens.cyrodracs.camera.CameraLensModel;
 import sciens.cyrodracs.camera.CameraLensModelRepository;
 import sciens.cyrodracs.expression.EditorEntityBuilder;
@@ -30,12 +32,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Validity rules (FC1, `validity.md` VR), on the test forms e2eValidity
- * (lens models) and e2eValidityParent (lens producers with a table of
- * lens models) from test-config.sql. Model 1 is a WIDE lens (2011–2018,
- * focal 10/10, aperture to 2.8, design 6/5), model 2 a ZOOM (focal
- * 11/27.5, aperture to 5.6), both of producer 187. The year fields bind
- * fromEarliest and toLatest (lens model update A2c). Saved records are put
- * back afterwards.
+ * (lens models), e2eValidityParent (lens producers with a table of lens
+ * models) and e2eLensValidity (lenses) from test-config.sql. Model 1 is a
+ * WIDE lens (2011–2018, design 6/5) of producer 187. The year fields bind
+ * fromEarliest and toLatest (lens model update A2c). The focal part is on
+ * the lens form since lens model update A3b-2 (focal moved to the lens):
+ * lens 1 is UNIFOCAL 10, lens 2 VARIOFOCAL 11–27.5 with largest aperture
+ * tele 5.6. Saved records are put back afterwards.
  */
 @SpringBootTest
 class ValidityRuleTest {
@@ -45,6 +48,7 @@ class ValidityRuleTest {
     @Autowired DataFormEvaluationService evaluation;
     @Autowired EditorEntityBuilder editorEntityBuilder;
     @Autowired CameraLensModelRepository models;
+    @Autowired CameraLensRepository lenses;
     @Autowired ExecutionGraphQlService graphQl;
     @Autowired TransactionTemplate tx;
     @Autowired AppConfigStore store;
@@ -69,11 +73,23 @@ class ValidityRuleTest {
             m.setKind(before.getKind());
             m.setFromEarliest(before.getFromEarliest());
             m.setToLatest(before.getToLatest());
-            m.setFocalMin(before.getFocalMin());
-            m.setFocalMax(before.getFocalMax());
-            m.setApertureMax(before.getApertureMax());
             m.setDesign(before.getDesign());
             models.save(m);
+        }));
+        return before;
+    }
+
+    /** Puts lens {@code id} back as it is now, after the test. */
+    private CameraLens keepLens(long id) {
+        CameraLens before = lenses.findById(id).orElseThrow();
+        undo.add(() -> tx.executeWithoutResult(s -> {
+            CameraLens l = lenses.findById(id).orElseThrow();
+            l.setFocalKind(before.getFocalKind());
+            l.setFromYear(before.getFromYear());
+            l.setFocalMin(before.getFocalMin());
+            l.setFocalMax(before.getFocalMax());
+            l.setLargestApertureTele(before.getLargestApertureTele());
+            lenses.save(l);
         }));
         return before;
     }
@@ -100,6 +116,16 @@ class ValidityRuleTest {
         }
         return out;
     }
+
+    private Map<String, String> checkLens(Long id, Map<String, Object> values) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (ValidityResult r : persistence.check(form(LENS_FORM, id, values))) {
+            assertNull(out.put(r.getElement(), r.getMessage()), "one message per element");
+        }
+        return out;
+    }
+
+    private static final String LENS_FORM = "e2eLensValidity";
 
     private String refusal(DataFormData data) {
         return assertThrows(IllegalArgumentException.class, () -> saveService.save(data)).getMessage();
@@ -165,7 +191,7 @@ class ValidityRuleTest {
         assertEquals(Map.of("e2eVYear", "whole number expected"), check(1L, values("e2eVYear", 19.5)));
         assertEquals(Map.of("e2eVYear", "whole number expected"), check(1L, values("e2eVYear", "19.5")));
         assertEquals(Map.of("e2eVYear", "number too large"), check(1L, values("e2eVYear", "99999999999")));
-        assertEquals(Map.of("e2eVFocalFrom", "number too large"), check(1L, values("e2eVFocalFrom", "1e400")));
+        assertEquals(Map.of("e2eVFocalFrom", "number too large"), checkLens(1L, values("e2eVFocalFrom", "1e400")));
         keep(1L);
         assertEquals("Field 'e2eVYear': whole number expected",
                 refusal(form("e2eValidity", 1L, values("e2eVYear", 19.5))));
@@ -173,9 +199,9 @@ class ValidityRuleTest {
 
     @Test
     void theFormEvaluationKeepsWorkingWithAWrongNumber() {
-        // The record the expressions see leaves the year empty; kind still counts
-        Map<String, ElementState> states = evaluation.evaluate("e2eValidity", 2L, null,
-                Map.of("fromEarliest", "19.5", "kind", "ZOOM"));
+        // The record the expressions see leaves the year empty; the focal kind still counts
+        Map<String, ElementState> states = evaluation.evaluate(LENS_FORM, 1L, null,
+                Map.of("fromYear", "19.5", "focalKind", "VARIOFOCAL"));
         assertTrue(states.get("e2eVFocalTo").isVisible());
         CameraLensModel built = tx.execute(s -> editorEntityBuilder.buildFromFormState(CameraLensModel.class, null,
                 Map.of("fromEarliest", "19.5", "name", "x", "producer", "not a number")));
@@ -188,39 +214,42 @@ class ValidityRuleTest {
 
     @Test
     void aHiddenFieldIsSavedEmptyAndItsMandatoryAndRuleAreSkipped() {
-        keep(2L);
-        // The stored zoom becomes a wide angle: focal to is hidden; it is
+        keepLens(2L);
+        // The stored zoom becomes a prime: focal to is hidden; it is
         // mandatory and its value breaks its rule, yet Save succeeds
-        assertEquals(Map.of(), check(2L, values("e2eVKind", "WIDE", "e2eVFocalTo", 5)));
-        saveService.save(form("e2eValidity", 2L, values("e2eVKind", "WIDE", "e2eVFocalTo", 5)));
-        CameraLensModel m = models.findById(2L).orElseThrow();
-        assertEquals(CameraLensKind.WIDE, m.getKind());
-        assertNull(m.getFocalMax(), "a field that does not apply has no value");
+        assertEquals(Map.of(), checkLens(2L, values("e2eVFocalKind", "UNIFOCAL", "e2eVFocalTo", 5)));
+        saveService.save(form(LENS_FORM, 2L, values("e2eVFocalKind", "UNIFOCAL", "e2eVFocalTo", 5)));
+        CameraLens l = lenses.findById(2L).orElseThrow();
+        assertEquals(FocalKind.UNIFOCAL, l.getFocalKind());
+        assertNull(l.getFocalMax(), "a field that does not apply has no value");
     }
 
     @Test
     void aHiddenFieldIsEmptiedEvenWhenTheFormDoesNotSendIt() {
-        keep(2L);
-        saveService.save(form("e2eValidity", 2L, values("e2eVKind", "TELE")));
-        assertNull(models.findById(2L).orElseThrow().getFocalMax());
+        keepLens(2L);
+        saveService.save(form(LENS_FORM, 2L, values("e2eVFocalKind", "UNKNOWN")));
+        assertNull(lenses.findById(2L).orElseThrow().getFocalMax());
     }
 
     @Test
     void aVisibleMandatoryFieldStillBlocks() {
-        keep(2L);
-        String message = refusal(form("e2eValidity", 2L, values("e2eVKind", "ZOOM", "e2eVFocalTo", null)));
+        keepLens(2L);
+        String message = refusal(form(LENS_FORM, 2L, values("e2eVFocalKind", "RANGE", "e2eVFocalTo", null)));
         assertEquals("Field 'e2eVFocalTo' is mandatory and must not be empty", message);
         assertEquals(Map.of("e2eVFocalTo", "Invalid value"),
-                check(2L, values("e2eVFocalFrom", 30, "e2eVFocalTo", 20)));
+                checkLens(2L, values("e2eVFocalFrom", 30, "e2eVFocalTo", 20)));
     }
 
     @Test
     void aLockedFieldKeepsItsStoredValueAndItsRuleIsSkipped() {
-        CameraLensModel before = keep(1L);
+        CameraLens before = keepLens(2L);
         // e2eVApertureTo is locked and its rule always fails
-        assertEquals(Map.of(), check(1L, values("e2eVApertureTo", 9.9)));
-        saveService.save(form("e2eValidity", 1L, values("e2eVApertureTo", 9.9, "e2eVYear", 2011)));
-        assertEquals(before.getApertureMax(), models.findById(1L).orElseThrow().getApertureMax());
+        assertEquals(Map.of(), checkLens(2L, values("e2eVApertureTo", 9.9)));
+        saveService.save(form(LENS_FORM, 2L, values("e2eVApertureTo", 9.9, "e2eVFromYear", 2011)));
+        CameraLens after = lenses.findById(2L).orElseThrow();
+        assertEquals(5.6, before.getLargestApertureTele());
+        assertEquals(before.getLargestApertureTele(), after.getLargestApertureTele());
+        assertEquals(2011, after.getFromYear());
     }
 
     // ── Rules that cannot decide ─────────────────────────────────────
@@ -318,7 +347,7 @@ class ValidityRuleTest {
 
     @Test
     void theIntegrityCheckReportsAWrongOrMissingExpression() {
-        long element = 100550L; // e2eVFocalFrom, no rule yet
+        long element = 100871L; // e2eVFocalFrom of e2eLensValidity, no rule yet
         undo.add(store::reload);
         long root = store.getAppConfig().getId();
         changes.apply(() -> mutations.addNode(new AddNodeRequest(root, "Expression", "vrScalar", null)));
@@ -333,7 +362,7 @@ class ValidityRuleTest {
                 List.of(new ChildValue("ValidityRule/ValidityExpressionRef", "vrScalar", null))));
         undo.add(() -> changes.apply(() -> mutations.setChildValues(element, null,
                 List.of(new ChildValue("ValidityRule/ValidityExpressionRef", null, null)))));
-        assertNotNull(store.getAppConfig().getDataForms().get("e2eValidity").getElements()
+        assertNotNull(store.getAppConfig().getDataForms().get(LENS_FORM).getElements()
                 .get("e2eVFocalFrom").getValidityRule());
         assertTrue(hasIssue("WRONG_EXPRESSION_KIND", "validity expression 'vrScalar'"), store.getIssues().toString());
 
@@ -345,7 +374,8 @@ class ValidityRuleTest {
 
     @Test
     void theTestConfigurationHasNoIssueOfItsRules() {
-        assertFalse(store.getIssues().stream().anyMatch(i -> i.message().contains("e2eValidity")),
+        assertFalse(store.getIssues().stream().anyMatch(i -> i.message().contains("e2eValidity")
+                        || i.message().contains(LENS_FORM) || i.message().contains("e2eHasFocalRange")),
                 store.getIssues().toString());
     }
 }

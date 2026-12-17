@@ -153,8 +153,9 @@ class MountAndLensScreensTest {
     @Test
     void theLensFormHasAMandatoryMountAndApplicationArea() {
         Map<String, DataFormElement> e = form("lensForm").getElements();
-        assertEquals(List.of("model", "version", "mount", "generation", "applicationArea", "fromYear", "toYear",
-                "mountCertainty"), List.copyOf(e.keySet()), "version and generation since A3a-2 (V0031)");
+        assertEquals(List.of("model", "company", "version", "mount", "generation", "focalKind", "focalFrom", "focalTo",
+                "apertureFrom", "apertureTo", "applicationArea", "fromYear", "toYear", "mountCertainty"),
+                List.copyOf(e.keySet()), "version and generation since A3a-2 (V0031), company and focal since A3b-2 (V0033)");
         assertTrue(e.get("mount").isMandatory(), "else a lens without mount slips past the unique index (gap 10)");
         DataFormElement area = e.get("applicationArea");
         assertEquals(DataFormElementType.SELECT, area.getType());
@@ -170,7 +171,7 @@ class MountAndLensScreensTest {
     @Test
     void theLensesListShowsTheApplicationAreaAfterTheMount() {
         assertEquals(List.of("model.producer.company.name", "model.name", "mount.name", "applicationArea",
-                "model.focalMin", "model.focalMax", "model.apertureMin", "model.apertureMax", "model.kind",
+                "focalKind", "focalMin", "focalMax", "largestApertureWide", "largestApertureTele", "model.kind",
                 "model.fromEarliest", "model.note"), keys(view("lenses")));
     }
 
@@ -218,6 +219,9 @@ class MountAndLensScreensTest {
     private long save(Map<String, Object> values) {
         DataFormData d = new DataFormData();
         d.setDataFormCode("lensForm");
+        // focal kind: mandatory on the lens form since A3b-2 (V0033)
+        values = new java.util.HashMap<>(values);
+        values.putIfAbsent("focalKind", "UNKNOWN");
         d.setValues(values);
         return saveService.save(d).getEntityId();
     }

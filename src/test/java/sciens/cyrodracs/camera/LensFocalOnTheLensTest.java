@@ -137,6 +137,8 @@ class LensFocalOnTheLensTest {
     private DataFormData data(Long id, Map<String, Object> values) {
         Map<String, Object> v = new HashMap<>(values);
         v.remove("id");
+        // focal kind: mandatory on the lens form since A3b-2 (V0033)
+        if (id == null) v.putIfAbsent("focalKind", "UNKNOWN");
         DataFormData d = new DataFormData();
         d.setDataFormCode("lensForm");
         d.setEntityId(id);

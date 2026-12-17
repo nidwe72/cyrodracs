@@ -133,6 +133,8 @@ class LensCertaintyTest {
         DataFormData d = new DataFormData();
         d.setDataFormCode("lensForm");
         d.setEntityId(id);
+        // focal kind: mandatory on the lens form since A3b-2 (V0033)
+        if (id == null) values.putIfAbsent("focalKind", "UNKNOWN");
         d.setValues(values);
         return saveService.save(d).getEntityId();
     }

@@ -189,7 +189,8 @@ class LensConfigurationTest {
         long barrel = mountId("mount:barrel");
         // version and generation are required since A3a-2 (V0031, IB; review 10)
         data.setValues(new LinkedHashMap<>(Map.of("model", forged, "mount", barrel, "fromYear", 2025,
-                "version", versionOf(model), "generation", generationOf(barrel))));
+                "version", versionOf(model), "generation", generationOf(barrel),
+                "focalKind", "UNKNOWN"))); // focal kind: mandatory on the lens form since A3b-2 (V0033)
         data.setParent(new ParentLink("lensModelForm", "lenses", model));
         long id = saveService.save(data).getEntityId();
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
@@ -210,8 +211,7 @@ class LensConfigurationTest {
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensModelForm");
         data.setValues(new LinkedHashMap<>(Map.of("producer", lensProducerOf("maker:astro-berlin"),
-                "name", "e2e-model-" + System.nanoTime(), "fromEarliest", 2024, "toOngoing", true, "datingCertainty", "GUESSED",
-                "focalKind", "UNIFOCAL", "focalFrom", 50)));
+                "name", "e2e-model-" + System.nanoTime(), "fromEarliest", 2024, "toOngoing", true, "datingCertainty", "GUESSED")));
         data.setPendingChildren(new ArrayList<>(List.of(pendingVersion("I"), pendingVersion("II"))));
         long model = saveService.save(data).getEntityId();
         undo.add(() -> tx.executeWithoutResult(s -> {
@@ -241,7 +241,8 @@ class LensConfigurationTest {
                 .setParameter("m", model).getSingleResult());
         DataFormData lens = new DataFormData();
         lens.setDataFormCode("lensForm");
-        lens.setValues(new LinkedHashMap<>(Map.of("mount", m42, "version", version, "generation", generationOf(m42))));
+        lens.setValues(new LinkedHashMap<>(Map.of("mount", m42, "version", version, "generation", generationOf(m42),
+                "focalKind", "UNKNOWN"))); // focal kind: mandatory on the lens form since A3b-2 (V0033)
         lens.setParent(new ParentLink("lensModelForm", "lenses", model));
         long id = saveService.save(lens).getEntityId();
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
@@ -255,8 +256,7 @@ class LensConfigurationTest {
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensModelForm");
         data.setValues(new LinkedHashMap<>(Map.of("producer", lensProducerOf("maker:astro-berlin"),
-                "name", "e2e-model-" + System.nanoTime(), "datingCertainty", "GUESSED",
-                "focalKind", "UNIFOCAL", "focalFrom", 50)));
+                "name", "e2e-model-" + System.nanoTime(), "datingCertainty", "GUESSED")));
         PendingChild child = new PendingChild();
         child.setDataFormCode("lensForm");
         child.setSourceElementCode("lenses");

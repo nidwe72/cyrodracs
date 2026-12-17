@@ -26,7 +26,9 @@ public class CameraLensModel {
     /**
      * One, a range or several focal lengths (L17.8). The old text columns
      * {@code focal} and {@code aperture} stay in the table until the topic
-     * "Lens model update" but are no longer mapped (CW51A N8).
+     * "Lens model update" but are no longer mapped (CW51A N8). Since A3b-2
+     * (V0033) focal and aperture are edited on the lens; these five fields
+     * are on no screen and go in A3c-1 (V0034).
      */
     @Enumerated(EnumType.STRING)
     @Column(name = "focal_kind")

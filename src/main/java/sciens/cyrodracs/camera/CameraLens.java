@@ -73,7 +73,9 @@ public class CameraLens {
 
     /**
      * One, a range or several focal lengths (decisions KF, FK; V0032, copied
-     * from the model). The model's focal fields stay until A3b-2 / A3c-1.
+     * from the model). Edited on the lens form since A3b-2 (V0033: the
+     * V0019 block, rules lensHasFocalRange, lensFocalFromValid ...); the
+     * model's focal fields are no longer on a screen and go in A3c-1.
      */
     @Enumerated(EnumType.STRING)
     @Column(name = "focal_kind")

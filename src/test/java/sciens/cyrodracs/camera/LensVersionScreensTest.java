@@ -202,6 +202,9 @@ class LensVersionScreensTest {
     private long save(Map<String, Object> values) {
         DataFormData d = new DataFormData();
         d.setDataFormCode("lensForm");
+        // focal kind: mandatory on the lens form since A3b-2 (V0033)
+        values = new java.util.HashMap<>(values);
+        values.putIfAbsent("focalKind", "UNKNOWN");
         d.setValues(values);
         return saveService.save(d).getEntityId();
     }
