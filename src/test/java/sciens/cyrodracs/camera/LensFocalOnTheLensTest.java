@@ -132,6 +132,30 @@ class LensFocalOnTheLensTest {
         assertEquals(0, count("select count(*) from sqlite_master where name = 'uk_camera_lens_model_mount_area'"));
     }
 
+    /**
+     * The key columns are NOT NULL in the database, not only in Java (V0038,
+     * review finding F2): an empty version or generation would be distinct in
+     * {@code uk_camera_lens_key} and let duplicates past it. The table rebuild
+     * kept every index.
+     */
+    @Test
+    void theLensKeyColumnsAreNotNullInTheDatabase() {
+        for (String c : List.of("version_id", "generation_id", "focal_kind")) {
+            assertEquals(1L, count("select \"notnull\" from pragma_table_info('camera_lens') where name = '" + c + "'"),
+                    c + " NOT NULL (V0038)");
+        }
+        assertEquals(5L, count("select count(*) from sqlite_master where type = 'index' and tbl_name = 'camera_lens'"
+                + " and name in ('idx_camera_lens_mount', 'uk_camera_lens_source_key', 'idx_camera_lens_version',"
+                + " 'idx_camera_lens_generation', 'uk_camera_lens_key')"));
+        Long id = ((Number) single("select min(id) from camera_lens")).longValue();
+        RuntimeException e = assertThrows(RuntimeException.class, () -> tx.executeWithoutResult(s ->
+                em.createNativeQuery("update camera_lens set generation_id = null where id = " + id).executeUpdate()));
+        StringBuilder messages = new StringBuilder();
+        for (Throwable t = e; t != null; t = t.getCause()) messages.append(t.getMessage()).append(" | ");
+        assertTrue(messages.toString().contains("NOT NULL constraint failed: camera_lens.generation_id"),
+                messages.toString());
+    }
+
     // ── saving through lensForm ───────────────────────────────────
 
     private Map<String, Object> keyOf(String modelKey, String area) {

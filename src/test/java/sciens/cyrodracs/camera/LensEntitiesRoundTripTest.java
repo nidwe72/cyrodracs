@@ -199,6 +199,7 @@ class LensEntitiesRoundTripTest {
             l.setVersion(version);
             l.setGeneration(generation);
             l.setFocalMin(focal);
+            l.setFocalKind(FocalKind.UNIFOCAL);   // NOT NULL since V0038 (review F2)
             return l;
         };
         em.persist(lens.apply(null));
