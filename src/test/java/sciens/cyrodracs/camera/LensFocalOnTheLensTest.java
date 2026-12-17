@@ -110,7 +110,7 @@ class LensFocalOnTheLensTest {
     void aZoomLensReadsItsFocalAndAperturesThroughTheEntity() {
         tx.executeWithoutResult(s -> {
             CameraLens lens = em.createQuery(
-                    "select l from CameraLens l where l.model.sourceKey = :k", CameraLens.class)
+                    "select l from CameraLens l where l.version.model.sourceKey = :k", CameraLens.class)
                     .setParameter("k", "lens:contax-tvs-vario-sonnar-28-56mm-f3.5-6.5-1993").getSingleResult();
             assertEquals(FocalKind.VARIOFOCAL, lens.getFocalKind());
             assertEquals(28.0, lens.getFocalMin());
@@ -136,12 +136,11 @@ class LensFocalOnTheLensTest {
 
     private Map<String, Object> keyOf(String modelKey, String area) {
         return tx.execute(s -> {
-            CameraLens l = em.createQuery("select l from CameraLens l where l.model.sourceKey = :k"
+            CameraLens l = em.createQuery("select l from CameraLens l where l.version.model.sourceKey = :k"
                             + " and l.applicationArea = :a", CameraLens.class)
                     .setParameter("k", modelKey).setParameter("a", ApplicationArea.valueOf(area)).getSingleResult();
             Map<String, Object> v = new HashMap<>();
             v.put("id", l.getId());
-            v.put("model", l.getModel().getId());
             v.put("version", l.getVersion().getId());
             v.put("mount", l.getMount().getId());
             v.put("generation", l.getGeneration().getId());

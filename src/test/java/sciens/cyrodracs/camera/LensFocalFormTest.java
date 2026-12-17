@@ -88,8 +88,9 @@ class LensFocalFormTest {
         assertEquals("largestApertureWide", e.get("apertureFrom").bindingPath());
         assertEquals("largestApertureTele", e.get("apertureTo").bindingPath());
         assertFalse(e.get("company").isEditable(), "the read-only element of the chain (N5)");
-        assertEquals("model.producer.company.name", e.get("company").bindingPath());
-        assertEquals(List.of("model", "focalKind"), List.copyOf(e.get("company").getReloadOnChangeOf()));
+        assertEquals("version.model.producer.company.name", e.get("company").bindingPath(),
+                "through the version since A3c-2 (V0035)");
+        assertEquals(List.of("version", "focalKind"), List.copyOf(e.get("company").getReloadOnChangeOf()));
         assertEquals(List.of("company"), List.copyOf(e.get("focalTo").getReloadOnChangeOf()));
         assertEquals(List.of("company"), List.copyOf(e.get("apertureTo").getReloadOnChangeOf()));
         assertEquals("lensHasFocalRange", e.get("focalTo").getVisibilityRule().getExpressionRef());
@@ -120,9 +121,9 @@ class LensFocalFormTest {
 
     @Test
     void theCompanyOfANewLensStaysShownWhenTheFocalKindChanges() {
-        long model = lenses.findById(ZOOM).orElseThrow().getModel().getId();
+        long version = lenses.findById(ZOOM).orElseThrow().getVersion().getId();
         Map<String, ElementState> s = evaluation.evaluate("lensForm", null, "focalKind",
-                Map.of("model", String.valueOf(model), "focalKind", "UNIFOCAL"));
+                Map.of("version", String.valueOf(version), "focalKind", "UNIFOCAL"));
         assertEquals("Sony", s.get("company").getValue());
     }
 
@@ -162,7 +163,6 @@ class LensFocalFormTest {
             CameraLens prime = lenses.findById(PRIME).orElseThrow();
             long barrel = em.createQuery("select m.id from CameraLensMount m where m.sourceKey = 'mount:barrel'",
                     Long.class).getSingleResult();
-            values.put("model", prime.getModel().getId());
             values.put("version", prime.getVersion().getId());
             values.put("mount", barrel);
             values.put("generation", em.createQuery(

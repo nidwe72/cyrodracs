@@ -57,8 +57,8 @@ class LensListTest {
         assertEquals(11296, first.totalCount());
         assertEquals(25, first.items().size());
         Map<String, Object> row = first.items().get(0);
-        assertEquals("7Artisans", row.get("model.producer.company.name"), row.toString());
-        assertTrue(row.containsKey("model.name") && row.containsKey("mount.name") && row.containsKey("model.fromEarliest"),
+        assertEquals("7Artisans", row.get("version.model.producer.company.name"), row.toString());
+        assertTrue(row.containsKey("version.model.name") && row.containsKey("mount.name") && row.containsKey("version.model.fromEarliest"),
                 row.toString());
         ViewDataService.PagedResult last = viewData.getDataPaged("lenses", 11296 / 25, 25);
         assertEquals(11296 % 25, last.items().size());
@@ -67,7 +67,7 @@ class LensListTest {
     @Test
     void theListFiltersByProducerAndSortsByMount() {
         ViewDataService.PagedResult leitz = viewData.getDataPaged("lenses", 0, 300,
-                compare("model.producer.company.name", FilterOperator.EQUALS, "Leitz"),
+                compare("version.model.producer.company.name", FilterOperator.EQUALS, "Leitz"),
                 List.of(sort("mount.name", SortDirection.ASC)));
         assertEquals(246, leitz.totalCount());
         List<String> shown = leitz.items().stream().map(r -> Objects.toString(r.get("mount.name"), "")).toList();
@@ -88,14 +88,16 @@ class LensListTest {
 
     @Test
     @Transactional(readOnly = true)
-    void aLensCreatedFromTheListChoosesItsModelBySearching() {
-        Map<String, ElementState> states = evaluation.evaluate("lensForm", null, null, Map.of());
-        assertTrue(states.get("model").isSearchable());
-        assertEquals(7789L, states.get("model").getTotalCount());
-        var narrowed = selects.candidatesFor("lensForm", "model", null, Map.of(), "summilux", null);
-        assertTrue(narrowed.getTotalCount() > 0 && narrowed.getTotalCount() < 100, "typing narrows: " + narrowed.getTotalCount());
-        assertTrue(narrowed.getItems().stream().allMatch(o -> o.getLabel().toLowerCase().contains("summilux")),
-                narrowed.getItems().toString());
+    void theListHasNoPlusAndTheLensShowsItsModelThroughTheVersion() {
+        // A3c-2 (V0035, VS): no "+" on the list (MountAndLensScreensTest); the model is read-only text
+        long lens = lenses.findAll().get(0).getId();
+        Map<String, ElementState> states = evaluation.evaluate("lensForm", lens, null, Map.of());
+        String model = lenses.findById(lens).orElseThrow().getVersion().getModel().getName();
+        assertEquals(model, states.get("model").getValue(), "read-only text version.model.name");
+        assertFalse(states.get("model").isSearchable());
+        // the version select offers the versions of the model of the lens's version, none without a version
+        assertEquals(1, selects.candidatesFor("lensForm", "version", lens, Map.of(), null, null).getTotalCount());
+        assertEquals(0, selects.candidatesFor("lensForm", "version", null, Map.of(), null, null).getTotalCount());
     }
 
     @Test

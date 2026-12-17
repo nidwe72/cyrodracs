@@ -170,9 +170,11 @@ class MountAndLensScreensTest {
 
     @Test
     void theLensesListShowsTheApplicationAreaAfterTheMount() {
-        assertEquals(List.of("model.producer.company.name", "model.name", "mount.name", "applicationArea",
-                "focalKind", "focalMin", "focalMax", "largestApertureWide", "largestApertureTele", "model.kind",
-                "model.fromEarliest", "model.note"), keys(view("lenses")));
+        assertEquals(List.of("version.model.producer.company.name", "version.model.name", "mount.name",
+                "applicationArea", "focalKind", "focalMin", "focalMax", "largestApertureWide", "largestApertureTele",
+                "version.model.kind", "version.model.fromEarliest", "version.model.note"), keys(view("lenses")),
+                "through the version since A3c-2 (V0035)");
+        assertFalse(view("lenses").isAllowAdd(), "no \"+\": a new lens is added in its version's lens table (VS)");
     }
 
     @Test
@@ -182,17 +184,17 @@ class MountAndLensScreensTest {
 
         long version = versionOf(model);
         long generation = generationOf(barrel);
-        Map<String, Object> noMount = new HashMap<>(Map.of("model", model, "applicationArea", "ENLARGER",
+        Map<String, Object> noMount = new HashMap<>(Map.of("applicationArea", "ENLARGER",
                 "version", version));
         assertTrue(assertThrows(IllegalArgumentException.class, () -> save(noMount)).getMessage()
                 .contains("'mount' is mandatory"));
-        Map<String, Object> noArea = new HashMap<>(Map.of("model", model, "mount", barrel, "version", version,
+        Map<String, Object> noArea = new HashMap<>(Map.of("mount", barrel, "version", version,
                 "generation", generation));
         noArea.put("applicationArea", null);
         assertTrue(assertThrows(IllegalArgumentException.class, () -> save(noArea)).getMessage()
                 .contains("'applicationArea' is mandatory"));
 
-        long id = save(new HashMap<>(Map.of("model", model, "mount", barrel, "applicationArea", "ENLARGER",
+        long id = save(new HashMap<>(Map.of("mount", barrel, "applicationArea", "ENLARGER",
                 "version", version, "generation", generation)));
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
         assertEquals(ApplicationArea.ENLARGER, tx.execute(s -> lenses.findById(id).orElseThrow().getApplicationArea()));

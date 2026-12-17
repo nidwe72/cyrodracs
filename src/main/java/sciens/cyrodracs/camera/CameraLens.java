@@ -15,7 +15,6 @@ import jakarta.persistence.*;
 @Entity
 @Table(name = "CAMERA_LENS",
         indexes = {
-                @Index(name = "idx_camera_lens_model", columnList = "model_id"),
                 @Index(name = "idx_camera_lens_mount", columnList = "mount_id"),
                 @Index(name = "idx_camera_lens_version", columnList = "version_id"),
                 @Index(name = "idx_camera_lens_generation", columnList = "generation_id")},
@@ -27,20 +26,16 @@ public class CameraLens {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(optional = false)
-    @JoinColumn(name = "model_id", nullable = false)
-    private CameraLensModel model;
-
     /** Empty only on a record made in the UI; the stored lenses with an unknown mount are on "Unknown mount" (V0024). */
     @ManyToOne
     @JoinColumn(name = "mount_id")
     private CameraLensMount mount;
 
     /**
-     * The version of the model this lens belongs to (V0030; decision LV: the
-     * model link stays until A3c-2). Required (A3a-2, V0031, decision IB):
-     * mandatory on the lens form, which also checks it is a version of the
-     * lens's model (validity rule lensVersionOfModel).
+     * The version this lens belongs to (V0030), and through it the model:
+     * the lens's own model link was dropped in A3c-2 (V0035, decision LV),
+     * paths read {@code version.model.*}. Required (A3a-2, V0031, decision
+     * IB); a new lens is added in its version's lens table (decision VS).
      */
     @ManyToOne(optional = false)
     @JoinColumn(name = "version_id", nullable = false)
@@ -103,9 +98,6 @@ public class CameraLens {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
-
-    public CameraLensModel getModel() { return model; }
-    public void setModel(CameraLensModel model) { this.model = model; }
 
     public CameraLensMount getMount() { return mount; }
     public void setMount(CameraLensMount mount) { this.mount = mount; }

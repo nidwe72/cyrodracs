@@ -204,7 +204,8 @@ class LensModelDatingFormTest {
     void theModelCaptionShowsTheEarliestFromYear() {
         EntityRenderer caption = store.getAppConfig().getEntityRenderers().get("lensModelCaption");
         assertEquals(List.of("name", "fromEarliest"), caption.getSortFields().stream().map(SortField::getField).toList());
-        var hits = selects.candidatesFor("lensForm", "model", null, Map.of(), "Elmarit-R 35 mm f/2,8", null);
+        // the model select is on the version form since A3c-2 (V0035)
+        var hits = selects.candidatesFor("lensVersionForm", "model", null, Map.of(), "Elmarit-R 35 mm f/2,8", null);
         assertTrue(hits.getItems().stream().anyMatch(o -> o.getLabel().equals("Elmarit-R 35 mm f/2,8 (1964)")),
                 hits.getItems().toString());
     }

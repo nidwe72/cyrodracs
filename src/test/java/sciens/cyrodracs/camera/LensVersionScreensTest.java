@@ -104,6 +104,10 @@ class LensVersionScreensTest {
         DataFormElement lensTable = e.get("lenses");
         assertEquals(List.of("Version", "Mount", "Generation", "From", "To", "Certainty"), headers(lensTable));
         assertEquals(List.of("version", "mount", "generation", "fromYear", "toYear", "mountCertainty"), keys(lensTable));
+        // a read-only overview since A3c-2 (V0035, IL): through version.model, no row form, so no "+"
+        assertEquals("version.model", lensTable.getParentReference());
+        assertNull(lensTable.getDataFormRef());
+        assertEquals("lensesOfModel", lensTable.getEntityProviderRef());
     }
 
     @Test
@@ -111,13 +115,24 @@ class LensVersionScreensTest {
         DataForm f = form("lensVersionForm");
         assertEquals("CAMERA_LENS_VERSION", f.getEntity().name());
         assertEquals(List.of("model", "name", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest",
-                "toOngoing", "datingCertainty", "datingReason", "note"), List.copyOf(f.getElements().keySet()));
+                "toOngoing", "datingCertainty", "datingReason", "note", "lenses"), List.copyOf(f.getElements().keySet()));
         Map<String, DataFormElement> e = f.getElements();
         assertTrue(e.get("model").isMandatory());
         assertFalse(e.get("name").isMandatory(), "VN: the name is optional");
         assertTrue(e.get("datingCertainty").isMandatory());
         assertEquals(DataFormElementType.TEXTAREA, e.get("note").getType());
         assertEquals("lensVersionToLatestValid", e.get("toLatest").getValidityRule().getExpressionRef());
+        // lenses are added and edited here since A3c-2 (V0035, IL, VS)
+        DataFormElement lenses = e.get("lenses");
+        assertEquals(DataFormElementType.GRID, lenses.getType());
+        assertEquals("version", lenses.getParentReference());
+        assertEquals("lensForm", lenses.getDataFormRef());
+        assertTrue(lenses.isAllowAdd());
+        assertEquals(List.of("Mount", "Generation", "Focal from", "Focal to", "From", "To", "Certainty"), headers(lenses));
+        assertEquals(List.of("mount", "generation", "focalMin", "focalMax", "fromYear", "toYear", "mountCertainty"),
+                keys(lenses));
+        assertTrue(store.getIssues().stream().noneMatch(i -> i.toString().contains("lensVersionForm")
+                || i.toString().contains("lensModelForm")), store.getIssues().toString());
     }
 
     @Test
@@ -137,8 +152,9 @@ class LensVersionScreensTest {
         DataFormElement version = e.get("version");
         assertEquals(DataFormElementType.ENTITY_SELECT, version.getType());
         assertTrue(version.isMandatory(), "IB");
-        assertEquals(List.of("model"), version.getReloadOnChangeOf());
-        assertEquals("lensVersionOfModel", version.getValidityRule().getExpressionRef());
+        // A3c-2 (V0035): no model on the lens, so no reload on it and no rule "version of the lens's model"
+        assertEquals(List.of(), version.getReloadOnChangeOf());
+        assertNull(version.getValidityRule());
         DataFormElement generation = e.get("generation");
         assertTrue(generation.isMandatory(), "IB");
         assertEquals(List.of("mount"), generation.getReloadOnChangeOf());
@@ -184,11 +200,13 @@ class LensVersionScreensTest {
     @Test
     void theSelectsOfferOnlyTheVersionsOfTheModelAndTheGenerationsOfTheMount() {
         long model = modelId(TWO_MOUNT_MODEL);
-        var versions = selects.candidatesFor("lensForm", "version", null, Map.of("model", String.valueOf(model)), null, null);
+        // since A3c-2 (V0035) by the model of the lens's version
+        var versions = selects.candidatesFor("lensForm", "version", null,
+                Map.of("version", String.valueOf(versionOf(model))), null, null);
         assertEquals(1, versions.getTotalCount());
         assertEquals(String.valueOf(versionOf(model)), String.valueOf(versions.getItems().get(0).getId()));
         assertEquals(0, selects.candidatesFor("lensForm", "version", null, Map.of(), null, null).getTotalCount(),
-                "nothing without a model");
+                "nothing without a version");
         long m42 = mountId("mount:m42");
         var generations = selects.candidatesFor("lensForm", "generation", null, Map.of("mount", String.valueOf(m42)), null, null);
         assertEquals(1, generations.getTotalCount());
@@ -210,12 +228,12 @@ class LensVersionScreensTest {
     }
 
     @Test
-    void aNewLensNeedsAVersionOfItsModelAndAGenerationOfItsMount() {
+    void aNewLensNeedsAVersionAndAGenerationOfItsMount() {
         long model = modelId(TWO_MOUNT_MODEL);
         long barrel = mountId("mount:barrel");
         long version = versionOf(model);
         long generation = generationOf(barrel);
-        Map<String, Object> base = Map.of("model", model, "mount", barrel, "applicationArea", "CINE");
+        Map<String, Object> base = Map.of("mount", barrel, "applicationArea", "CINE");
 
         Map<String, Object> noVersion = new HashMap<>(base);
         noVersion.put("generation", generation);
@@ -225,12 +243,6 @@ class LensVersionScreensTest {
         noGeneration.put("version", version);
         assertTrue(assertThrows(IllegalArgumentException.class, () -> save(noGeneration)).getMessage()
                 .contains("'generation' is mandatory"));
-
-        Map<String, Object> otherVersion = new HashMap<>(base);
-        otherVersion.put("version", versionOf(modelId(OTHER_MODEL)));
-        otherVersion.put("generation", generation);
-        String message = assertThrows(RuntimeException.class, () -> save(otherVersion)).getMessage();
-        assertTrue(message.contains("The version must belong to the lens's model."), message);
 
         Map<String, Object> otherGeneration = new HashMap<>(base);
         otherGeneration.put("version", version);
@@ -250,16 +262,13 @@ class LensVersionScreensTest {
     }
 
     @Test
-    void aLensAddedInTheModelsTableChoosesAVersionOfThatModel() {
+    void theModelsLensTableIsAReadOnlyOverviewThroughTheVersion() {
+        // A3c-2 (V0035, IL): rows by version.model; a dotted reference without "+" is accepted (G9.6)
         long model = modelId(TWO_MOUNT_MODEL);
-        long barrel = mountId("mount:barrel");
-        DataFormData d = new DataFormData();
-        d.setDataFormCode("lensForm");
-        d.setValues(new LinkedHashMap<>(Map.of("mount", barrel, "applicationArea", "CINE",
-                "version", versionOf(modelId(OTHER_MODEL)), "generation", generationOf(barrel))));
-        d.setParent(new ParentLink("lensModelForm", "lenses", model));
-        String message = assertThrows(RuntimeException.class, () -> saveService.save(d)).getMessage();
-        assertTrue(message.contains("The version must belong to the lens's model."), message);
+        assertEquals(3, grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50).totalCount());
+        assertEquals(3, grids.getGridData("lensVersionForm", "lenses", versionOf(model), Map.of(), 0, 50).totalCount());
+        assertTrue(store.getIssues().stream().noneMatch(i -> i.code().startsWith("PARENT_REFERENCE")),
+                store.getIssues().toString());
     }
 
     @Test

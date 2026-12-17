@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.DataFormData;
+import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.ElementState;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
@@ -130,19 +131,25 @@ class LensConfigurationTest {
 
     @Test
     @Transactional(readOnly = true)
-    void theModelAndMountSelectsOfTheLensFormAreSearchable() {
+    void theMountSelectOfTheLensFormAndTheModelSelectOfTheVersionFormAreSearchable() {
         Map<String, ElementState> states = evaluation.evaluate("lensForm", null, null, Map.of());
-        assertTrue(states.get("model").isSearchable());
-        assertEquals(7789L, states.get("model").getTotalCount());
         assertTrue(states.get("mount").isSearchable());
         assertEquals(125L, states.get("mount").getTotalCount());
+        // the lens form has no model select since A3c-2 (V0035): the model is read-only text through the
+        // version; the model select (allLensModels, lensModelCaption) is on the version form
+        assertEquals(DataFormElementType.INPUT_STRING,
+                store.getAppConfig().getDataForms().get("lensForm").getElements().get("model").getType());
+        Map<String, ElementState> version = evaluation.evaluate("lensVersionForm", null, null, Map.of());
+        assertTrue(version.get("model").isSearchable());
+        assertEquals(7789L, version.get("model").getTotalCount());
 
-        var telastan = selects.candidatesFor("lensForm", "model", null, Map.of(), "telastan", null);
+        var telastan = selects.candidatesFor("lensVersionForm", "model", null, Map.of(), "telastan", null);
         assertEquals(4, telastan.getTotalCount());
         assertTrue(telastan.getItems().stream().anyMatch(o -> o.getLabel().matches("Telastan .* \\(\\d{4}\\)")),
                 "the model label shows the from earliest year (A2c): " + telastan.getItems());
         // the producer's company is a search field too
-        assertEquals(34, selects.candidatesFor("lensForm", "model", null, Map.of(), "astro-berlin", null).getTotalCount());
+        assertEquals(34, selects.candidatesFor("lensVersionForm", "model", null, Map.of(), "astro-berlin", null)
+                .getTotalCount());
     }
 
     @Test
@@ -181,25 +188,29 @@ class LensConfigurationTest {
     }
 
     @Test
-    void aNewLensGetsItsModelFromTheServerAndAForgedValueIsIgnored() {
+    void aNewLensGetsItsVersionFromTheServerAndAForgedValueIsIgnored() {
+        // A3c-2 (V0035, VS): a lens is added in its version's lens table; the lens has no model of its own
         long model = modelId(TWO_MOUNT_MODEL);
-        long forged = modelId(NO_MOUNT_MODEL);
+        long forged = versionOf(modelId(NO_MOUNT_MODEL));
+        long version = versionOf(model);
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensForm");
         long barrel = mountId("mount:barrel");
-        // version and generation are required since A3a-2 (V0031, IB; review 10)
-        data.setValues(new LinkedHashMap<>(Map.of("model", forged, "mount", barrel, "fromYear", 2025,
-                "version", versionOf(model), "generation", generationOf(barrel),
+        data.setValues(new LinkedHashMap<>(Map.of("version", forged, "mount", barrel, "fromYear", 2025,
+                "generation", generationOf(barrel),
                 "focalKind", "UNKNOWN"))); // focal kind: mandatory on the lens form since A3b-2 (V0033)
-        data.setParent(new ParentLink("lensModelForm", "lenses", model));
+        data.setParent(new ParentLink("lensVersionForm", "lenses", version));
         long id = saveService.save(data).getEntityId();
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
         tx.executeWithoutResult(s -> {
             CameraLens lens = lenses.findById(id).orElseThrow();
-            assertEquals(model, lens.getModel().getId());
+            assertEquals(version, lens.getVersion().getId());
+            assertEquals(model, lens.getVersion().getModel().getId());
             assertEquals("Barrel", lens.getMount().getName());
             assertEquals(2025, lens.getFromYear());
         });
+        // the model's read-only overview (parent reference version.model) shows it too
+        assertEquals(4, grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50).totalCount());
     }
 
     @Test
@@ -234,16 +245,16 @@ class LensConfigurationTest {
             assertEquals(Boolean.TRUE, saved.getToOngoing());
         });
 
-        // a lens is then added in the model's lens table, with one of its versions
+        // a lens is then added in the lens table of one of its versions (A3c-2, VS)
         long m42 = mountId("mount:m42");
         long version = tx.execute(s -> em.createQuery(
                 "select v.id from CameraLensVersion v where v.model.id = :m and v.name = 'II'", Long.class)
                 .setParameter("m", model).getSingleResult());
         DataFormData lens = new DataFormData();
         lens.setDataFormCode("lensForm");
-        lens.setValues(new LinkedHashMap<>(Map.of("mount", m42, "version", version, "generation", generationOf(m42),
+        lens.setValues(new LinkedHashMap<>(Map.of("mount", m42, "generation", generationOf(m42),
                 "focalKind", "UNKNOWN"))); // focal kind: mandatory on the lens form since A3b-2 (V0033)
-        lens.setParent(new ParentLink("lensModelForm", "lenses", model));
+        lens.setParent(new ParentLink("lensVersionForm", "lenses", version));
         long id = saveService.save(lens).getEntityId();
         undo.add(() -> tx.executeWithoutResult(s -> lenses.deleteById(id)));
         GridDataService.GridPagedResult lensRows = grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50);
@@ -251,22 +262,46 @@ class LensConfigurationTest {
     }
 
     @Test
-    void aPendingLensWithoutVersionAndGenerationIsRefused() {
+    void aNewVersionIsSavedWithItsPendingLensAndAPendingLensWithoutGenerationIsRefused() {
+        // A3c-2 (V0035): lenses are added in the version form's lens table, also before the version is saved
+        long model = modelId(TWO_MOUNT_MODEL);
+        long m42 = mountId("mount:m42");
         long before = lenses.count();
+        Long versionsBefore = tx.execute(s -> em.createQuery("select count(v) from CameraLensVersion v", Long.class)
+                .getSingleResult());
+
+        DataFormData bad = newVersionWithPendingLens(model, Map.of("mount", m42, "focalKind", "UNKNOWN"));
+        RuntimeException e = assertThrows(RuntimeException.class, () -> saveService.save(bad));
+        assertTrue(String.valueOf(e.getMessage()).contains("'generation' is mandatory"), e.getMessage());
+        assertEquals(before, lenses.count());
+        assertEquals((Long) versionsBefore, tx.execute(s -> em.createQuery("select count(v) from CameraLensVersion v",
+                Long.class).getSingleResult()), "nothing saved");
+
+        DataFormData ok = newVersionWithPendingLens(model,
+                Map.of("mount", m42, "generation", generationOf(m42), "focalKind", "UNKNOWN"));
+        long version = saveService.save(ok).getEntityId();
+        undo.add(() -> tx.executeWithoutResult(s -> {
+            em.createQuery("delete from CameraLens l where l.version.id = :v").setParameter("v", version)
+                    .executeUpdate();
+            em.createQuery("delete from CameraLensVersion v where v.id = :v").setParameter("v", version)
+                    .executeUpdate();
+        }));
+        GridDataService.GridPagedResult rows = grids.getGridData("lensVersionForm", "lenses", version, Map.of(), 0, 50);
+        assertEquals(List.of("M42"), rows.items().stream().map(r -> (String) r.get("mount")).toList());
+        assertEquals(before + 1, lenses.count());
+    }
+
+    private DataFormData newVersionWithPendingLens(long model, Map<String, Object> lens) {
         DataFormData data = new DataFormData();
-        data.setDataFormCode("lensModelForm");
-        data.setValues(new LinkedHashMap<>(Map.of("producer", lensProducerOf("maker:astro-berlin"),
-                "name", "e2e-model-" + System.nanoTime(), "datingCertainty", "GUESSED")));
+        data.setDataFormCode("lensVersionForm");
+        data.setValues(new LinkedHashMap<>(Map.of("model", model, "name", "e2e-" + System.nanoTime(),
+                "datingCertainty", "UNKNOWN")));
         PendingChild child = new PendingChild();
         child.setDataFormCode("lensForm");
         child.setSourceElementCode("lenses");
-        child.setValues(new LinkedHashMap<>(Map.of("mount", mountId("mount:m42"))));
+        child.setValues(new LinkedHashMap<>(lens));
         data.setPendingChildren(new ArrayList<>(List.of(child)));
-        long models0 = models.count();
-        RuntimeException e = assertThrows(RuntimeException.class, () -> saveService.save(data));
-        assertTrue(String.valueOf(e.getMessage()).contains("'version' is mandatory"), e.getMessage());
-        assertEquals(before, lenses.count());
-        assertEquals(models0, models.count(), "nothing saved");
+        return data;
     }
 
     private static PendingChild pendingVersion(String name) {

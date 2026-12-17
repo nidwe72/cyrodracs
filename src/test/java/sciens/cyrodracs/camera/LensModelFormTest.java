@@ -102,8 +102,9 @@ class LensModelFormTest {
         assertEquals(DataFormElementType.SELECT, e.get("kind").getType(), "V0015");
         assertTrue(e.get("kind").canWrite(), "V0015");
         assertEquals("design", e.get("design").bindingPath());
-        assertEquals("lensForm", e.get("lenses").getDataFormRef());
-        assertEquals("model", e.get("lenses").getParentReference());
+        // a read-only overview since A3c-2 (V0035, IL): no row form, rows through version.model
+        assertNull(e.get("lenses").getDataFormRef());
+        assertEquals("version.model", e.get("lenses").getParentReference());
         // Version and Generation since A3a-2 (V0031, mock-up MA3A = A)
         assertEquals(6, e.get("lenses").getTableColumns().size());
     }

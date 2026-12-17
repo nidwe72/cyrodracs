@@ -50,7 +50,7 @@ class LensDataTest {
         CameraLens nikkor = lens("lens:af-nikkor-50mm-f1.4-1986@nikon-f");
         assertEquals("Nikon F", nikkor.getMount().getName(), "the existing F-Mount, renamed in V0011");
         assertEquals(Certainty.SURE, nikkor.getMountCertainty(), "CERTAIN before V0026");
-        CameraLensModel m = nikkor.getModel();
+        CameraLensModel m = nikkor.getVersion().getModel();
         assertEquals("AF Nikkor 50 mm f/1.4", m.getName());
         assertEquals(CameraLensKind.NORMAL, m.getKind());
         assertEquals(1986, m.getFromEarliest(), "year 1986 until V0029 (A2d)");
@@ -66,12 +66,12 @@ class LensDataTest {
         assertEquals("Nikon", m.getProducer().getCompany().getName());
 
         CameraLens telephoto = lens("lens:af-i-nikkor-500mm-f4d-ed-if-1994@nikon-f");
-        assertEquals(CameraLensKind.TELE, telephoto.getModel().getKind());
-        assertEquals(10, telephoto.getModel().getElements());
-        assertEquals(7, telephoto.getModel().getGroups());
+        assertEquals(CameraLensKind.TELE, telephoto.getVersion().getModel().getKind());
+        assertEquals(10, telephoto.getVersion().getModel().getElements());
+        assertEquals(7, telephoto.getVersion().getModel().getGroups());
 
         // one model, nine mounts
-        assertEquals(9, count("select count(l) from CameraLens l where l.model.sourceKey = 'lens:samyang-135mm-f2-ed-umc-2015'"));
+        assertEquals(9, count("select count(l) from CameraLens l where l.version.model.sourceKey = 'lens:samyang-135mm-f2-ed-umc-2015'"));
     }
 
     @Test
@@ -80,9 +80,9 @@ class LensDataTest {
         assertEquals("Unknown mount", metrogon.getMount().getName(), "moved from 'no mount' (V0024)");
         assertEquals(Certainty.UNKNOWN, metrogon.getMountCertainty(), "empty after V0024, UNKNOWN since V0026");
         assertEquals(ApplicationArea.CAMERA, metrogon.getApplicationArea());
-        assertTrue(metrogon.getModel().getMilestone());
-        assertEquals(Certainty.PROBABLE, metrogon.getModel().getDatingCertainty(), "doubtful with a year until V0029 (A2d)");
-        assertEquals("Bausch & Lomb", metrogon.getModel().getProducer().getCompany().getName());
+        assertTrue(metrogon.getVersion().getModel().getMilestone());
+        assertEquals(Certainty.PROBABLE, metrogon.getVersion().getModel().getDatingCertainty(), "doubtful with a year until V0029 (A2d)");
+        assertEquals("Bausch & Lomb", metrogon.getVersion().getModel().getProducer().getCompany().getName());
     }
 
     @Test
@@ -147,7 +147,7 @@ class LensDataTest {
         assertEquals(11296, count("select count(l) from CameraLens l"));
         assertEquals(243, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:fixed'"));
         assertEquals(0, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:fixed' and exists "
-                + "(select o from CameraLens o where o.model = l.model and o.mount.sourceKey = 'mount:rollei-slx')"));
+                + "(select o from CameraLens o where o.version.model = l.version.model and o.mount.sourceKey = 'mount:rollei-slx')"));
     }
 
     @Test

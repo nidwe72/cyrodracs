@@ -65,12 +65,13 @@ class StoredExpressionsCompileTest {
             if (!r.valid()) failures.add(e.getCode() + " (" + e.getId() + "): " + r.errors());
         }
         assertEquals(List.of(), failures, "stored expression bodies that do not compile");
-        // +10 in A3a-2 (V0031): two filters, the version rule, five version and two generation year rules
-        assertEquals(38, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
+        // +10 in A3a-2 (V0031): two filters, the version rule, five version and two generation year rules;
+        // -1 in A3c-2 (V0035): the rule lensVersionOfModel (the lens has no model of its own)
+        assertEquals(37, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
                 "app expressions: " + counted);
         assertEquals(10, counted.getOrDefault("test INJECTABLE_CLASS", 0) + counted.getOrDefault("test INJECTABLE_SNIPPET", 0),
                 "test-config expressions: " + counted);
-        assertEquals(36, counted.get("app INJECTABLE_CLASS"), counted.toString());
+        assertEquals(35, counted.get("app INJECTABLE_CLASS"), counted.toString());
         assertEquals(2, counted.get("app INJECTABLE_SNIPPET"), counted.toString());
     }
 

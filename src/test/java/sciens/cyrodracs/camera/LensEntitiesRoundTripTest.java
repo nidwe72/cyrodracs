@@ -92,7 +92,6 @@ class LensEntitiesRoundTripTest {
         em.persist(generation);
 
         CameraLens lens = new CameraLens();
-        lens.setModel(model);
         lens.setMount(mount);
         lens.setVersion(version);
         lens.setGeneration(generation);
@@ -119,7 +118,7 @@ class LensEntitiesRoundTripTest {
         assertEquals(3.5, back.getLargestApertureWide());
         assertEquals(4.5, back.getLargestApertureTele());
         CameraLensVersion v = back.getVersion();
-        assertEquals(back.getModel().getId(), v.getModel().getId());
+        assertEquals(model.getId(), v.getModel().getId(), "the model only through the version (A3c-2, V0035)");
         assertEquals("II", v.getName());
         assertEquals("built-in hood", v.getNote());
         assertEquals(1964, v.getFromEarliest());
@@ -140,7 +139,7 @@ class LensEntitiesRoundTripTest {
         assertEquals(46.5, back.getMount().getFlangeMm());
         assertEquals("mount:test-bayonet", back.getMount().getSourceKey());
 
-        CameraLensModel m = back.getModel();
+        CameraLensModel m = back.getVersion().getModel();
         assertEquals("Test-Nikkor 50", m.getName());
         assertEquals(CameraLensKind.NORMAL, m.getKind());
         assertEquals(7, m.getElements());
@@ -196,7 +195,6 @@ class LensEntitiesRoundTripTest {
                 .setParameter("m", mount).getResultList().get(0);
         java.util.function.Function<Double, CameraLens> lens = focal -> {
             CameraLens l = new CameraLens();
-            l.setModel(model);
             l.setMount(mount);
             l.setVersion(version);
             l.setGeneration(generation);

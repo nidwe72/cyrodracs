@@ -60,7 +60,9 @@ class LensVersionsAndGenerationsTest {
     void everyLensHasAVersionOfItsModelAndAGenerationOfItsMount() {
         assertEquals(0, count("select count(*) from camera_lens where version_id is null or generation_id is null"));
         assertEquals(0, count("select count(*) from camera_lens l left join camera_lens_version v on v.id = l.version_id"
-                + " where v.model_id is not l.model_id"));
+                + " where v.id is null")); // the model only through the version since A3c-2 (V0035)
+        assertEquals(0, count("select count(*) from camera_lens_model m where not exists (select 1 from camera_lens l"
+                + " join camera_lens_version v on v.id = l.version_id where v.model_id = m.id)"));
         assertEquals(0, count("select count(*) from camera_lens l left join camera_lens_mount_generation g"
                 + " on g.id = l.generation_id where g.mount_id is not l.mount_id"));
         assertEquals(0, count("select count(*) from camera_lens where name_addition is not null"));
@@ -69,9 +71,9 @@ class LensVersionsAndGenerationsTest {
     @Test
     void theElmaritR35LensReadsThroughItsVersion() {
         tx.executeWithoutResult(s -> {
-            CameraLens lens = em.createQuery("select l from CameraLens l where l.model.id = 2361", CameraLens.class)
+            CameraLens lens = em.createQuery("select l from CameraLens l where l.version.model.id = 2361", CameraLens.class)
                     .getResultList().get(0);
-            assertSame(lens.getModel(), lens.getVersion().getModel(), "LV: the lens keeps its model link");
+            assertEquals("Elmarit-R 35 mm f/2,8", lens.getVersion().getModel().getName(), "LV: the model only through the version since A3c-2");
             assertEquals("lens:elmarit-r-35mm-f2-8-1964/v1", lens.getVersion().getSourceKey());
             assertNull(lens.getVersion().getName());
             assertEquals(Certainty.UNKNOWN, lens.getVersion().getDatingCertainty());
