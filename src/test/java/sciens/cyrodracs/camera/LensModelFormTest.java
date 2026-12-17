@@ -81,8 +81,18 @@ class LensModelFormTest {
         return view.getTableColumns().stream().map(TableColumn::getHeader).toList();
     }
 
+    /** The view with this code anywhere in the tree: the lists sit in menu groups (V0023). */
     private ViewNode view(String code) {
-        return java.util.Objects.requireNonNull(store.getAppConfig().getViewTree().get(code), code);
+        return java.util.Objects.requireNonNull(find(store.getAppConfig().getViewTree().values(), code), code);
+    }
+
+    private static ViewNode find(java.util.Collection<ViewNode> nodes, String code) {
+        for (ViewNode n : nodes) {
+            if (code.equals(n.getCode())) return n;
+            ViewNode hit = find(n.getChildren(), code);
+            if (hit != null) return hit;
+        }
+        return null;
     }
 
     @Test
