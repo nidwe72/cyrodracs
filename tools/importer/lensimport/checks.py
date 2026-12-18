@@ -27,9 +27,10 @@ from .store import (COLUMN_DEFAULTS, FILTER_TABLE, FOCUS_DRIVE_TABLE, HOOD_TABLE
                     write_image_format, write_market_price, write_model_dating, write_model_name,
                     write_model_relation, write_source, create_company, has_table, model_builder_exists,
                     short_company_name, write_brand, write_brand_ownership, write_company_relation,
-                    write_model_builder)
+                    write_model_builder, SHUTTER_OPTION_TABLE, SHUTTER_PRODUCER_TABLE, SHUTTER_SIZE_TABLE,
+                    SHUTTER_TABLE, UNKNOWN_SHUTTER_SIZE)
 
-WRITERS = {'B0', 'B1', 'B2', 'B3', 'B5', 'B6', 'B7'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 RANGE_KINDS = ('VARIOFOCAL', 'RANGE')  # focal kinds with a long end (lensHasFocalRange)
@@ -989,37 +990,187 @@ class Importer:
     # B4: shutters and shutter options ----------------------------------------------
 
     def phase_B4(self, write):
+        """Shutters, their sizes and the shutter options of the lenses (SH, US,
+        SR, USP, SO; lenses.md L18.8, L18.33). shutters.yaml: a shutter new to
+        photracs is created on the shutter-producer role of its producer (the
+        role is made, without years, when the company has none) with its name
+        and years; its sizes with size and cell thread (every shutter has a size
+        "unknown": the collection names `shutter:<slug>:unknown`, B13). The
+        record certainty and note are not stored (no field). lens.yaml: a lens
+        whose options are still the one UNKNOWN option of A4a / B3 (decision SO)
+        gets the export's options in their order, the first in place of that row;
+        `size: unknown` is the shared size `shutter:unknown:unknown`. A lens whose
+        options were changed in photracs is listed and not overwritten (IA)."""
+        f, sp, lp = 'shutters.yaml', 'shutters.yaml sizes', 'lens.yaml lenses'
+        changes = defaultdict(int)
+
+        def size_key(s):
+            return UNKNOWN_SHUTTER_SIZE if s == 'unknown' else s
+
         def shutter(r, _):
             key = r.get('key')
             if key_kind(key) != 'shutter':
                 return f'key {key!r} is not shutter:<slug>'
-            self._ref('B4', 'shutters.yaml', key, 'producer', r.get('producer'))
+            p = r.get('producer')
+            if not p or key_kind(p) != 'company' or not self.known(p):
+                self._ref('B4', f, key, 'producer', p)
+                return f'producer {p!r}: not a company of photracs or of the export (USP: a shutter has a producer)'
+            if not r.get('name') or len(r['name']) > 255:
+                return 'shutter without a name, or a name longer than 255 characters'
+            for fld in ('from', 'to'):
+                if r.get(fld) is not None and (isinstance(r[fld], bool) or not isinstance(r[fld], int)):
+                    return f'{fld} {r[fld]!r} is not a plain year'
+                parse_year(r.get(fld), fld)
+            if r.get('from') is not None and r.get('to') is not None and r['from'] > r['to']:
+                return f'from {r["from"]} after to {r["to"]}'
             for z in r.get('sizes') or []:
                 if not str(z.get('key', '')).startswith(f'{key}:'):
-                    self.review.note('B4', 'shutters.yaml', FIELD, z.get('key'), f'size key not under {key}:')
+                    self.review.note('B4', f, FIELD, z.get('key'), f'size key not under {key}:')
+            rid = self.db.id(key)
+            if rid is not None:
+                row = self.db.row(SHUTTER_TABLE, rid)
+                pid = self._shutter_producer_id(p)
+                if (row['name'], row['from_year'], row['to_year'], row['producer_id']) != (
+                        r['name'], r.get('from'), r.get('to'), pid):
+                    self.review.note('B4', f, CONFLICT, key, 'photracs has this shutter with another name, years or '
+                                                             'producer: not overwritten')
+                return 'already in photracs'
             return None
+
+        def store_shutter(phase, part, r):
+            cid = self.db.id(r['producer'])
+            pid = self._shutter_producer_id(r['producer'])
+            if pid is None:
+                pid = insert_row(self.conn, SHUTTER_PRODUCER_TABLE, {'company_id': cid})
+                changes['shutter-producer role created'] += 1
+            rid = insert_row(self.conn, SHUTTER_TABLE, {'producer_id': pid, 'name': r['name'],
+                                                        'from_year': r.get('from'), 'to_year': r.get('to'),
+                                                        'source_key': r['key']})
+            self.db.ids['shutter'][r['key']] = rid
+            changes['shutter created'] += 1
+            if r.get('certainty') or r.get('note'):
+                changes['shutter certainty / note not stored (no field)'] += 1
+            self.review.stored(phase, part)
+
+        def size(z, s):
+            key = z.get('key')
+            if key_kind(key) != 'shutter_size' or not str(key).startswith(f'{s.get("key")}:'):
+                return f'key {key!r} is not {s.get("key")}:<size>'
+            if z.get('size') in (None, '') or len(str(z['size'])) > 255:
+                return 'size empty or longer than 255 characters'
+            if z.get('cell_thread') is not None and len(str(z['cell_thread'])) > 255:
+                return 'cell thread longer than 255 characters'
+            if self.db.has(key):
+                row = self.db.row(SHUTTER_SIZE_TABLE, self.db.id(key))
+                if (row['size'], row['cell_thread']) != (str(z['size']), z.get('cell_thread')):
+                    self.review.note('B4', sp, CONFLICT, key, 'photracs has this size with another size or cell '
+                                                              'thread: not overwritten')
+                return 'already in photracs'
+            return None
+
+        def store_size(phase, part, z):
+            parent = next(s for s in self.records(f) for x in (s.get('sizes') or []) if x is z)
+            sid = self.db.id(parent['key'])
+            if sid is None:
+                self.review.skip(phase, part, z['key'], f'shutter {parent["key"]} not stored')
+                return
+            rid = insert_row(self.conn, SHUTTER_SIZE_TABLE, {'shutter_id': sid, 'size': str(z['size']),
+                                                             'cell_thread': z.get('cell_thread'),
+                                                             'source_key': z['key']})
+            self.db.ids['shutter_size'][z['key']] = rid
+            changes['shutter size created'] += 1
+            if z.get('cell_thread'):
+                changes['shutter size with cell thread'] += 1
+            self.review.stored(phase, part)
+
+        def target(le):
+            out = []
+            for o in le.get('shutter_options') or []:
+                a = parse_year(o.get('from'), 'from')[0]
+                b = parse_year(o.get('to'), 'to')[1]
+                out.append((size_key(o.get('size')), a, b, o.get('certainty') or 'UNKNOWN'))
+            return out
+
+        def current(lid):
+            return [(r[0], r[1], r[2], r[3], r[4]) for r in self.conn.execute(
+                f"""SELECT o.id, z.source_key, o.from_year, o.to_year, o.certainty FROM {SHUTTER_OPTION_TABLE} o
+                    JOIN {SHUTTER_SIZE_TABLE} z ON z.id = o.size_id WHERE o.lens_id = ? ORDER BY o.id""", (lid,))]
 
         def options(le, v):
             key = le['key']
             if le.get('mount') != 'mount:shutter':
                 return f'shutter options on a lens on {le.get("mount")}, not on mount:shutter'
             for o in le.get('shutter_options') or []:
-                size = o.get('size')
-                if size != 'unknown' and not self.known(size):
-                    return f'shutter size {size!r} matches nothing'
+                s = o.get('size')
+                if s != 'unknown' and (key_kind(s) != 'shutter_size' or not self.known(s)):
+                    return f'shutter size {s!r} matches nothing'
                 if o.get('certainty', 'UNKNOWN') not in CERTAINTY:
                     return f'certainty {o.get("certainty")!r} not in the certainty list'
                 extra = set(o) - {'size', 'from', 'to', 'certainty'}
                 if extra:
-                    self.review.note('B4', 'lens.yaml lenses', FIELD, key,
-                                     f'shutter option with extra keys {sorted(extra)} (ignored)')
+                    self.review.note('B4', lp, FIELD, key, f'shutter option with extra keys {sorted(extra)} (ignored)')
                 parse_year(o.get('from'), 'from')
                 parse_year(o.get('to'), 'to')
+            want = target(le)
+            if len(set(w[0] for w in want)) != len(want):
+                return 'the same shutter size twice in the options'
+            lid = self.db.id(key)
+            if lid is None:
+                return 'lens not in photracs (B3 stores the lenses first)'
+            have = current(lid)
+            if [h[1:] for h in have] == want:
+                return 'already in photracs, the same'
+            if [h[1:] for h in have] != [(UNKNOWN_SHUTTER_SIZE, None, None, 'UNKNOWN')]:
+                self.review.note('B4', lp, HAND_EDIT, key,
+                                 f'lens {lid}: shutter options changed in photracs ({len(have)} rows, not the one '
+                                 f'UNKNOWN option of A4a / B3): not overwritten')
+                return 'shutter options changed in photracs: not overwritten (IA)'
             return None
 
-        self._each('B4', 'shutters.yaml', 'record', shutter)
-        self._each('B4', 'shutters.yaml', 'sizes', lambda z, s: None)
-        self._each('B4', 'lens.yaml', 'lenses', options)
+        def store_options(phase, part, le):
+            lid = self.db.id(le['key'])
+            have = current(lid)
+            want = target(le)
+            for i, (sk, a, b, cert) in enumerate(want):
+                vals = {'size_id': self.db.id(sk), 'from_year': a, 'to_year': b, 'certainty': cert}
+                if i == 0:
+                    update_row(self.conn, SHUTTER_OPTION_TABLE, have[0][0], vals)
+                else:
+                    vals['lens_id'] = lid
+                    insert_row(self.conn, SHUTTER_OPTION_TABLE, vals)
+            named = [w for w in want if w[0] != UNKNOWN_SHUTTER_SIZE]
+            changes['lenses with a named shutter' if named else 'lenses: unknown option, certainty changed'] += 1
+            changes['options to a named shutter size'] += len(named)
+            changes['options added beside the first'] += len(want) - 1
+            self.review.stored(phase, part)
+
+        if write:
+            for t in (SHUTTER_PRODUCER_TABLE, SHUTTER_TABLE, SHUTTER_SIZE_TABLE, SHUTTER_OPTION_TABLE):
+                if not has_table(self.conn, t):
+                    raise ValueError(f'B4 cannot write: table {t} is missing (apply V0036 first)')
+            if not self.db.has(UNKNOWN_SHUTTER_SIZE):
+                raise ValueError(f'B4 cannot write: no size {UNKNOWN_SHUTTER_SIZE} (A4a, V0036)')
+        self._each('B4', f, 'record', shutter, store_shutter if write else None)
+        self._each('B4', f, 'sizes', size, store_size if write else None)
+        self._each('B4', 'lens.yaml', 'lenses', options, store_options if write else None)
+        # Shutter lenses the export gives no options for keep their unknown option
+        with_options = {le.get('key') for v in self.records('lens.yaml') for le in (v.get('lenses') or [])
+                        if 'shutter_options' in le}
+        if self.records('lens.yaml') and has_table(self.conn, SHUTTER_OPTION_TABLE):
+            for lid, key in self.conn.execute("""SELECT l.id, l.source_key FROM camera_lens l
+                    JOIN camera_lens_mount m ON m.id = l.mount_id WHERE m.kind = 'SHUTTER' ORDER BY l.id"""):
+                if key not in with_options:
+                    self.review.note('B4', lp, INFO, key, f'lens {lid} on Shutter has no shutter options in the '
+                                                          f'export: keeps its options')
+        if changes:
+            self.review.note('B4', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
+
+    def _shutter_producer_id(self, company_key):
+        cid = self.db.id(company_key)
+        if cid is None:
+            return None
+        row = self.conn.execute(f'SELECT MIN(id) FROM {SHUTTER_PRODUCER_TABLE} WHERE company_id = ?', (cid,)).fetchone()
+        return row[0]
 
     # B6: companies, brands, producers and builders -----------------------------------
 

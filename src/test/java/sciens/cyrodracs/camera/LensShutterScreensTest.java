@@ -199,7 +199,7 @@ class LensShutterScreensTest {
             }
             em.clear();
         });
-        assertEquals(826, count[0], "625 + 201 since B3 (V0051, SO)");
+        assertEquals(826, count[0], "625 + 201 since B3 (V0051, SO); B4 (V0053) adds options, no lens");
         assertEquals(List.of(), hidden, "lenses with options whose table is hidden");
     }
 
@@ -218,15 +218,32 @@ class LensShutterScreensTest {
     @Test
     void theShuttersListTheSizesTableAndTheRoleTableShowTheUnknownChain() {
         ViewDataService.PagedResult list = views.getDataPaged("lensShutters", 0, 10);
-        assertEquals(1, list.totalCount());
-        assertEquals("unknown", list.items().get(0).get("name"));
-        assertEquals("unknown", list.items().get(0).get("producer.company.name"));
-        long shutter = ((Number) list.items().get(0).get("id")).longValue();
+        assertEquals(7, list.totalCount(), "unknown + the six of B4 (V0053)");
+        Map<String, Object> unknown = list.items().stream().filter(r -> "unknown".equals(r.get("name")))
+                .findFirst().orElseThrow();
+        assertEquals("unknown", unknown.get("producer.company.name"));
+        long shutter = ((Number) unknown.get("id")).longValue();
         GridDataService.GridPagedResult sizes = grids.getGridData("lensShutterForm", "sizes", shutter, Map.of(), 0, 50);
         assertEquals(List.of("unknown"), sizes.items().stream().map(r -> r.get("size")).toList());
         assertEquals(1, grids.getGridData("companyForm", "shutterRoles", unknownCompany(), Map.of(), 0, 50).totalCount());
         assertEquals("unknown · unknown",
                 selects.renderOne("allShutterSizes", "shutterSizeCaption", unknownSize()).orElseThrow());
+    }
+
+    @Test
+    void aLensWithANamedShutterShowsTheExportOptions() {
+        // B4 (V0053): lens 2061 Color-Heliar 105 mm f/3.5 on Shutter
+        GridDataService.GridPagedResult rows = grids.getGridData("lensForm", "shutterOptions", 2061L, Map.of(), 0, 50);
+        assertEquals(2, rows.totalCount());
+        assertEquals(List.of("Synchro-Compur", "unknown"),
+                rows.items().stream().map(r -> r.get("size.shutter.name")).sorted().toList());
+        assertTrue(rows.items().stream().allMatch(r -> "PROBABLE".equals(String.valueOf(r.get("certainty")))));
+        Map<String, Object> copal = views.getDataPaged("lensShutters", 0, 10).items().stream()
+                .filter(r -> "Copal".equals(r.get("name"))).findFirst().orElseThrow();
+        GridDataService.GridPagedResult sizes = grids.getGridData("lensShutterForm", "sizes",
+                ((Number) copal.get("id")).longValue(), Map.of(), 0, 50);
+        assertEquals(List.of("0", "1", "3", "unknown"),
+                sizes.items().stream().map(r -> String.valueOf(r.get("size"))).sorted().toList());
     }
 
     // ── adding an option on a Shutter lens (Done when of A4b) ─────

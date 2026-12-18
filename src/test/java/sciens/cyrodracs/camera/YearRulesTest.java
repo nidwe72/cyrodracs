@@ -162,9 +162,9 @@ class YearRulesTest {
                 Map.entry("lensProducerForm", 2 * 322),
                 Map.entry("lensVersionForm", 4 * 9252), // + 1,253 versions (B3, V0051)
                 Map.entry("lensGenerationForm", 2 * 141), // + 16 generations (B2, V0045)
-                Map.entry("lensShutterForm", 2 * 1),
-                Map.entry("lensShutterOptionForm", 2 * 826), // + 201 (B3, V0051, SO)
-                Map.entry("shutterProducerForm", 2 * 1)), // the last three since A4b (V0037)
+                Map.entry("lensShutterForm", 2 * 7), // + 6 shutters (B4, V0053)
+                Map.entry("lensShutterOptionForm", 2 * 833), // + 201 (B3, V0051, SO), + 7 (B4, V0053)
+                Map.entry("shutterProducerForm", 2 * 4)), // the last three since A4b (V0037); + 3 roles (B4)
                 checked, "rule runs per form");
     }
 

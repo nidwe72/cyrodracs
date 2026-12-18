@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * Shutters, phase A4a of the lens model update (migration V0036; lenses.md
  * L18.8, L18.19; decisions SH, US, SR, USP): the company "unknown" with the
  * shutter-producer role owns the shutter "unknown" with the size "unknown",
- * and every lens on the mount Shutter has exactly one option pointing to it.
+ * and every lens on the mount Shutter has an option; phase B4 (V0053): the
+ * export's shutters, sizes and options in place of the unknown one.
  */
 @SpringBootTest
 @Transactional
@@ -28,13 +29,11 @@ class LensShuttersTest {
 
     @Test
     void theUnknownShutterBelongsToTheCompanyUnknown() {
-        List<CameraLensShutterSize> sizes = em.createQuery(
-                "select z from CameraLensShutterSize z", CameraLensShutterSize.class).getResultList();
-        assertEquals(1, sizes.size());
-        CameraLensShutterSize size = sizes.get(0);
+        CameraLensShutterSize size = em.createQuery(
+                "select z from CameraLensShutterSize z where z.sourceKey = 'shutter:unknown:unknown'",
+                CameraLensShutterSize.class).getSingleResult();
         assertEquals("unknown", size.getSize());
         assertNull(size.getCellThread());
-        assertEquals("shutter:unknown:unknown", size.getSourceKey());
         CameraLensShutter shutter = size.getShutter();
         assertEquals("unknown", shutter.getName());
         assertEquals("shutter:unknown", shutter.getSourceKey());
@@ -46,20 +45,50 @@ class LensShuttersTest {
         assertEquals(List.of("unknown"), em.createQuery(
                 "select n.name from CompanyName n where n.company = :c", String.class)
                 .setParameter("c", company).getResultList());
-        assertEquals(1, count("select count(s) from CameraLensShutter s"));
-        assertEquals(1, count("select count(p) from CameraLensShutterProducer p"));
+        assertEquals(1, count("select count(z) from CameraLensShutterSize z where z.shutter.sourceKey = 'shutter:unknown'"));
     }
 
     @Test
-    void everyShutterLensHasOneUnknownOption() {
-        // 625 of A4a (V0036) + 201 for the new Shutter lenses of B3 (V0051, decision SO)
-        assertEquals(826, count("select count(o) from CameraLensShutterOption o"));
+    void theExportShuttersAndTheirProducers() {
+        // B4 (V0053): six shutters of shutters.yaml, every one with a size "unknown"
+        assertEquals(List.of("Compound", "Compur", "Copal", "Ibso", "Prontor-S", "Synchro-Compur", "unknown"),
+                em.createQuery("select s.name from CameraLensShutter s order by s.name", String.class).getResultList());
+        assertEquals(List.of("Copal", "Friedrich Deckel", "Alfred Gauthier", "unknown").stream().sorted().toList(),
+                em.createQuery("select p.company.name from CameraLensShutterProducer p order by p.company.name",
+                        String.class).getResultList());
+        assertEquals(26, count("select count(z) from CameraLensShutterSize z"));
+        assertEquals(7, count("select count(z) from CameraLensShutterSize z where z.size = 'unknown'"));
+        CameraLensShutterSize copal3 = em.createQuery(
+                "select z from CameraLensShutterSize z where z.sourceKey = 'shutter:copal:3'",
+                CameraLensShutterSize.class).getSingleResult();
+        assertEquals("3", copal3.getSize());
+        assertEquals("M62×0.75", copal3.getCellThread());
+        CameraLensShutter compound = em.createQuery(
+                "select s from CameraLensShutter s where s.sourceKey = 'shutter:compound'", CameraLensShutter.class)
+                .getSingleResult();
+        assertEquals(1902, compound.getFromYear());
+        assertEquals("maker:deckel", compound.getProducer().getCompany().getSourceKey());
+    }
+
+    @Test
+    void everyShutterLensHasItsOptions() {
+        // 625 of A4a (V0036) + 201 for the new Shutter lenses of B3 (V0051, decision SO); B4 (V0053) puts
+        // the export's options in place of the unknown one: 833 options on the 826 Shutter lenses
+        assertEquals(833, count("select count(o) from CameraLensShutterOption o"));
         assertEquals(826, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:shutter'"));
         assertEquals(0, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:shutter'"
-                + " and (select count(o) from CameraLensShutterOption o where o.lens = l) <> 1"));
+                + " and (select count(o) from CameraLensShutterOption o where o.lens = l) = 0"));
         assertEquals(0, count("select count(o) from CameraLensShutterOption o where o.lens.mount.kind <> CameraLensMountKind.SHUTTER"));
-        assertEquals(0, count("select count(o) from CameraLensShutterOption o where o.size.sourceKey <> 'shutter:unknown:unknown'"
-                + " or o.certainty <> Certainty.UNKNOWN or o.fromYear is not null or o.toYear is not null"));
+        assertEquals(99, count("select count(distinct o.lens) from CameraLensShutterOption o"
+                + " where o.size.sourceKey <> 'shutter:unknown:unknown'"));
+        assertEquals(614, count("select count(o) from CameraLensShutterOption o where o.size.sourceKey = 'shutter:unknown:unknown'"
+                + " and o.certainty = Certainty.UNKNOWN"));
+        assertEquals(117, count("select count(o) from CameraLensShutterOption o where o.size.sourceKey = 'shutter:unknown:unknown'"
+                + " and o.certainty = Certainty.PROBABLE"));
+        // the Color-Heliar 105 mm f/3.5: Synchro-Compur 0, or another shutter (the export's order)
+        assertEquals(List.of("shutter:synchro-compur:0", "shutter:unknown:unknown"), em.createQuery(
+                "select o.size.sourceKey from CameraLensShutterOption o where o.lens.id = 2061 order by o.id",
+                String.class).getResultList());
     }
 
     @Test

@@ -484,6 +484,11 @@ LENS_COLUMNS = ('version_id', 'mount_id', 'generation_id', 'application_area', '
 COLUMN_DEFAULTS = {'from_circa': 0, 'to_ongoing': 0, 'dating_certainty': 'UNKNOWN',
                    'aperture_mechanism': 'UNKNOWN', 'often_sold_as_kit': 0}
 LENS_KEY_INDEX = 'uk_camera_lens_key'
+
+# B4: shutters (A4a, V0036; decisions SH, US, USP, SO)
+SHUTTER_PRODUCER_TABLE, SHUTTER_TABLE, SHUTTER_SIZE_TABLE, SHUTTER_OPTION_TABLE = (
+    'camera_lens_shutter_producer', 'camera_lens_shutter', 'camera_lens_shutter_size', 'camera_lens_shutter_option')
+UNKNOWN_SHUTTER_SIZE = 'shutter:unknown:unknown'  # the shared size "unknown" of the shutter "unknown" (US)
 FILTER_TABLE, VERSION_FILTER_TABLE, HOOD_TABLE, FOCUS_DRIVE_TABLE, LENS_NOTE_TABLE, PRICE_NEW_TABLE = (
     'filter_system', 'camera_lens_version_filter_system', 'lens_hood', 'focus_drive', 'camera_lens_note',
     'camera_lens_price')

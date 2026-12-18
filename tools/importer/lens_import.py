@@ -27,6 +27,8 @@ B2 (image_formats.yaml, mounts.yaml -> formats, mounts, generations),
 B3 (lens.yaml, lens_model.yaml -> versions with their facts, filters, hoods,
 order codes and prices when new; the lenses, updated in place by replaces or
 new, with mechanism, focus drive and notes; converter factors),
+B4 (shutters.yaml, lens.yaml -> shutters, sizes, shutter-producer roles; the
+shutter options replace the one UNKNOWN option of A4a / B3),
 B5 (lens prices -> camera_lens_market_price with one source per page),
 B7 (lens_model.yaml -> model summary, description, note, milestone, name
 list and model relations).

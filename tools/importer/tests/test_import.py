@@ -463,11 +463,73 @@ class ImporterTest(unittest.TestCase):
             self.assertEqual(again.counts[('B3', 'lens.yaml')], {'in': 2, 'stored': 0, 'skipped': 2})
             self.assertEqual(again.counts[('B3', 'lens.yaml lenses')], {'in': 3, 'stored': 0, 'skipped': 3})
 
+    def test_the_b4_writer_stores_shutters_and_replaces_the_unknown_option(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            placeholder = [r[0] for r in conn.execute("""
+                SELECT l.source_key FROM camera_lens l JOIN camera_lens_mount m ON m.id = l.mount_id
+                WHERE m.kind = 'SHUTTER' AND (SELECT COUNT(*) FROM camera_lens_shutter_option o
+                    JOIN camera_lens_shutter_size z ON z.id = o.size_id WHERE o.lens_id = l.id
+                    AND z.source_key = 'shutter:unknown:unknown' AND o.certainty = 'UNKNOWN') = 1
+                AND (SELECT COUNT(*) FROM camera_lens_shutter_option o WHERE o.lens_id = l.id) = 1
+                ORDER BY l.id LIMIT 3""")]
+            named, same, edited = placeholder
+            ids = {k: conn.execute('SELECT id FROM camera_lens WHERE source_key = ?', (k,)).fetchone()[0]
+                   for k in placeholder}
+            # a hand edit: a second option on the third lens (IA: not overwritten)
+            conn.execute("""INSERT INTO camera_lens_shutter_option (lens_id, size_id, certainty)
+                            SELECT ?, id, 'SURE' FROM camera_lens_shutter_size
+                            WHERE source_key = 'shutter:unknown:unknown'""", (ids[edited],))
+            lens = {'mount': 'mount:shutter', 'generation': 'shutter#unknown', 'focal_kind': 'UNIFOCAL'}
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {
+                'shutters.yaml': [
+                    {'key': 'shutter:test-compur', 'name': 'Test-Compur', 'producer': 'maker:deckel', 'from': 1930,
+                     'certainty': 'PROBABLE', 'note': 'general knowledge',
+                     'sizes': [{'key': 'shutter:test-compur:1', 'size': '1', 'cell_thread': 'M39×0.75'},
+                               {'key': 'shutter:test-compur:unknown', 'size': 'unknown'}]},
+                    {'key': 'shutter:nobody', 'name': 'Nobody', 'producer': 'maker:nobody', 'sizes': []}],
+                'lens.yaml': [{'key': 'lens:x/v1', 'model': 'lens:x', 'lenses': [
+                    dict(lens, key=named, shutter_options=[
+                        {'size': 'shutter:test-compur:1', 'certainty': 'PROBABLE'},
+                        {'size': 'unknown', 'certainty': 'PROBABLE'}]),
+                    dict(lens, key=same, shutter_options=[{'size': 'unknown', 'certainty': 'UNKNOWN'}]),
+                    dict(lens, key=edited, shutter_options=[{'size': 'shutter:test-compur:1', 'certainty': 'SURE'}]),
+                    dict(lens, key='lens:nowhere/v1@shutter#unknown',
+                         shutter_options=[{'size': 'shutter:test-compur:9', 'certainty': 'SURE'}])]}],
+            }))
+            review = Importer(files, conn).run(['B4'], ['B4'])
+            self.assertEqual(review.counts[('B4', 'shutters.yaml')], {'in': 2, 'stored': 1, 'skipped': 1})
+            self.assertEqual(review.counts[('B4', 'shutters.yaml sizes')], {'in': 2, 'stored': 2, 'skipped': 0})
+            self.assertEqual(review.counts[('B4', 'lens.yaml lenses')], {'in': 4, 'stored': 1, 'skipped': 3})
+            texts = {(i[2], i[3]): i[4] for i in review.items if i[0] == 'B4'}
+            self.assertIn('not a company', texts[(SKIPPED, 'shutter:nobody')])
+            self.assertEqual(texts[(SKIPPED, same)], 'already in photracs, the same')
+            self.assertIn('not overwritten', texts[(HAND_EDIT, edited)])
+            self.assertIn('matches nothing', texts[(SKIPPED, 'lens:nowhere/v1@shutter#unknown')])
+            shutter = conn.execute("""SELECT s.name, s.from_year, c.source_key FROM camera_lens_shutter s
+                JOIN camera_lens_shutter_producer p ON p.id = s.producer_id
+                JOIN photo_equipment_company c ON c.id = p.company_id
+                WHERE s.source_key = 'shutter:test-compur'""").fetchone()
+            self.assertEqual(tuple(shutter), ('Test-Compur', 1930, 'maker:deckel'))
+            self.assertEqual([tuple(r) for r in conn.execute("""SELECT size, cell_thread FROM camera_lens_shutter_size
+                WHERE source_key LIKE 'shutter:test-compur:%' ORDER BY id""")], [('1', 'M39×0.75'), ('unknown', None)])
+            options = """SELECT z.source_key, o.certainty FROM camera_lens_shutter_option o
+                         JOIN camera_lens_shutter_size z ON z.id = o.size_id WHERE o.lens_id = ? ORDER BY o.id"""
+            self.assertEqual([tuple(r) for r in conn.execute(options, (ids[named],))],
+                             [('shutter:test-compur:1', 'PROBABLE'), ('shutter:unknown:unknown', 'PROBABLE')])
+            self.assertEqual([tuple(r) for r in conn.execute(options, (ids[same],))],
+                             [('shutter:unknown:unknown', 'UNKNOWN')])
+            self.assertEqual(len(conn.execute(options, (ids[edited],)).fetchall()), 2)
+            # one import per area (UR): a second run stores nothing
+            again = Importer(files, conn).run(['B4'], ['B4'])
+            self.assertEqual(again.counts[('B4', 'shutters.yaml')], {'in': 2, 'stored': 0, 'skipped': 2})
+            self.assertEqual(again.counts[('B4', 'lens.yaml lenses')], {'in': 4, 'stored': 0, 'skipped': 4})
+
     def test_only_built_writers_can_write(self):
         with TempDir() as d:
             files, _ = load_dir(small_export(os.path.join(d, 'x')))
             with self.assertRaises(ValueError):
-                Importer(files, connect(snapshot_copy(d))).run(['B4'], write=['B4'])
+                Importer(files, connect(snapshot_copy(d))).run(['B8'], write=['B8'])
 
 
 class PilotTest(unittest.TestCase):
