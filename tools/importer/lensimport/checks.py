@@ -31,9 +31,10 @@ from .store import (COLUMN_DEFAULTS, FILTER_TABLE, FOCUS_DRIVE_TABLE, HOOD_TABLE
                     SHUTTER_TABLE, UNKNOWN_SHUTTER_SIZE, DIRECTED_RELATION_KINDS, place_company_relation,
                     CTYPE_TABLE, FEATURE_TABLE, CONSTRUCTION_TABLE, CONSTRUCTION_FEATURE_TABLE, PATENT_TABLE,
                     CONSTRUCTION_PATENT_TABLE, MODEL_CONSTRUCTION_TABLE, MODEL_COUNT_COLUMNS, BARE_PREFIX,
-                    LIST_SEPARATOR, construction_name, design_text_kind, type_ancestors, append_note)
+                    LIST_SEPARATOR, construction_name, design_text_kind, type_ancestors, append_note,
+                    SETUP_TABLES, SETUP_PART, SURFACE_TABLE, ZOOM_POSITION_TABLE, connect, read_setup, write_setup)
 
-WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 RANGE_KINDS = ('VARIOFOCAL', 'RANGE')  # focal kinds with a long end (lensHasFocalRange)
@@ -71,8 +72,9 @@ def _count_changes(changes, row, d):
 
 
 class Importer:
-    def __init__(self, files, conn, baseline=None, review=None):
+    def __init__(self, files, conn, baseline=None, review=None, setup=None):
         self.files = files
+        self.setup = setup  # B9: the path of lenses.sqlite (the setup data is in no export file)
         self.conn = conn
         self.db = Db(conn)
         self.baseline = baseline
@@ -2135,7 +2137,78 @@ class Importer:
             self.review.stored('B8', part)
 
     def phase_B9(self, write):
-        """B9 copies setup data from lenses.sqlite by design id: no export field."""
+        """The lens setup of a construction (LS; L18.10, L18.19 B9; decision SUD
+        of L18.33): surfaces, aspheric coefficients, zoom positions and gaps,
+        copied 1:1 from the knowhowAi patents DB `lenses.sqlite` by design id.
+        No export file carries them (the full export of 2026-12-18 has no
+        setup field), so B9 reads the sha-pinned copy V0009 already reads.
+
+        Every design of the source is counted: stored when photracs has the
+        construction `construction:<design id>` (B8) and it has no setup yet;
+        skipped when the export merged it into another design
+        (`merged_design_ids`: that design's setup is the one copied), when
+        the export left it out (no model link, so no construction), or when
+        the construction already has setup rows (one import per area, UR:
+        never overwritten). The design-level values (focal length, aperture,
+        field, conventions, notes) are not stored: no field (LS)."""
+        conn = self.conn
+        part = SETUP_PART
+        if self.setup is None:
+            self.review.note('B9', part, INFO, 'setup', 'no lenses.sqlite given (--setup): B9 not run')
+            return
+        ready = all(has_table(conn, t) for t in SETUP_TABLES)
+        if write and not ready:
+            raise RuntimeError('the setup tables are missing: apply V0059 first')
+        src = connect(self.setup, readonly=True)
+        cons = {r.get('key'): r for r in self.records('constructions.yaml')}
+        merged_into = {}
+        for key, r in cons.items():
+            for d in r.get('merged_design_ids') or []:
+                if f'construction:{d}' != key:
+                    merged_into[d] = key
+        changes = defaultdict(int)
+        rows = defaultdict(int)
+        for (did,) in src.execute('SELECT id FROM design ORDER BY id'):
+            key = f'construction:{did}'
+            setup = read_setup(src, did)
+            if did in merged_into:
+                other = merged_into[did]
+                same = setup[0] == read_setup(src, construction_name(other))[0]
+                self.review.skip('B9', part, did, f'merged by the export into {other}, whose setup is copied'
+                                                  + (' (the same surfaces)' if same else ' (other surfaces)'))
+                changes['design merged into another (its setup not copied)'] += 1
+                if not same:
+                    changes['design merged into another with other surfaces (listed)'] += 1
+                continue
+            cid = self.db.id(key)
+            if cid is None:
+                self.review.skip('B9', part, did, 'construction listed in the export but not in photracs'
+                                 if key in cons else 'not in the export (no model link): no construction in photracs')
+                continue
+            if ready and conn.execute(f"""SELECT (SELECT COUNT(*) FROM {SURFACE_TABLE} WHERE construction_id = ?)
+                    + (SELECT COUNT(*) FROM {ZOOM_POSITION_TABLE} WHERE construction_id = ?)""", (cid, cid)).fetchone()[0]:
+                self.review.skip('B9', part, did, 'the construction has setup rows already: not overwritten')
+                continue
+            if not setup[0]:
+                self.review.skip('B9', part, did, 'no surfaces in the source')
+                continue
+            if write:
+                for t, n in write_setup(conn, cid, setup).items():
+                    rows[t] += n
+            else:
+                for t, n in zip(SETUP_TABLES, (len(x) for x in setup)):
+                    rows[t] += n
+            if setup[1]:
+                changes['construction with aspheric coefficients'] += 1
+            if setup[2]:
+                changes['construction with zoom positions'] += 1
+            changes['construction with surfaces'] += 1
+            self.review.stored('B9', part)
+        src.close()
+        for t, n in rows.items():
+            changes[f'rows {t}'] = n
+        if changes:
+            self.review.note('B9', part, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
 
     # B10: lines ------------------------------------------------------------------------
 

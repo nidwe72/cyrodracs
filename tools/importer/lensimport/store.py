@@ -643,3 +643,44 @@ def append_note(old, text, limit):
         return old
     joined = old + NOTE_SEPARATOR + text
     return joined if len(joined) <= limit else None
+
+
+# --- B9 writer: lenses.sqlite (knowhowAi patents DB) -> the lens setup of a construction: surfaces,
+# aspheric coefficients, zoom positions and gaps, copied 1:1 by design id (LS; L18.10, L18.19 B9)
+
+SURFACE_TABLE, ASPHERIC_TABLE, ZOOM_POSITION_TABLE, ZOOM_GAP_TABLE = (
+    'camera_lens_surface', 'camera_lens_aspheric_coefficient', 'camera_lens_zoom_position', 'camera_lens_zoom_gap')
+SETUP_TABLES = (SURFACE_TABLE, ASPHERIC_TABLE, ZOOM_POSITION_TABLE, ZOOM_GAP_TABLE)
+# the setup source: the sha-pinned copy of knowhowAi _tools/patents/db/lenses.sqlite (as V0009 reads it)
+SETUP_SHA256 = '876ece5ec3eb30e711231bc5b351361f5dec6587024988dbfd01220608660402'
+SETUP_PART = 'lenses.sqlite design'
+
+
+def read_setup(path, design_id):
+    """The setup rows of one design in the source DB: (surfaces, coefficients, positions, gaps), each a
+    list of tuples in the source order."""
+    src = path if isinstance(path, sqlite3.Connection) else connect(path, readonly=True)
+    q = lambda sql: [tuple(r) for r in src.execute(sql, (design_id,))]  # noqa: E731
+    return (q('SELECT idx, r, d, nd, vd, sd, stop, mirror, k, extra FROM surface WHERE design_id = ? ORDER BY idx'),
+            q('SELECT idx, power, value FROM asph_coef WHERE design_id = ? ORDER BY idx, power'),
+            q('SELECT pos, f, bf, fno FROM zoom_position WHERE design_id = ? ORDER BY pos'),
+            q('SELECT pos, surface_idx, d FROM zoom_gap WHERE design_id = ? ORDER BY pos, surface_idx'))
+
+
+def write_setup(conn, construction_id, setup):
+    """Insert the setup of one construction (1:1, LS). Returns the row counts per table."""
+    surfaces, coefficients, positions, gaps = setup
+    sid, pid = {}, {}
+    for idx, r, d, nd, vd, sd, stop, mirror, k, extra in surfaces:
+        sid[idx] = insert_row(conn, SURFACE_TABLE, {
+            'construction_id': construction_id, 'surface_index': idx, 'radius': r, 'thickness': d, 'nd': nd,
+            'vd': vd, 'semi_diameter': sd, 'stop': bool(stop), 'mirror': bool(mirror), 'conic': k, 'extra': extra})
+    for idx, power, value in coefficients:
+        insert_row(conn, ASPHERIC_TABLE, {'surface_id': sid[idx], 'power': power, 'coefficient': value})
+    for pos, f, bf, fno in positions:
+        pid[pos] = insert_row(conn, ZOOM_POSITION_TABLE, {
+            'construction_id': construction_id, 'position': pos, 'focal': f, 'back_focus': bf, 'f_number': fno})
+    for pos, sidx, d in gaps:
+        insert_row(conn, ZOOM_GAP_TABLE, {'zoom_position_id': pid[pos], 'surface_index': sidx, 'distance': d})
+    return {SURFACE_TABLE: len(surfaces), ASPHERIC_TABLE: len(coefficients), ZOOM_POSITION_TABLE: len(positions),
+            ZOOM_GAP_TABLE: len(gaps)}

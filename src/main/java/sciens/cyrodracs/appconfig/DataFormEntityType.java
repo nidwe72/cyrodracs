@@ -49,7 +49,12 @@ public enum DataFormEntityType {
     CAMERA_LENS_CONSTRUCTION_FEATURE("sciens.cyrodracs.camera.CameraLensConstructionFeature"),
     PATENT("sciens.cyrodracs.camera.Patent"),
     CAMERA_LENS_CONSTRUCTION_PATENT("sciens.cyrodracs.camera.CameraLensConstructionPatent"),
-    CAMERA_LENS_MODEL_CONSTRUCTION("sciens.cyrodracs.camera.CameraLensModelConstruction");
+    CAMERA_LENS_MODEL_CONSTRUCTION("sciens.cyrodracs.camera.CameraLensModelConstruction"),
+    // Lens setup of a construction (lenses.md L18.10, phase B9)
+    CAMERA_LENS_SURFACE("sciens.cyrodracs.camera.CameraLensSurface"),
+    CAMERA_LENS_ASPHERIC_COEFFICIENT("sciens.cyrodracs.camera.CameraLensAsphericCoefficient"),
+    CAMERA_LENS_ZOOM_POSITION("sciens.cyrodracs.camera.CameraLensZoomPosition"),
+    CAMERA_LENS_ZOOM_GAP("sciens.cyrodracs.camera.CameraLensZoomGap");
 
     private final String fqcn;
 

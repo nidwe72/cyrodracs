@@ -20,6 +20,11 @@ _spec = importlib.util.spec_from_file_location('V0051', os.path.join(
     'V0051__versions_lenses_facts.py'))
 V0051 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B3 tables
 _spec.loader.exec_module(V0051)
+_spec = importlib.util.spec_from_file_location('V0059', os.path.join(
+    os.path.dirname(__file__), '..', '..', '..', 'src', 'main', 'resources', 'db', 'migrations',
+    'V0059__lens_setup_data.py'))
+V0059 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B9 tables
+_spec.loader.exec_module(V0059)
 
 MODEL = 'lens:elmarit-r-35mm-f2-8-1964'
 OLD_LENS = f'{MODEL}@leica-r'
@@ -643,11 +648,73 @@ class ImporterTest(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM camera_lens_construction WHERE source_key LIKE "
                                           "'construction:bare:summar-plate%'").fetchone()[0], 1)
 
+    def test_the_b9_writer_copies_the_setup_by_design_id(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            V0059.schema(conn, [])
+            for t in ('camera_lens_zoom_gap', 'camera_lens_zoom_position', 'camera_lens_aspheric_coefficient',
+                      'camera_lens_surface'):
+                conn.execute(f'DELETE FROM {t}')  # the snapshot may hold V0059's rows already
+            setup = os.path.join(d, 'lenses.sqlite')
+            src = sqlite3.connect(setup)
+            src.executescript("""
+                CREATE TABLE design (id TEXT PRIMARY KEY);
+                CREATE TABLE surface (design_id TEXT, idx INTEGER, r REAL, d REAL, nd REAL, vd REAL, sd REAL,
+                                      stop INTEGER, mirror INTEGER, k REAL, extra TEXT);
+                CREATE TABLE asph_coef (design_id TEXT, idx INTEGER, power INTEGER, value REAL);
+                CREATE TABLE zoom_position (design_id TEXT, pos INTEGER, f REAL, bf REAL, fno REAL);
+                CREATE TABLE zoom_gap (design_id TEXT, pos INTEGER, surface_idx INTEGER, d REAL);
+                INSERT INTO design VALUES ('af-dc-nikkor-135mm-f2-1990'), ('us4908639a'), ('nobody');
+                INSERT INTO surface VALUES ('af-dc-nikkor-135mm-f2-1990', 1, 58.0, 14.5, 1.620409, 60.14, NULL, 0, 0,
+                                            NULL, NULL),
+                                           ('af-dc-nikkor-135mm-f2-1990', 2, NULL, 3.0, NULL, NULL, 9.5, 1, 0, -1.2,
+                                            '{"glass": "x"}'),
+                                           ('us4908639a', 1, 57.0, 14.5, NULL, NULL, NULL, 0, 0, NULL, NULL),
+                                           ('nobody', 1, 1.0, 1.0, NULL, NULL, NULL, 0, 0, NULL, NULL);
+                INSERT INTO asph_coef VALUES ('af-dc-nikkor-135mm-f2-1990', 2, 4, 1.5e-05),
+                                             ('af-dc-nikkor-135mm-f2-1990', 2, 6, -2e-08);
+                INSERT INTO zoom_position VALUES ('af-dc-nikkor-135mm-f2-1990', 1, 135.0, 61.1, 2.0),
+                                                 ('af-dc-nikkor-135mm-f2-1990', 2, 140.0, NULL, NULL);
+                INSERT INTO zoom_gap VALUES ('af-dc-nikkor-135mm-f2-1990', 1, 1, 14.5),
+                                            ('af-dc-nikkor-135mm-f2-1990', 2, 1, 12.0);""")
+            src.commit()
+            src.close()
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {'constructions.yaml': [
+                {'key': 'construction:af-dc-nikkor-135mm-f2-1990', 'element_count': 7, 'group_count': 6,
+                 'merged_design_ids': ['af-dc-nikkor-135mm-f2-1990', 'us4908639a'], 'certainty': 'PROBABLE',
+                 'models': []}]}))
+            review = Importer(files, conn, setup=setup).run(['B9'], ['B9'])
+            self.assertEqual(review.counts[('B9', 'lenses.sqlite design')], {'in': 3, 'stored': 1, 'skipped': 2})
+            reasons = {i[3]: i[4] for i in review.of('B9', SKIPPED)}
+            self.assertIn('merged by the export into construction:af-dc-nikkor-135mm-f2-1990', reasons['us4908639a'])
+            self.assertIn('(other surfaces)', reasons['us4908639a'])
+            self.assertIn('no construction in photracs', reasons['nobody'])
+            cid = conn.execute("SELECT id FROM camera_lens_construction WHERE source_key = ?",
+                               ('construction:af-dc-nikkor-135mm-f2-1990',)).fetchone()[0]
+            self.assertEqual([tuple(r) for r in conn.execute(
+                """SELECT surface_index, radius, thickness, nd, vd, semi_diameter, stop, mirror, conic, extra
+                   FROM camera_lens_surface WHERE construction_id = ? ORDER BY surface_index""", (cid,))],
+                [(1, 58.0, 14.5, 1.620409, 60.14, None, 0, 0, None, None),
+                 (2, None, 3.0, None, None, 9.5, 1, 0, -1.2, '{"glass": "x"}')])
+            self.assertEqual([tuple(r) for r in conn.execute(
+                """SELECT s.surface_index, a.power, a.coefficient FROM camera_lens_aspheric_coefficient a
+                   JOIN camera_lens_surface s ON s.id = a.surface_id ORDER BY a.power""")],
+                [(2, 4, 1.5e-05), (2, 6, -2e-08)])
+            self.assertEqual([tuple(r) for r in conn.execute(
+                """SELECT p.position, p.focal, p.back_focus, p.f_number, g.surface_index, g.distance
+                   FROM camera_lens_zoom_position p JOIN camera_lens_zoom_gap g ON g.zoom_position_id = p.id
+                   WHERE p.construction_id = ? ORDER BY p.position""", (cid,))],
+                [(1, 135.0, 61.1, 2.0, 1, 14.5), (2, 140.0, None, None, 1, 12.0)])
+            # one import per area (UR): a second run stores nothing, the rows stay
+            again = Importer(files, conn, setup=setup).run(['B9'], ['B9'])
+            self.assertEqual(again.counts[('B9', 'lenses.sqlite design')], {'in': 3, 'stored': 0, 'skipped': 3})
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_lens_surface').fetchone()[0], 2)
+
     def test_only_built_writers_can_write(self):
         with TempDir() as d:
             files, _ = load_dir(small_export(os.path.join(d, 'x')))
             with self.assertRaises(ValueError):
-                Importer(files, connect(snapshot_copy(d))).run(['B9'], write=['B9'])
+                Importer(files, connect(snapshot_copy(d))).run(['B11'], write=['B11'])
 
 
 class PilotTest(unittest.TestCase):

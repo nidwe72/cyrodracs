@@ -12,6 +12,9 @@ L18.19 track B, L18.32; decisions UR, UF, IA, RP, XF, PL).
     --prices <folder>   knowhowAi lens-prices/*.yaml for B5 (read directly, no
                         export file, decision XF P6); the snapshot in git is
                         exports/lens-prices-<date>/
+    --setup <file>      knowhowAi lenses.sqlite for B9 (surfaces, aspherics, zoom
+                        data: in no export file, read by design id); the copy in
+                        git is tools/migrations/lenses/lenses.sqlite (sha-pinned)
     --dry-run           run the writers, then roll back
 
 The export folder holds the knowhowAi files (one per area); each delivered
@@ -39,7 +42,9 @@ B8 (construction_types.yaml, patents.yaml, constructions.yaml, lens_model.yaml
 -> construction types, patents, constructions with features, patent and model
 links; bare constructions for photracs models with counts, a type or a design
 text and no construction; refuted links as model notes; the model counts
-compared with the construction, NH).
+compared with the construction, NH),
+B9 (lenses.sqlite with --setup, constructions.yaml -> surfaces, aspheric
+coefficients, zoom positions and gaps of the constructions, 1:1 by design id).
 The pilot import runs only on a copy of the database (PL).
 """
 import argparse
@@ -52,7 +57,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lensimport import fieldmap  # noqa: E402
 from lensimport.checks import Importer, WRITERS  # noqa: E402
 from lensimport.export import PRICES, ExportError, load_dir, load_prices, sha256  # noqa: E402
-from lensimport.store import Baseline, connect, has_table  # noqa: E402
+from lensimport.store import SETUP_SHA256, Baseline, connect, has_table  # noqa: E402
 
 SNAPSHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exports')
 
@@ -62,6 +67,7 @@ def main(argv=None):
     ap.add_argument('db')
     ap.add_argument('export', nargs='?')
     ap.add_argument('--prices')
+    ap.add_argument('--setup')
     ap.add_argument('--phase', nargs='*')
     ap.add_argument('--write', nargs='*', default=[])
     ap.add_argument('--baseline')
@@ -95,6 +101,14 @@ def main(argv=None):
                   f'{sums.count(chr(10))} files, sha256 of their SHA256SUMS {digest[:16]}')
             continue
         print(f'read     {name:26} {len(files[name]["records"]):6} records  sha256 {sha256(os.path.join(a.export, name))[:16]}')
+    if a.setup:
+        if not os.path.isfile(a.setup):
+            print(f'lens_import: no setup file {a.setup}', file=sys.stderr)
+            return 1
+        digest = sha256(a.setup)
+        print(f'read     {os.path.basename(a.setup):26}        setup DB  sha256 {digest[:16]}')
+        if digest != SETUP_SHA256:
+            print(f'warning: {a.setup} is not the pinned lenses.sqlite ({SETUP_SHA256[:16]})')
     for name in unknown:
         print(f'unknown  {name} (not an export file of the request: not read)')
 
@@ -103,7 +117,8 @@ def main(argv=None):
         print('lens_import: field map broken: ' + '; '.join(bad), file=sys.stderr)
         return 2
     phases = a.phase or [p for p in fieldmap.PHASES
-                         if any(p in fieldmap.phases_of_file(f) for f in files) or p == 'B12']
+                         if any(p in fieldmap.phases_of_file(f) for f in files) or p == 'B12'
+                         or (p == 'B9' and a.setup)]
     phases = [p for p in fieldmap.PHASES if p in phases]
     write = list(a.write or [])
     if any(p not in phases for p in write):
@@ -134,10 +149,13 @@ def main(argv=None):
     if 'B8' in write and not has_table(conn, 'camera_lens_construction'):
         print('lens_import: the database has no table camera_lens_construction: apply V0056 first', file=sys.stderr)
         return 1
+    if 'B9' in write and not has_table(conn, 'camera_lens_surface'):
+        print('lens_import: the database has no table camera_lens_surface: apply V0059 first', file=sys.stderr)
+        return 1
     baseline = Baseline(conn, a.baseline) if a.baseline else None
     conn.execute('BEGIN')
     try:
-        imp = Importer(files, conn, baseline)
+        imp = Importer(files, conn, baseline, setup=a.setup)
         review = imp.run(phases, write)
         unbalanced = review.balanced()
         if unbalanced:

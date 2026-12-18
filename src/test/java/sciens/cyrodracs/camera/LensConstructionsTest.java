@@ -168,7 +168,7 @@ class LensConstructionsTest {
     void theConstructionFormListsAndMasterData() {
         Map<String, DataFormElement> e = form("constructionForm").getElements();
         assertEquals(List.of("name", "elementCount", "groupCount", "type", "typeCertainty", "designer", "note",
-                "features", "patents", "models"), List.copyOf(e.keySet()));
+                "features", "patents", "models", "surfaces", "zoomPositions"), List.copyOf(e.keySet()));
         assertEquals(DataFormElementType.ENTITY_SELECT, e.get("type").getType());
         assertNull(e.get("models").getDataFormRef(), "models using it: read-only (L18.25)");
         assertEquals("constructionPatentForm", e.get("patents").getDataFormRef());
