@@ -222,6 +222,52 @@ class LensMountsAndFormatsTest {
         assertTrue(message.contains("Must not be before fromYear."), message);
     }
 
+    // ── AD: a mount changed away from the adapter-system kind ─────
+
+    /**
+     * AD (lenses.md L18.33, the same fix as BG1): a mount of kind
+     * ADAPTER_SYSTEM with an adapter row, changed to another kind and saved,
+     * still shows its adapters table while it has rows, so the row can be
+     * seen and removed. Before the fix the table was hidden and its rows
+     * out of reach.
+     */
+    @Test
+    void aMountChangedAwayFromAdapterSystemShowsItsAdaptersUntilTheyAreGone() {
+        long t4 = mount("mount:t4").getId();
+        long nikonF = mount("mount:nikon-f").getId();
+        undo.add(() -> tx.executeWithoutResult(s -> em.find(CameraLensMount.class, t4)
+                .setKind(CameraLensMountKind.ADAPTER_SYSTEM)));
+        DataFormData d = new DataFormData();
+        d.setDataFormCode("lensAdapterForm");
+        d.setValues(new LinkedHashMap<>(Map.of("cameraMount", nikonF)));
+        d.setParent(new ParentLink("cameraLensMount", "adapters", t4));
+        long adapter = saveService.save(d).getEntityId();
+        undo.add(() -> tx.executeWithoutResult(s -> {
+            CameraLensAdapter a = em.find(CameraLensAdapter.class, adapter);
+            if (a != null) em.remove(a);
+        }));
+
+        // the kind changes in the form: the table stays, its row is still there
+        assertTrue(evaluation.evaluate("cameraLensMount", t4, "kind", Map.of("kind", "THREAD"))
+                .get("adapters").isVisible(), "changing the kind keeps the table with its adapter");
+        DataFormData kind = new DataFormData();
+        kind.setDataFormCode("cameraLensMount");
+        kind.setEntityId(t4);
+        kind.setValues(new LinkedHashMap<>(Map.of("kind", "THREAD")));
+        saveService.save(kind);
+        assertEquals(CameraLensMountKind.THREAD, mount("mount:t4").getKind());
+        assertTrue(evaluation.evaluate("cameraLensMount", t4, null, Map.of()).get("adapters").isVisible(),
+                "the saved mount of another kind shows its leftover adapter");
+        assertEquals(1, grids.getGridData("cameraLensMount", "adapters", t4, Map.of(), 0, 50).totalCount());
+
+        // removing the row hides the table
+        grids.deleteGridEntity("cameraLensMount", "adapters", adapter);
+        assertFalse(evaluation.evaluate("cameraLensMount", t4, null, Map.of()).get("adapters").isVisible(),
+                "no rows and not an adapter system: hidden again");
+        assertFalse(evaluation.evaluate("cameraLensMount", mount("mount:m42").getId(), null, Map.of())
+                .get("adapters").isVisible(), "a thread mount without adapters: hidden");
+    }
+
     @Test
     void theModelFormHasFormatAndImageCircle() {
         Map<String, DataFormElement> e = form("lensModelForm").getElements();
