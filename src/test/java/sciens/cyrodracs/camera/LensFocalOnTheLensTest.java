@@ -215,21 +215,20 @@ class LensFocalOnTheLensTest {
     }
 
     /**
-     * Editing a lens onto the key of another (here: with a focal) is refused,
-     * but by the database, not by the form's key check: the edited entity is
-     * managed, so the check's JPQL query flushes it first (open point of
-     * A3b-1, lenses.md L18.20). Nothing is changed.
+     * Editing a lens onto the key of another (here: with a focal) is refused
+     * by the form's key check with "Duplicate: …": the check's count runs
+     * without flushing the edited, managed entity (LB1, gridElement.md
+     * G9.8.1). Nothing is changed.
      */
     @Test
     void anEditOntoTheKeyOfAnotherLensIsRefused() {
         Map<String, Object> cine = keyOf(TWO_AREA_MODEL, "CINE", TWO_AREA_CINE_LENS);
         Map<String, Object> asCamera = new HashMap<>(cine);
         asCamera.put("applicationArea", "CAMERA");
-        RuntimeException e = assertThrows(RuntimeException.class,
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> saveService.save(data((Long) cine.get("id"), asCamera)));
-        StringBuilder messages = new StringBuilder();
-        for (Throwable t = e; t != null; t = t.getCause()) messages.append(t.getMessage()).append(" | ");
-        assertTrue(messages.toString().contains(DB_KEY_ERROR), messages.toString());
+        assertTrue(e.getMessage().startsWith("Duplicate: an entry with the same version and mount and generation"
+                + " and focalMin and applicationArea"), e.getMessage());
         assertEquals("CINE", single("select application_area from camera_lens where id = " + cine.get("id")));
     }
 

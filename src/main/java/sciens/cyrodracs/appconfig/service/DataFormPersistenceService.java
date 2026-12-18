@@ -1,6 +1,7 @@
 package sciens.cyrodracs.appconfig.service;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.FlushModeType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import sciens.cyrodracs.appconfig.value.FormValues;
@@ -50,11 +51,13 @@ public class DataFormPersistenceService {
     }
 
     private final GridSurfaceResolver gridSurfaces;
+    private final GridRowCounter gridRowCounter;
 
     public DataFormPersistenceService(AppConfigStore appConfigStore, EntityManager entityManager,
                                       FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
-                                      GridSurfaceResolver gridSurfaces) {
+                                      GridSurfaceResolver gridSurfaces, GridRowCounter gridRowCounter) {
         this.gridSurfaces = gridSurfaces;
+        this.gridRowCounter = gridRowCounter;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -78,6 +81,13 @@ public class DataFormPersistenceService {
         if (data.getPendingChildren() != null) {
             int i = 0;
             for (PendingChild child : data.getPendingChildren()) {
+                CheckedRecord checked = check.child(i++);
+                if (checked.dropped()) {
+                    // Its table is hidden for this record (gridElement.md G9.8.2)
+                    log.debug("Form '{}': pending row of hidden table '{}' dropped",
+                            data.getDataFormCode(), child.getSourceElementCode());
+                    continue;
+                }
                 DataFormData childData = new DataFormData();
                 childData.setDataFormCode(child.getDataFormCode());
                 childData.setValues(new java.util.LinkedHashMap<>(child.getValues()));
@@ -87,7 +97,7 @@ public class DataFormPersistenceService {
                 childData.setParent(link);
                 // Recursive: child may have its own pending children
                 childData.setPendingChildren(child.getPendingChildren());
-                saveWithChildren(childData, check.child(i++));
+                saveWithChildren(childData, checked);
             }
         }
 
@@ -144,10 +154,14 @@ public class DataFormPersistenceService {
      * What the check before a save found out for one record that the write
      * step needs: the elements hidden by their visibility rule (saved
      * empty, not mandatory), and the same for each pending row, in the
-     * order of {@code pendingChildren}. Not part of the GraphQL types.
+     * order of {@code pendingChildren}; {@code dropped}: a pending row of a
+     * table that is hidden for its parent, not saved (`gridElement.md`
+     * G9.8.2). Not part of the GraphQL types.
      */
-    public record CheckedRecord(java.util.Set<String> hiddenElements, List<CheckedRecord> children) {
-        public static final CheckedRecord NONE = new CheckedRecord(java.util.Set.of(), List.of());
+    public record CheckedRecord(java.util.Set<String> hiddenElements, List<CheckedRecord> children,
+                                boolean dropped) {
+        public static final CheckedRecord NONE = new CheckedRecord(java.util.Set.of(), List.of(), false);
+        static final CheckedRecord DROPPED = new CheckedRecord(java.util.Set.of(), List.of(), true);
 
         CheckedRecord child(int index) {
             return index < children.size() ? children.get(index) : NONE;
@@ -293,18 +307,56 @@ public class DataFormPersistenceService {
         }
         checkFilteredEntitySelectValues(entity, form, effective, problems);
 
+        // A table hidden for this record drops its pending rows: they are
+        // neither checked nor saved (gridElement.md G9.8.2, LB4). Its rule
+        // sees the stored row count, as on the screen. Kept apart from
+        // `hidden`: a table has no value to set empty.
+        java.util.Set<String> hiddenGrids = hiddenGridsWithPendingRows(form, entityId, entity, values, children);
+
         List<CheckedRecord> checkedChildren = new ArrayList<>();
         if (children != null) {
             int row = 0;
             for (PendingChild child : children) {
                 row++;
                 String ref = requireParentReference(new ParentLink(formCode, child.getSourceElementCode(), null));
+                if (hiddenGrids.contains(child.getSourceElementCode())) {
+                    checkedChildren.add(CheckedRecord.DROPPED);
+                    continue;
+                }
                 checkedChildren.add(checkRecord(child.getDataFormCode(), null, child.getValues(),
                         child.getPendingChildren(), ref, entity,
                         problems.forRow(child.getSourceElementCode(), row)));
             }
         }
-        return new CheckedRecord(java.util.Set.copyOf(hidden), checkedChildren);
+        return new CheckedRecord(java.util.Set.copyOf(hidden), checkedChildren, false);
+    }
+
+    /**
+     * The tables with a visibility rule that pending rows name and that the
+     * rule hides for this record. A rule that cannot decide keeps the
+     * table (its rows are checked and saved).
+     */
+    private java.util.Set<String> hiddenGridsWithPendingRows(DataForm form, Long entityId, Object entity,
+                                                            Map<String, Object> values, List<PendingChild> children) {
+        java.util.Set<String> result = new java.util.LinkedHashSet<>();
+        if (children == null || children.isEmpty()) return result;
+        java.util.Set<String> named = new java.util.LinkedHashSet<>();
+        for (PendingChild child : children) named.add(child.getSourceElementCode());
+        ExpressionContext ctx = context(entity, values);
+        for (String code : named) {
+            DataFormElement grid = code == null ? null : form.getElements().get(code);
+            if (grid == null || grid.getType() != DataFormElementType.GRID || grid.getVisibilityRule() == null
+                    || grid.getVisibilityRule().getExpressionRef() == null) continue;
+            Boolean visible = runRule(form, grid, "visibility",
+                    () -> expressionResolver.resolveBoolean(grid.getVisibilityRule().getExpressionRef(),
+                            gridRowCounter.visibilityContext(ctx, form.getCode(), grid, entityId)));
+            if (Boolean.FALSE.equals(visible)) {
+                log.debug("Form '{}': table '{}' is hidden for this record, its pending rows are dropped",
+                        form.getCode(), code);
+                result.add(code);
+            }
+        }
+        return result;
     }
 
     /**
@@ -657,6 +709,12 @@ public class DataFormPersistenceService {
             }
 
             var query = entityManager.createQuery(jpql.toString(), Long.class);
+            // An edited record is managed and already changed: an AUTO flush
+            // would write it before the count and the database would refuse
+            // it before this check could answer. The count needs only the
+            // other records, which the DB holds as they are (gridElement.md
+            // G9.8.1, LB1). Keep any query before this check flush-free too.
+            query.setFlushMode(FlushModeType.COMMIT);
             for (int i = 0; i < paramValues.size(); i++) {
                 query.setParameter("p" + i, paramValues.get(i));
             }
@@ -694,8 +752,14 @@ public class DataFormPersistenceService {
      */
     private String parentReferenceOf(ParentLink link) {
         if (link == null || link.getDataFormCode() == null || link.getElementCode() == null) return null;
-        String ref = gridSurfaces.resolve(link.getDataFormCode(), link.getElementCode())
-                .element().getParentReference();
+        DataFormElement table = gridSurfaces.resolve(link.getDataFormCode(), link.getElementCode()).element();
+        // A read-only table only shows its rows: none is added or edited
+        // through it, pending or not (gridElement.md G9.8.4)
+        if (table.readOnlyGrid()) {
+            throw new IllegalArgumentException("Table '" + link.getElementCode() + "' of form '"
+                    + link.getDataFormCode() + "' is read-only");
+        }
+        String ref = table.getParentReference();
         return ref == null || ref.isBlank() ? null : ref;
     }
 

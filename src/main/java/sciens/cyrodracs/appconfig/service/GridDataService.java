@@ -133,7 +133,13 @@ public class GridDataService {
     @Transactional
     public void deleteGridEntity(String dataFormCode, String elementCode, Long entityId) {
         // One place decides a GRID's rows (GridSurfaceResolver, G9a)
-        Class<?> gridEntityClass = gridSurfaces.resolve(dataFormCode, elementCode).entityClass();
+        GridSurfaceResolver.GridSurface surface = gridSurfaces.resolve(dataFormCode, elementCode);
+        // A read-only table only shows its rows (gridElement.md G9.8.4)
+        if (surface.element().readOnlyGrid()) {
+            throw new IllegalArgumentException("Table '" + elementCode + "' of form '" + dataFormCode
+                    + "' is read-only");
+        }
+        Class<?> gridEntityClass = surface.entityClass();
         Object entity = entityManager.find(gridEntityClass, entityId);
         if (entity == null) {
             throw new IllegalArgumentException("Entity not found: " + gridEntityClass.getSimpleName() + " id=" + entityId);

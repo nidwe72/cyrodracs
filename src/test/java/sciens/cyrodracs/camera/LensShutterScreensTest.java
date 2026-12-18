@@ -252,6 +252,85 @@ class LensShutterScreensTest {
         assertNull(tx.execute(s -> em.find(CameraLens.class, lens[0])));
     }
 
+    // ── LB4: a hidden table drops its pending rows (gridElement.md G9.8.2) ──
+
+    private static sciens.cyrodracs.appconfig.PendingChild pendingOption(Map<String, Object> values) {
+        sciens.cyrodracs.appconfig.PendingChild c = new sciens.cyrodracs.appconfig.PendingChild();
+        c.setDataFormCode("lensShutterOptionForm");
+        c.setSourceElementCode("shutterOptions");
+        c.setValues(new LinkedHashMap<>(values));
+        return c;
+    }
+
+    /** Saves a lens with pending options and registers its removal; returns its id. */
+    private long saveLensWithOptions(Long id, Map<String, Object> values,
+                                     List<sciens.cyrodracs.appconfig.PendingChild> options) {
+        DataFormData d = new DataFormData();
+        d.setDataFormCode("lensForm");
+        d.setEntityId(id);
+        d.setValues(new LinkedHashMap<>(values));
+        d.setPendingChildren(new ArrayList<>(options));
+        long saved = saveService.save(d).getEntityId();
+        if (id == null) removeLensAfterwards(saved);
+        return saved;
+    }
+
+    private void removeLensAfterwards(long lens) {
+        undo.add(() -> tx.executeWithoutResult(s -> {
+            em.createQuery("delete from CameraLensShutterOption o where o.lens.id = :l")
+                    .setParameter("l", lens).executeUpdate();
+            CameraLens l = em.find(CameraLens.class, lens);
+            if (l != null) em.remove(l);
+        }));
+    }
+
+    private Map<String, Object> newLensOn(long mount) {
+        long version = tx.execute(s -> em.find(CameraLens.class, SHUTTER_LENS).getVersion().getId());
+        return new LinkedHashMap<>(Map.of("version", version, "mount", mount, "generation", generationOf(mount),
+                "applicationArea", "ENLARGER", "focalKind", "UNKNOWN"));
+    }
+
+    private long optionCount(long lens) {
+        return tx.execute(s -> em.createQuery("select count(o) from CameraLensShutterOption o where o.lens.id = :l",
+                Long.class).setParameter("l", lens).getSingleResult());
+    }
+
+    @Test
+    void aNewLensOffTheShutterMountIsSavedWithoutItsPendingOptions() {
+        long m42 = mounts.findBySourceKey("mount:m42").orElseThrow().getId();
+        long lens = saveLensWithOptions(null, newLensOn(m42),
+                List.of(pendingOption(Map.of("size", unknownSize(), "certainty", "UNKNOWN"))));
+        assertEquals(0, optionCount(lens), "the hidden table drops its unsaved option");
+    }
+
+    @Test
+    void aNewLensOnTheShutterMountIsSavedWithItsPendingOption() {
+        long shutter = mounts.findBySourceKey("mount:shutter").orElseThrow().getId();
+        long lens = saveLensWithOptions(null, newLensOn(shutter),
+                List.of(pendingOption(Map.of("size", unknownSize(), "certainty", "UNKNOWN"))));
+        assertEquals(1, optionCount(lens));
+    }
+
+    @Test
+    void aSavedLensOffTheShutterMountWithAStoredOptionKeepsItsPendingOne() {
+        long shutter = mounts.findBySourceKey("mount:shutter").orElseThrow().getId();
+        long m42 = mounts.findBySourceKey("mount:m42").orElseThrow().getId();
+        long lens = saveLensWithOptions(null, newLensOn(shutter),
+                List.of(pendingOption(Map.of("size", unknownSize(), "certainty", "UNKNOWN"))));
+        save("lensForm", lens, null, new LinkedHashMap<>(Map.of("mount", m42, "generation", generationOf(m42))));
+        saveLensWithOptions(lens, Map.of("mount", m42),
+                List.of(pendingOption(Map.of("size", unknownSize(), "certainty", "PROBABLE"))));
+        assertEquals(2, optionCount(lens), "the table is shown while it has rows (BG1), so its new row is saved");
+    }
+
+    @Test
+    void aBrokenPendingOptionOfAHiddenTableDoesNotBlockTheSave() {
+        long m42 = mounts.findBySourceKey("mount:m42").orElseThrow().getId();
+        long lens = saveLensWithOptions(null, newLensOn(m42), List.of(pendingOption(Map.of("size", unknownSize(),
+                "fromYear", 1970, "toYear", 1960, "certainty", "GUESSED"))));
+        assertEquals(0, optionCount(lens));
+    }
+
     private long generationOf(long mount) {
         return tx.execute(s -> em.createQuery("select g.id from CameraLensMountGeneration g where g.mount.id = :m"
                 + " order by g.id", Long.class).setParameter("m", mount).setMaxResults(1).getSingleResult());

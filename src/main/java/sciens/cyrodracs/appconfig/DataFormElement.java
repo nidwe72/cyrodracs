@@ -139,6 +139,17 @@ public class DataFormElement implements Coded {
         return editabilityRule != null ? true : editable;
     }
 
+    /**
+     * A read-only table: a GRID that is not {@link #isEditable() editable}
+     * shows its rows only; no row is added, edited or deleted through it
+     * (`gridElement.md` G9.8.4; the frontend has the same rule in
+     * {@code DataFormElement.isReadOnlyGrid}). Not a getter on purpose: it
+     * is not part of the GraphQL schema.
+     */
+    public boolean readOnlyGrid() {
+        return type == DataFormElementType.GRID && !editable;
+    }
+
     public String getBindingProblem() { return bindingProblem; }
     public void setBindingProblem(String bindingProblem) { this.bindingProblem = bindingProblem; }
 

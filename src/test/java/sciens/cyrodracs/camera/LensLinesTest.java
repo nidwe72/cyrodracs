@@ -136,7 +136,7 @@ class LensLinesTest {
 
         Map<String, DataFormElement> m = form("lensModelForm").getElements();
         List<String> keys = List.copyOf(m.keySet());
-        assertEquals(List.of("constructions", "lines", "builders", "relations", "marketPrices"),
+        assertEquals(List.of("constructions", "lines", "builders", "relations", "relationsTo", "marketPrices"),
                 keys.subList(keys.indexOf("constructions"), keys.size()));
         assertEquals(List.of("Line", "Kind", "Parent"), headers(m.get("lines").getTableColumns()));
         assertEquals("model", m.get("lines").getParentReference());

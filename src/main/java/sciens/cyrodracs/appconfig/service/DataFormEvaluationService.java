@@ -20,8 +20,7 @@ public class DataFormEvaluationService {
     private final EditorEntityBuilder editorEntityBuilder;
     private final EntityManager entityManager;
     private final ColumnRenderer columnRenderer;
-    private final GridSurfaceResolver gridSurfaces;
-    private final FilterExecutor filterExecutor;
+    private final GridRowCounter gridRowCounter;
 
     public DataFormEvaluationService(AppConfigStore appConfigStore,
                                      ExpressionResolver expressionResolver,
@@ -29,11 +28,9 @@ public class DataFormEvaluationService {
                                      EditorEntityBuilder editorEntityBuilder,
                                      EntityManager entityManager,
                                      ColumnRenderer columnRenderer,
-                                     GridSurfaceResolver gridSurfaces,
-                                     FilterExecutor filterExecutor) {
+                                     GridRowCounter gridRowCounter) {
         this.columnRenderer = columnRenderer;
-        this.gridSurfaces = gridSurfaces;
-        this.filterExecutor = filterExecutor;
+        this.gridRowCounter = gridRowCounter;
         this.appConfigStore = appConfigStore;
         this.expressionResolver = expressionResolver;
         this.entitySelectService = entitySelectService;
@@ -172,26 +169,10 @@ public class DataFormEvaluationService {
         return result;
     }
 
-    /**
-     * The context of a visibility rule: for a GRID also its stored row count
-     * ({@link sciens.cyrodracs.expression.InjectionContext#getGridRowCount()}),
-     * counted here because expressions run without the database (BG1).
-     */
+    /** The context of a visibility rule: for a GRID also its stored row count (BG1, {@link GridRowCounter}). */
     private ExpressionContext visibilityContext(ExpressionContext ctx, String dataFormCode,
                                                 DataFormElement el, Long entityId) {
-        if (el.getType() != DataFormElementType.GRID) return ctx;
-        long rows;
-        try {
-            GridSurfaceResolver.GridSurface surface = gridSurfaces.resolveRows(dataFormCode, el.getCode(), entityId);
-            rows = surface.noRows() ? 0
-                    : filterExecutor.countMatching(surface.provider(), surface.entityClass(), ctx);
-        } catch (RuntimeException e) {
-            return ctx; // a table that cannot be read: the rule gets no count (null)
-        }
-        ExpressionContext gridCtx = new ExpressionContext();
-        ctx.getAll().forEach(gridCtx::put);
-        gridCtx.put(ExpressionContext.GRID_ROW_COUNT, rows);
-        return gridCtx;
+        return gridRowCounter.visibilityContext(ctx, dataFormCode, el, entityId);
     }
 
     private static boolean isLocked(DataFormElement el, ElementState state, Set<String> lockedElements) {
@@ -232,7 +213,9 @@ public class DataFormEvaluationService {
 
     /**
      * Resolves the transitive closure of elements affected by a change,
-     * returned in topological (BFS) order.
+     * returned in topological (BFS) order. A changed GRID (a row was
+     * deleted, gridElement.md G9.8.3) comes first itself: its visibility
+     * may follow its row count.
      */
     List<DataFormElement> resolveAffectedElements(DataForm form, String changedElement) {
         // Build adjacency map: dependency code → list of dependent elements
@@ -247,6 +230,8 @@ public class DataFormEvaluationService {
 
         // BFS from changedElement
         List<DataFormElement> result = new ArrayList<>();
+        DataFormElement changed = form.getElements().get(changedElement);
+        if (changed != null && changed.getType() == DataFormElementType.GRID) result.add(changed);
         Set<String> visited = new LinkedHashSet<>();
         Queue<String> queue = new LinkedList<>();
         queue.add(changedElement);

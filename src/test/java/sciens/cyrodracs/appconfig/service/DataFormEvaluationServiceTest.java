@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DataFormEvaluationServiceTest {
 
     private final DataFormEvaluationService service =
-            new DataFormEvaluationService(null, null, null, null, null, null, null, null);
+            new DataFormEvaluationService(null, null, null, null, null, null, null);
 
     @Test
     void twoLevelChain() {
@@ -79,6 +79,21 @@ class DataFormEvaluationServiceTest {
 
         assertEquals(1, affected.size());
         assertEquals("lenses", affected.get(0).getCode());
+    }
+
+    /** LB5 (gridElement.md G9.8.3): a changed table (a row deleted) is evaluated itself, first. */
+    @Test
+    void aChangedGridComesFirstItself() {
+        DataForm form = new DataForm();
+        DataFormElement grid = element("adapters");
+        grid.setType(sciens.cyrodracs.appconfig.DataFormElementType.GRID);
+        form.getElements().put("adapters", grid);
+        form.getElements().put("note", element("note", "adapters"));
+
+        List<String> codes = service.resolveAffectedElements(form, "adapters").stream()
+                .map(DataFormElement::getCode).toList();
+
+        assertEquals(List.of("adapters", "note"), codes);
     }
 
     private DataFormElement element(String code, String... reloadOnChangeOf) {

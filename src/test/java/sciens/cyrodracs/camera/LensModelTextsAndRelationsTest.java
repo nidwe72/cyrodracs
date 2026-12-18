@@ -144,6 +144,37 @@ class LensModelTextsAndRelationsTest {
         assertEquals(1, grids.getGridData("lensModelForm", "relations", id, Map.of(), 0, 50).totalCount());
     }
 
+    /**
+     * LB6 (V0066, LQ2): the model form's read-only table of the relations
+     * other models name it in. Model 106 "7Artisans 7,5 mm f/2,8 Fisheye" is
+     * the target of relation 1 (SUCCESSOR, from model 105 "… ED Fisheye II").
+     */
+    @Test
+    void theModelFormShowsTheRelationsToTheModelReadOnly() {
+        DataFormElement to = form("lensModelForm").getElements().get("relationsTo");
+        assertEquals(DataFormElementType.GRID, to.getType());
+        assertEquals("toModel", to.getParentReference());
+        assertNull(to.getDataFormRef(), "no row form: a relation is added on the model that carries it");
+        assertTrue(to.readOnlyGrid());
+        assertEquals("relationsToModel", to.getEntityProviderRef());
+        assertEquals(List.of("Kind", "From model", "Certainty", "Note"),
+                to.getTableColumns().stream().map(TableColumn::getHeader).toList());
+        GridDataService.GridPagedResult rows = grids.getGridData("lensModelForm", "relationsTo", 106L, Map.of(), 0, 50);
+        assertEquals(1, rows.totalCount());
+        Map<String, Object> row = rows.items().get(0);
+        assertEquals(1L, ((Number) row.get("id")).longValue());
+        assertEquals("SUCCESSOR", String.valueOf(row.get("kind")));
+        assertTrue(String.valueOf(row.get("fromModel")).contains("ED Fisheye II"), String.valueOf(row.get("fromModel")));
+        assertEquals(0, grids.getGridData("lensModelForm", "relationsTo", null, Map.of(), 0, 50).totalCount(),
+                "an unsaved model has no rows");
+        String refused = assertThrows(IllegalArgumentException.class,
+                () -> grids.deleteGridEntity("lensModelForm", "relationsTo", 1L)).getMessage();
+        assertEquals("Table 'relationsTo' of form 'lensModelForm' is read-only", refused);
+        assertEquals(1L, count("select count(r) from CameraLensModelRelation r where r.id = 1"));
+        assertTrue(store.getIssues().stream().noneMatch(i -> i.toString().contains("relationsTo")),
+                store.getIssues().toString());
+    }
+
     @Test
     void aNameAndARelationAreAddedOnTheModelFormAndARelationNeedsATarget() {
         long from = modelId(SUMMICRON_1976);

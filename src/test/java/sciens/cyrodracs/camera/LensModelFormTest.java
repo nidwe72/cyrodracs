@@ -66,7 +66,7 @@ class LensModelFormTest {
     void theFormElementsAreInMockUpOrder() {
         assertEquals(List.of("producer", "company", "soldUnder", "name", "kind", "summary", "description", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing",
                 "datingCertainty", "datingReason", "format", "imageCircleMm", "converterFactor", "note", "milestone",
-                "milestoneReason", "versions", "lenses", "names", "constructions", "lines", "builders", "relations", "marketPrices"), List.copyOf(form().getElements().keySet()));
+                "milestoneReason", "versions", "lenses", "names", "constructions", "lines", "builders", "relations", "relationsTo", "marketPrices"), List.copyOf(form().getElements().keySet()));
     }
 
     private static List<String> headers(ViewNode view) {

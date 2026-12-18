@@ -222,6 +222,43 @@ class LensMountsAndFormatsTest {
         assertTrue(message.contains("Must not be before fromYear."), message);
     }
 
+    /**
+     * LB1 (gridElement.md G9.8.1): editing an adapter onto the key of another
+     * (same system and camera mount) is refused by the key check with
+     * "Duplicate: …", not by the database. Nothing is changed.
+     */
+    @Test
+    void anAdapterEditedOntoTheKeyOfAnotherIsRefusedAsDuplicate() {
+        long t2 = mount("mount:t2").getId();
+        long nikonF = mount("mount:nikon-f").getId();
+        long pentaxK = mount("mount:pentax-k").getId();
+        long first = adapter(t2, nikonF);
+        long second = adapter(t2, pentaxK);
+        DataFormData edit = new DataFormData();
+        edit.setDataFormCode("lensAdapterForm");
+        edit.setEntityId(second);
+        edit.setValues(new LinkedHashMap<>(Map.of("cameraMount", nikonF)));
+        edit.setParent(new ParentLink("cameraLensMount", "adapters", t2));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> saveService.save(edit));
+        assertTrue(e.getMessage().startsWith("Duplicate: an entry with the same system and cameraMount"), e.getMessage());
+        tx.executeWithoutResult(s -> assertEquals(pentaxK,
+                em.find(CameraLensAdapter.class, second).getCameraMount().getId()));
+        assertTrue(first != second);
+    }
+
+    private long adapter(long system, long cameraMount) {
+        DataFormData d = new DataFormData();
+        d.setDataFormCode("lensAdapterForm");
+        d.setValues(new LinkedHashMap<>(Map.of("cameraMount", cameraMount)));
+        d.setParent(new ParentLink("cameraLensMount", "adapters", system));
+        long id = saveService.save(d).getEntityId();
+        undo.add(() -> tx.executeWithoutResult(s -> {
+            CameraLensAdapter a = em.find(CameraLensAdapter.class, id);
+            if (a != null) em.remove(a);
+        }));
+        return id;
+    }
+
     // ── AD: a mount changed away from the adapter-system kind ─────
 
     /**
@@ -264,6 +301,10 @@ class LensMountsAndFormatsTest {
         grids.deleteGridEntity("cameraLensMount", "adapters", adapter);
         assertFalse(evaluation.evaluate("cameraLensMount", t4, null, Map.of()).get("adapters").isVisible(),
                 "no rows and not an adapter system: hidden again");
+        // LB5 (gridElement.md G9.8.3): the form evaluates the table itself after the delete
+        Map<String, ElementState> afterDelete = evaluation.evaluate("cameraLensMount", t4, "adapters",
+                Map.of("kind", "THREAD"));
+        assertFalse(afterDelete.get("adapters").isVisible(), "the evaluation after the delete hides the table");
         assertFalse(evaluation.evaluate("cameraLensMount", mount("mount:m42").getId(), null, Map.of())
                 .get("adapters").isVisible(), "a thread mount without adapters: hidden");
     }
