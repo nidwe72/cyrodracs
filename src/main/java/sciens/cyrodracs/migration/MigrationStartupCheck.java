@@ -36,8 +36,8 @@ public class MigrationStartupCheck {
             } else {
                 log.warn("Database migrations: the database lags behind the scripts; run tools/apply-migrations.sh: {}", problems);
             }
-        } catch (SQLException e) {
-            log.warn("Database migrations: could not read the ledger: {}", e.getMessage());
+        } catch (SQLException | IllegalStateException e) {
+            log.warn("Database migrations: could not compare the scripts with the ledger: {}", e.getMessage());
         }
     }
 }

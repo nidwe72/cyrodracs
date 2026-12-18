@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 IMPORTER = os.path.dirname(HERE)
 REPO = os.path.dirname(os.path.dirname(IMPORTER))
 SNAPSHOT = os.path.normpath(os.path.join(REPO, '..', 'photracs_tests_ui', 'snapshot', 'photracs.db'))
-V0039 = os.path.join(REPO, 'src', 'main', 'resources', 'db', 'migrations', 'V0039__sources_and_key_history.py')
+V0039 = os.path.join(REPO, 'src', 'main', 'resources', 'db', 'migrations-app', 'A0039__sources_and_key_history.py')
 PILOT = os.path.join(IMPORTER, 'exports', 'pilot-2026-12-17')
 sys.path.insert(0, IMPORTER)
 
