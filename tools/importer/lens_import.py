@@ -44,7 +44,9 @@ links; bare constructions for photracs models with counts, a type or a design
 text and no construction; refuted links as model notes; the model counts
 compared with the construction, NH),
 B9 (lenses.sqlite with --setup, constructions.yaml -> surfaces, aspheric
-coefficients, zoom positions and gaps of the constructions, 1:1 by design id).
+coefficients, zoom positions and gaps of the constructions, 1:1 by design id),
+B10 (lines.yaml -> lens lines with producer, group parent, years, note and
+members; the system lines placed as the export sorted them).
 The pilot import runs only on a copy of the database (PL).
 """
 import argparse
@@ -148,6 +150,9 @@ def main(argv=None):
         return 1
     if 'B8' in write and not has_table(conn, 'camera_lens_construction'):
         print('lens_import: the database has no table camera_lens_construction: apply V0056 first', file=sys.stderr)
+        return 1
+    if 'B10' in write and not has_table(conn, 'camera_lens_line'):
+        print('lens_import: the database has no table camera_lens_line: apply V0061 first', file=sys.stderr)
         return 1
     if 'B9' in write and not has_table(conn, 'camera_lens_surface'):
         print('lens_import: the database has no table camera_lens_surface: apply V0059 first', file=sys.stderr)

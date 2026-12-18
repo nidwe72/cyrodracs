@@ -32,9 +32,10 @@ from .store import (COLUMN_DEFAULTS, FILTER_TABLE, FOCUS_DRIVE_TABLE, HOOD_TABLE
                     CTYPE_TABLE, FEATURE_TABLE, CONSTRUCTION_TABLE, CONSTRUCTION_FEATURE_TABLE, PATENT_TABLE,
                     CONSTRUCTION_PATENT_TABLE, MODEL_CONSTRUCTION_TABLE, MODEL_COUNT_COLUMNS, BARE_PREFIX,
                     LIST_SEPARATOR, construction_name, design_text_kind, type_ancestors, append_note,
-                    SETUP_TABLES, SETUP_PART, SURFACE_TABLE, ZOOM_POSITION_TABLE, connect, read_setup, write_setup)
+                    SETUP_TABLES, SETUP_PART, SURFACE_TABLE, ZOOM_POSITION_TABLE, connect, read_setup, write_setup,
+                    LINE_TABLE, LINE_MEMBER_TABLE)
 
-WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 RANGE_KINDS = ('VARIOFOCAL', 'RANGE')  # focal kinds with a long end (lensHasFocalRange)
@@ -2213,22 +2214,124 @@ class Importer:
     # B10: lines ------------------------------------------------------------------------
 
     def phase_B10(self, write):
+        """Lens lines (LM, ML, LKD, XF P3; L18.11, L18.19 B10; Q2 and LNP, LNS,
+        LNB of L18.33): lines.yaml -> lines of kind SERIES / SYSTEM / GROUP with
+        their producer (the company's lens-producer role), parent (a GROUP
+        line), years and note, and their members (models). The record
+        certainty is not stored (as B8). `system_lines` (XF P3) is the
+        export's sorting of the source's 143 `system` lines: a line among the
+        records (34), a mount (104) or a mount generation (5); a mount or a
+        generation needs no row (its lenses are on it since B2 / B3), so each
+        is counted as placed when its target exists. The bauart lines of
+        construction_types.yaml are not lines (ML): their types are on the
+        constructions since B8, the ones without a single type give nothing
+        (one INFO entry). The 46 line rules of the source (tele, enlarger ...)
+        are not in the export and give nothing (LKD). A key photracs has is
+        never overwritten (one import per area, UR)."""
+        conn = self.conn
+        F = 'lines.yaml'
+        ready = all(has_table(conn, t) for t in (LINE_TABLE, LINE_MEMBER_TABLE))
+        if write and not ready:
+            raise RuntimeError('the line tables are missing: apply V0061 first')
+        changes = defaultdict(int)
+        lines = {r.get('key'): r for r in self.records(F)}
+        line_ids = {}
+
+        def existing(key):
+            if not ready:
+                return None
+            row = conn.execute(f'SELECT id FROM {LINE_TABLE} WHERE source_key = ?', (key,)).fetchone()
+            return row[0] if row else None
+
         def line(r, _):
             key = r.get('key')
             if key_kind(key) != 'line':
                 return f'key {key!r} is not line:'
-            self._value('B10', 'lines.yaml', key, 'kind', r.get('kind'), 'line_kind')
-            self._ref('B10', 'lines.yaml', key, 'producer', r.get('producer'))
-            self._ref('B10', 'lines.yaml', key, 'parent', r.get('parent'))
-            for m in r.get('members') or []:
-                self._ref('B10', 'lines.yaml', key, 'member', m)
+            if r.get('kind') not in LISTS['line_kind']:
+                return f'kind {r.get("kind")!r} is not a line kind (ML)'
+            if not r.get('name') or len(r['name']) > 255:
+                return 'name empty or longer than 255 characters'
+            if self.db.id(r.get('producer')) is None:
+                self._ref('B10', F, key, 'producer', r.get('producer'))
+                return f'producer {r.get("producer")} is not in photracs'
+            p = r.get('parent')
+            if p is not None and p not in lines and existing(p) is None:
+                return f'parent {p} matches nothing'
+            if p is not None and p in lines and lines[p].get('kind') != 'GROUP':
+                return f'parent {p} is not a GROUP line (ML)'
+            for f in ('from', 'to'):
+                if r.get(f) is not None and (not isinstance(r[f], int) or isinstance(r[f], bool)):
+                    return f'{f} {r[f]!r} is not a year'
+            if r.get('note') and len(r['note']) > 1000:
+                return 'note longer than 1000 characters'
+            missing = [m for m in r.get('members') or [] if self.db.id(m) is None]
+            if missing:
+                return f'members not in photracs: {", ".join(missing[:3])}'
+            if existing(key) is not None:
+                return 'already in photracs'
             return None
 
-        self._each('B10', 'lines.yaml', 'record', line)
-        for s in (self.files.get('lines.yaml') or {}).get('system_lines') or []:
+        def store(phase, part, r):
+            cid = self.db.id(r['producer'])
+            pid, created = lens_producer_of_company(conn, cid)
+            if created:
+                changes['lens-producer role created for a line producer'] += 1
+            line_ids[r['key']] = lid = insert_row(conn, LINE_TABLE, {
+                'source_key': r['key'], 'name': r['name'], 'producer_id': pid, 'kind': r['kind'],
+                'from_year': r.get('from'), 'to_year': r.get('to'), 'note': r.get('note')})
+            changes[f'line {r["kind"]}'] += 1
+            for m in r.get('members') or []:
+                mid = self.db.id(m)
+                insert_row(conn, LINE_MEMBER_TABLE, {'line_id': lid, 'model_id': mid})
+                changes['member'] += 1
+                producer = conn.execute("""SELECT c.source_key FROM camera_lens_model m
+                    JOIN camera_lens_producer p ON p.id = m.producer_id
+                    JOIN photo_equipment_company c ON c.id = p.company_id WHERE m.id = ?""", (mid,)).fetchone()
+                if producer is None or producer[0] != r['producer']:
+                    self.review.note('B10', part, CONFLICT, r['key'],
+                                     f'member {m} has the producer {producer[0] if producer else None}, the line '
+                                     f'{r["producer"]}: stored (LNP)')
+                    changes['member of another producer (stored, listed)'] += 1
+            self.review.stored(phase, part)
+
+        def plan(phase, part, r):
+            changes[f'line {r["kind"]}'] += 1
+            changes['member'] += len(r.get('members') or [])
+            self.review.stored(phase, part)
+
+        self._each('B10', F, 'record', line, store if write else plan)
+        for key, lid in line_ids.items():
+            p = lines[key].get('parent')
+            if p:
+                update_row(conn, LINE_TABLE, lid, {'parent_id': line_ids.get(p) or existing(p)})
+                changes['line with a parent'] += 1
+
+        # system_lines (XF P3): the export's sorting of the source's `system` lines
+        part = f'{F} system_lines'
+        for s in (self.files.get(F) or {}).get('system_lines') or []:
             t = s.get('target')
-            if t and not self.known(t):
-                self.review.note('B10', 'lines.yaml system_lines', UNMATCHED, s.get('line'), f'target {t} matches nothing')
+            kind = key_kind(t)
+            if kind == 'line':
+                ok = t in lines
+            elif kind in ('mount', 'generation'):
+                ok = self.db.has(t)
+            else:
+                ok = False
+            if not ok:
+                self.review.skip('B10', part, s.get('line'), f'target {t} matches nothing')
+                continue
+            changes[f'system line placed as {kind}'] += 1
+            self.review.stored('B10', part)
+
+        bauart = (self.files.get('construction_types.yaml') or {}).get('bauart_lines') or []
+        if bauart:
+            typed = sum(1 for b in bauart if b.get('type'))
+            self.review.note('B10', 'construction_types.yaml bauart_lines', INFO, 'bauart lines',
+                             f'{len(bauart)} construction-type lines are no lines (ML): {typed} gave their type to '
+                             f'the constructions (B8, correction 11), {len(bauart) - typed} mix several types and '
+                             f'give nothing (LNB)')
+        if changes:
+            self.review.note('B10', F, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
 
     # B12: sources of the facts (claims later; here: every cited source exists) ---------
 

@@ -25,6 +25,11 @@ _spec = importlib.util.spec_from_file_location('V0059', os.path.join(
     'V0059__lens_setup_data.py'))
 V0059 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B9 tables
 _spec.loader.exec_module(V0059)
+_spec = importlib.util.spec_from_file_location('V0061', os.path.join(
+    os.path.dirname(__file__), '..', '..', '..', 'src', 'main', 'resources', 'db', 'migrations',
+    'V0061__lens_lines.py'))
+V0061 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B10 tables
+_spec.loader.exec_module(V0061)
 
 MODEL = 'lens:elmarit-r-35mm-f2-8-1964'
 OLD_LENS = f'{MODEL}@leica-r'
@@ -651,7 +656,8 @@ class ImporterTest(unittest.TestCase):
     def test_the_b9_writer_copies_the_setup_by_design_id(self):
         with TempDir() as d:
             conn = connect(snapshot_copy(d))
-            V0059.schema(conn, [])
+            if not has_table(conn, 'camera_lens_surface'):
+                V0059.schema(conn, [])
             for t in ('camera_lens_zoom_gap', 'camera_lens_zoom_position', 'camera_lens_aspheric_coefficient',
                       'camera_lens_surface'):
                 conn.execute(f'DELETE FROM {t}')  # the snapshot may hold V0059's rows already
@@ -709,6 +715,45 @@ class ImporterTest(unittest.TestCase):
             again = Importer(files, conn, setup=setup).run(['B9'], ['B9'])
             self.assertEqual(again.counts[('B9', 'lenses.sqlite design')], {'in': 3, 'stored': 0, 'skipped': 3})
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_lens_surface').fetchone()[0], 2)
+
+    def test_the_b10_writer_stores_lines_groups_and_members(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            if not has_table(conn, 'camera_lens_line'):
+                V0061.schema(conn, [])
+            conn.execute('DELETE FROM camera_lens_line_member')  # the snapshot may hold V0061's rows already
+            conn.execute('DELETE FROM camera_lens_line')
+            other = 'lens:af-nikkor-50mm-f1.8-1986'  # a Nikon model
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {
+                'lines.yaml': {'records': [
+                    {'key': 'line:leitz:r-group', 'name': 'R', 'producer': 'maker:leitz', 'kind': 'GROUP',
+                     'certainty': 'PROBABLE'},
+                    {'key': 'line:leitz:r-series', 'name': 'R series', 'producer': 'maker:leitz', 'kind': 'SERIES',
+                     'parent': 'line:leitz:r-group', 'from': 1964, 'note': 'n', 'members': [MODEL, other],
+                     'certainty': 'PROBABLE'},
+                    {'key': 'line:leitz:tele', 'name': 'Tele', 'producer': 'maker:leitz', 'kind': 'TELE',
+                     'certainty': 'PROBABLE'},
+                    {'key': 'line:leitz:ghost', 'name': 'Ghost', 'producer': 'maker:leitz', 'kind': 'SERIES',
+                     'members': ['lens:nobody'], 'certainty': 'PROBABLE'}],
+                    'system_lines': [{'line': 'leitz: R', 'target': 'mount:leica-r', 'note': None, 'members': 1},
+                                     {'line': 'leitz: S', 'target': 'line:leitz:r-series', 'note': None, 'members': 2},
+                                     {'line': 'leitz: X', 'target': 'mount:nowhere', 'note': None, 'members': 1}]},
+            }))
+            review = Importer(files, conn).run(['B10'], ['B10'])
+            self.assertEqual(review.counts[('B10', 'lines.yaml')], {'in': 4, 'stored': 2, 'skipped': 2},
+                             'a rule kind (LKD) and a member not in photracs are refused')
+            self.assertEqual(review.counts[('B10', 'lines.yaml system_lines')], {'in': 3, 'stored': 2, 'skipped': 1})
+            row = conn.execute("""SELECT l.name, l.kind, p.source_key, l.from_year, l.note, c.source_key
+                FROM camera_lens_line l JOIN camera_lens_line p ON p.id = l.parent_id
+                JOIN camera_lens_producer r ON r.id = l.producer_id JOIN photo_equipment_company c ON c.id = r.company_id
+                WHERE l.source_key = 'line:leitz:r-series'""").fetchone()
+            self.assertEqual(tuple(row), ('R series', 'SERIES', 'line:leitz:r-group', 1964, 'n', 'maker:leitz'))
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_lens_line_member').fetchone()[0], 2)
+            self.assertTrue(any(i[3] == 'line:leitz:r-series' and other in i[4] for i in review.of('B10', CONFLICT)),
+                            'a member of another producer is stored and listed (LNP)')
+            again = Importer(files, conn).run(['B10'], ['B10'])
+            self.assertEqual(again.counts[('B10', 'lines.yaml')], {'in': 4, 'stored': 0, 'skipped': 4})
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_lens_line').fetchone()[0], 2)
 
     def test_only_built_writers_can_write(self):
         with TempDir() as d:

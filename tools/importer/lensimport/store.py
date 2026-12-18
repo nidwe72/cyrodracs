@@ -684,3 +684,8 @@ def write_setup(conn, construction_id, setup):
         insert_row(conn, ZOOM_GAP_TABLE, {'zoom_position_id': pid[pos], 'surface_index': sidx, 'distance': d})
     return {SURFACE_TABLE: len(surfaces), ASPHERIC_TABLE: len(coefficients), ZOOM_POSITION_TABLE: len(positions),
             ZOOM_GAP_TABLE: len(gaps)}
+
+
+# --- B10 writer: lines.yaml -> lens lines with their members (LM, ML, LKD, XF P3; L18.11, L18.19 B10)
+
+LINE_TABLE, LINE_MEMBER_TABLE = 'camera_lens_line', 'camera_lens_line_member'

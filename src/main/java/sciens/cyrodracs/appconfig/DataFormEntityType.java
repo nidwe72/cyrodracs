@@ -54,7 +54,10 @@ public enum DataFormEntityType {
     CAMERA_LENS_SURFACE("sciens.cyrodracs.camera.CameraLensSurface"),
     CAMERA_LENS_ASPHERIC_COEFFICIENT("sciens.cyrodracs.camera.CameraLensAsphericCoefficient"),
     CAMERA_LENS_ZOOM_POSITION("sciens.cyrodracs.camera.CameraLensZoomPosition"),
-    CAMERA_LENS_ZOOM_GAP("sciens.cyrodracs.camera.CameraLensZoomGap");
+    CAMERA_LENS_ZOOM_GAP("sciens.cyrodracs.camera.CameraLensZoomGap"),
+    // Lens lines (lenses.md L18.11, phase B10)
+    CAMERA_LENS_LINE("sciens.cyrodracs.camera.CameraLensLine"),
+    CAMERA_LENS_LINE_MEMBER("sciens.cyrodracs.camera.CameraLensLineMember");
 
     private final String fqcn;
 
