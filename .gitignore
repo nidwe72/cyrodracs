@@ -40,3 +40,6 @@ build/
 
 # Python bytecode of migration scripts
 __pycache__/
+
+### Local caches (gate.sh) ###
+.cache/

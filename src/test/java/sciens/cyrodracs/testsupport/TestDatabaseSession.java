@@ -14,7 +14,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Gives every test run a fresh copy of the test database (testing.md T6).
@@ -31,7 +33,8 @@ import java.util.List;
  * for the copy.
  *
  * <p>System properties {@code test.db.source} and {@code test.config.sql}
- * override the two input files.
+ * override the two input files. The temporary folder is deleted when the
+ * JVM exits (separation phase S0b).
  */
 public class TestDatabaseSession implements LauncherSessionListener {
 
@@ -58,6 +61,7 @@ public class TestDatabaseSession implements LauncherSessionListener {
                 throw new IllegalStateException("test configuration not found: " + sql);
             }
             Path dir = Files.createTempDirectory("cyrodracs-test-db");
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteRecursively(dir)));
             Path copy = dir.resolve("appConfig.db");
             Files.copy(source, copy, StandardCopyOption.REPLACE_EXISTING);
             applySql(copy, Files.readString(sql));
@@ -66,6 +70,22 @@ public class TestDatabaseSession implements LauncherSessionListener {
             prepared = true;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Deletes the temporary copy and everything in it; best effort at JVM exit. */
+    static void deleteRecursively(Path dir) {
+        if (!Files.exists(dir)) return;
+        try (Stream<Path> paths = Files.walk(dir)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // still open or already gone: nothing more to do at shutdown
+                }
+            });
+        } catch (IOException ignored) {
+            // folder vanished meanwhile
         }
     }
 
