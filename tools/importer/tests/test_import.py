@@ -275,6 +275,93 @@ class ImporterTest(unittest.TestCase):
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_lens_model_relation WHERE from_model_id = ?',
                                           (m[0],)).fetchone()[0], 3)
 
+    def test_the_b6_writer_stores_companies_relations_brands_and_builders(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            nokton, chinon = 'lens:cv-nokton-50mm-f1.5-1999', 'lens:chinon-17mm-f3.5-1978u'
+            cid = lambda key: conn.execute('SELECT id FROM photo_equipment_company WHERE source_key = ?',
+                                           (key,)).fetchone()
+            aimex = cid('maker:aimex')[0]
+            conn.execute('DELETE FROM company_relation WHERE company_id IN (?, ?) OR other_company_id = ?',
+                         (cid('maker:vivitar')[0], aimex, aimex))
+            conn.execute('DELETE FROM company_name WHERE company_id = ?', (aimex,))
+            conn.execute('DELETE FROM photo_equipment_company WHERE id = ?', (aimex,))
+            conn.execute("UPDATE photo_equipment_company SET note = NULL WHERE source_key = 'maker:aldis'")
+            conn.execute('DELETE FROM brand_ownership')
+            conn.execute('DELETE FROM brand')
+            for key in (nokton, chinon):
+                conn.execute('DELETE FROM camera_lens_model_builder WHERE model_id = (SELECT id FROM camera_lens_model '
+                             'WHERE source_key = ?)', (key,))
+            companies = conn.execute('SELECT COUNT(*) FROM photo_equipment_company').fetchone()[0]
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {
+                'companies.yaml': {'records': [
+                    {'key': 'maker:vivitar', 'certainty': 'PROBABLE', 'relations': [
+                        {'to': 'maker:hanimex', 'kind': 'TAKEOVER', 'from_year': 1985, 'certainty': 'PROBABLE',
+                         'note': 'Hanimex Group buys Vivitar'},
+                        {'to': 'maker:aimex', 'kind': 'PARTNER', 'from_year': 1994}]},
+                    {'key': 'maker:aimex', 'name': 'Aimex (Test)', 'new': True, 'from': 1994, 'to': 1994,
+                     'names': [{'name': 'Aimex', 'from': 1994, 'to': 1994}], 'certainty': 'PROBABLE'},
+                    {'key': 'maker:aldis', 'certainty': 'PROBABLE', 'notes': [
+                        {'kind': 'training', 'to': 'maker:dallmeyer', 'text': 'Designer at Dallmeyer',
+                         'from_year': 1901}]},
+                    {'key': 'maker:leitz', 'certainty': 'PROBABLE', 'relations': [
+                        {'to': 'maker:nobody', 'kind': 'PARTNER'}]},
+                    {'key': 'maker:polaroid', 'name': 'Polaroid', 'new': True, 'from': 1999, 'certainty': 'SURE'}],
+                    'skipped': [{'source': 'yashica -> contax (Lizenz 1974)', 'reason': 'brand licence: in brands.yaml'}]},
+                'brands.yaml': {'records': [
+                    {'key': 'brand:voigtlaender', 'name': 'Voigtländer', 'certainty': 'PROBABLE', 'ownerships': [
+                        {'company': 'maker:rollei', 'kind': 'OWNER', 'from': 1972, 'to': 1999},
+                        {'company': 'maker:cosina', 'kind': 'LICENCE', 'from': 1999, 'certainty': 'PROBABLE'}]}],
+                    'skipped': [{'source': 'maker:vivitar', 'reason': 'trade_brand: stays a company'}]},
+                'lens_model.yaml': [
+                    {'key': nokton, 'producer': 'maker:voigtlaender', 'builders': [
+                        {'company': 'maker:cosina', 'text': 'Cosina', 'from': 1999, 'certainty': 'PROBABLE'}]},
+                    {'key': chinon, 'producer': 'maker:chinon', 'builders': [
+                        {'text': 'Tokina', 'certainty': 'GUESSED'}, {'text': 'a workshop in Korea'}]},
+                    {'key': 'lens:elmarit-r-35mm-f2-8-1964', 'producer': 'maker:leitz'}],
+            }))
+            review = Importer(files, conn).run(['B6'], ['B6'])
+            self.assertEqual(review.balanced(), [])
+            c = review.counts
+            self.assertEqual(c[('B6', 'companies.yaml')], {'in': 5, 'stored': 3, 'skipped': 2})
+            self.assertEqual(c[('B6', 'brands.yaml')], {'in': 1, 'stored': 1, 'skipped': 0})
+            self.assertEqual(c[('B6', 'lens_model.yaml')], {'in': 3, 'stored': 2, 'skipped': 1})
+            texts = {(i[2], i[3]): i[4] for i in review.items}
+            self.assertIn('maker:nobody', texts[(SKIPPED, 'maker:leitz')])
+            self.assertIn('another name, years or name history', texts[(CONFLICT, 'maker:polaroid')])
+            self.assertIn('no such brand', texts[(MISSING, 'yashica -> contax (Lizenz 1974)')])
+            self.assertIn('linked to maker:tokina', texts[('info', chinon)])
+            new = conn.execute("""SELECT id, name, full_name, founded_year, closed_year FROM photo_equipment_company
+                                  WHERE source_key = 'maker:aimex'""").fetchone()
+            self.assertEqual(tuple(new)[1:], ('Aimex', 'Aimex (Test)', 1994, 1994))
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM photo_equipment_company').fetchone()[0], companies + 1)
+            self.assertEqual(conn.execute('SELECT name FROM company_name WHERE company_id = ?', (new[0],)).fetchall()[0][0],
+                             'Aimex')
+            rels = [tuple(r) for r in conn.execute("""SELECT o.source_key, r.kind, r.from_year, r.certainty, r.note
+                FROM company_relation r JOIN photo_equipment_company o ON o.id = r.other_company_id
+                WHERE r.company_id = ? ORDER BY r.id""", (cid('maker:vivitar')[0],))]
+            self.assertEqual(rels, [('maker:hanimex', 'TAKEOVER', 1985, 'PROBABLE', 'Hanimex Group buys Vivitar'),
+                                    ('maker:aimex', 'PARTNER', 1994, 'UNKNOWN', None)])
+            self.assertEqual(conn.execute("SELECT note FROM photo_equipment_company WHERE source_key = 'maker:aldis'")
+                             .fetchone()[0], 'Designer at Dallmeyer (training, Dallmeyer, 1901)')
+            self.assertEqual(conn.execute("SELECT name FROM photo_equipment_company WHERE source_key = 'maker:polaroid'")
+                             .fetchone()[0], 'Polaroid', 'never overwritten')
+            self.assertEqual([tuple(r) for r in conn.execute("""SELECT c.source_key, o.kind, o.from_year, o.to_year,
+                o.certainty FROM brand_ownership o JOIN photo_equipment_company c ON c.id = o.company_id ORDER BY o.id""")],
+                [('maker:rollei', 'OWNER', 1972, 1999, 'UNKNOWN'), ('maker:cosina', 'LICENCE', 1999, None, 'PROBABLE')])
+            builders = [tuple(r) for r in conn.execute("""SELECT m.source_key, c.source_key, b.text, b.from_year,
+                b.certainty FROM camera_lens_model_builder b JOIN camera_lens_model m ON m.id = b.model_id
+                LEFT JOIN photo_equipment_company c ON c.id = b.company_id WHERE m.source_key IN (?, ?) ORDER BY b.id""",
+                                                       (nokton, chinon))]
+            self.assertEqual(builders, [(nokton, 'maker:cosina', None, 1999, 'PROBABLE'),
+                                        (chinon, 'maker:tokina', None, None, 'GUESSED'),
+                                        (chinon, None, 'a workshop in Korea', None, 'UNKNOWN')])
+            # one import per area (UR): a second run stores nothing
+            again = Importer(files, conn).run(['B6'], ['B6'])
+            self.assertEqual(again.counts[('B6', 'companies.yaml')], {'in': 5, 'stored': 0, 'skipped': 5})
+            self.assertEqual(again.counts[('B6', 'brands.yaml')], {'in': 1, 'stored': 0, 'skipped': 1})
+            self.assertEqual(again.counts[('B6', 'lens_model.yaml')], {'in': 3, 'stored': 0, 'skipped': 3})
+
     def test_a_model_wide_value_fills_the_only_version(self):
         with TempDir() as d:
             db = snapshot_copy(d)

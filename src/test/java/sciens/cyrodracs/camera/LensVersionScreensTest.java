@@ -94,9 +94,9 @@ class LensVersionScreensTest {
     void theModelFormShowsTheVersionsTableBeforeTheLensTable() {
         Map<String, DataFormElement> e = form("lensModelForm").getElements();
         List<String> order = List.copyOf(e.keySet());
-        // prices since B5, names and relations between lenses and prices since B7 (V0048)
-        assertEquals(List.of("versions", "lenses", "names", "relations", "marketPrices"),
-                order.subList(order.size() - 5, order.size()));
+        // prices since B5, names and relations between lenses and prices since B7 (V0048), builders since B6 (V0050)
+        assertEquals(List.of("versions", "lenses", "names", "builders", "relations", "marketPrices"),
+                order.subList(order.size() - 6, order.size()));
         DataFormElement versions = e.get("versions");
         assertEquals(DataFormElementType.GRID, versions.getType());
         assertEquals("model", versions.getParentReference());

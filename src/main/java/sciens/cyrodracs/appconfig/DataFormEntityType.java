@@ -29,7 +29,12 @@ public enum DataFormEntityType {
     CAMERA_LENS_ADAPTER("sciens.cyrodracs.camera.CameraLensAdapter"),
     // Name list and model relations (lenses.md L18.11, phase B7)
     CAMERA_LENS_MODEL_NAME("sciens.cyrodracs.camera.CameraLensModelName"),
-    CAMERA_LENS_MODEL_RELATION("sciens.cyrodracs.camera.CameraLensModelRelation");
+    CAMERA_LENS_MODEL_RELATION("sciens.cyrodracs.camera.CameraLensModelRelation"),
+    // Company relations, brands and builders (lenses.md L18.9, phase B6)
+    COMPANY_RELATION("sciens.cyrodracs.camera.CompanyRelation"),
+    BRAND("sciens.cyrodracs.camera.Brand"),
+    BRAND_OWNERSHIP("sciens.cyrodracs.camera.BrandOwnership"),
+    CAMERA_LENS_MODEL_BUILDER("sciens.cyrodracs.camera.CameraLensModelBuilder");
 
     private final String fqcn;
 

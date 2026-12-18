@@ -48,15 +48,18 @@ class YearRulesTest {
 
     /** form.element of every year picker of the app (test forms "e2e…" left out). */
     private static final List<String> YEAR_PICKERS = List.of(
+            "brandOwnershipForm.fromYear", "brandOwnershipForm.toYear", // B6 (V0050)
             "cameraLensMount.fromYear", "cameraLensMount.toYear",
             "cameraProducer.roleFromYear", "cameraProducer.roleToYear",
             "cameraRoleForm.fromYear", "cameraRoleForm.toYear",
             "companyForm.closedYear", "companyForm.foundedYear",
             "companyNameForm.fromYear", "companyNameForm.toYear",
+            "companyRelationForm.fromYear", "companyRelationForm.toYear", // B6 (V0050)
             "lensAdapterForm.fromYear", "lensAdapterForm.toYear", // B2 (V0046)
             "lensForm.fromEarliest", "lensForm.fromLatest", // B1 (V0043)
             "lensForm.toEarliest", "lensForm.toLatest",
             "lensGenerationForm.fromYear", "lensGenerationForm.toYear", // A3a-2 (V0031)
+            "lensModelBuilderForm.fromYear", "lensModelBuilderForm.toYear", // B6 (V0050)
             "lensModelForm.fromEarliest", "lensModelForm.fromLatest",
             "lensModelForm.toEarliest", "lensModelForm.toLatest",
             "lensModelNameForm.fromYear", "lensModelNameForm.toYear", // B7 (V0048)
@@ -145,8 +148,11 @@ class YearRulesTest {
                 Map.entry("cameraRoleForm", 2 * 15),
                 Map.entry("lensAdapterForm", 0), // B2 (V0046): no adapter stored yet
                 Map.entry("lensModelNameForm", 1158), // B7 (V0048): 579 names x 2 year rules
-                Map.entry("companyForm", 2 * 326),
-                Map.entry("companyNameForm", 2 * 582),
+                Map.entry("companyForm", 2 * 449), // + 123 new companies (B6, V0049)
+                Map.entry("companyNameForm", 2 * 861),
+                Map.entry("companyRelationForm", 2 * 312), // B6 (V0049 / V0050)
+                Map.entry("brandOwnershipForm", 2 * 3),
+                Map.entry("lensModelBuilderForm", 2 * 321),
                 Map.entry("lensForm", 4 * 11296), // the four dating years since B1 (V0043)
                 Map.entry("lensModelForm", 4 * 7999), // + 210 new models (B1, V0042)
                 Map.entry("lensProducerForm", 2 * 322),

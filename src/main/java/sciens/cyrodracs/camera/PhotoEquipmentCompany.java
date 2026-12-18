@@ -26,6 +26,14 @@ public class PhotoEquipmentCompany {
     @Column(name = "closed_year")
     private Integer closedYear;
 
+    /**
+     * Free text; the import fills it with the rare relation kinds that are no
+     * {@link CompanyRelation} ("design licence", "training" ...; decisions RK,
+     * NH; phase B6, V0049), one per line.
+     */
+    @Column(name = "note", length = 4000)
+    private String note;
+
     /** Where the row came from, e.g. {@code maker:nikon} (L3.1). */
     @Column(name = "source_key")
     private String sourceKey;
@@ -44,6 +52,9 @@ public class PhotoEquipmentCompany {
 
     public Integer getClosedYear() { return closedYear; }
     public void setClosedYear(Integer closedYear) { this.closedYear = closedYear; }
+
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
 
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }

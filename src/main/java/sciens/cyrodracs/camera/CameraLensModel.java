@@ -11,7 +11,8 @@ import jakarta.persistence.*;
 @Table(name = "CAMERA_LENS_MODEL",
         indexes = {
                 @Index(name = "idx_camera_lens_model_producer", columnList = "producer_id"),
-                @Index(name = "idx_camera_lens_model_format", columnList = "format_id")})
+                @Index(name = "idx_camera_lens_model_format", columnList = "format_id"),
+                @Index(name = "idx_camera_lens_model_sold_under", columnList = "sold_under_id")})
 public class CameraLensModel {
 
     @Id
@@ -93,6 +94,11 @@ public class CameraLensModel {
     @Column(name = "elements_groups")
     private String design;
 
+    /** The pure brand the model is sold under, only when there is one (decisions WM, PB; phase B6). */
+    @ManyToOne
+    @JoinColumn(name = "sold_under_id")
+    private Brand soldUnder;
+
     /** Image format the lens covers, only where known; empty means "see the mount's default" (decision OD; B2). */
     @ManyToOne
     @JoinColumn(name = "format_id")
@@ -170,6 +176,9 @@ public class CameraLensModel {
 
     public Integer getGroups() { return groups; }
     public void setGroups(Integer groups) { this.groups = groups; }
+
+    public Brand getSoldUnder() { return soldUnder; }
+    public void setSoldUnder(Brand soldUnder) { this.soldUnder = soldUnder; }
 
     public ImageFormat getFormat() { return format; }
     public void setFormat(ImageFormat format) { this.format = format; }

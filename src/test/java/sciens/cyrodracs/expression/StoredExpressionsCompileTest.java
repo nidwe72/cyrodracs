@@ -72,11 +72,13 @@ class StoredExpressionsCompileTest {
         // +3 in B1 (V0043): the lens year rules fromYear / toYear (2) replaced by the five MDT rules;
         // +4 in B2 (V0046): the snippets mountIsThread / mountIsAdapterSystem and the two adapter year rules
         // +3 in B7 (V0048): the two name year rules and modelRelationTargetValid
-        assertEquals(57, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
+        // +8 in B6 (V0050): six year rules (relation, ownership, builder), companyRelationOtherValid and
+        //    modelBuilderCompanyOrTextValid
+        assertEquals(65, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
                 "app expressions: " + counted);
         assertEquals(10, counted.getOrDefault("test INJECTABLE_CLASS", 0) + counted.getOrDefault("test INJECTABLE_SNIPPET", 0),
                 "test-config expressions: " + counted);
-        assertEquals(52, counted.get("app INJECTABLE_CLASS"), counted.toString());
+        assertEquals(60, counted.get("app INJECTABLE_CLASS"), counted.toString());
         assertEquals(5, counted.get("app INJECTABLE_SNIPPET"), counted.toString());
     }
 

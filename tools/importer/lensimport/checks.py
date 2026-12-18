@@ -16,13 +16,16 @@ from . import fieldmap
 from .export import LISTS, CERTAINTY, name_years, PRICES, YearError, parse_dating, parse_year, relation_target, relation_years
 from .review import (Review, SKIPPED, UNMATCHED, CONFLICT, EXPORT_CONFLICT, MODEL_WIDE, HAND_EDIT, MISSING,
                      EXPORTER_SKIPPED, FIELD, INFO)
-from .store import (Db, DATING_COLUMNS, MODEL_TEXT_FIELDS, MOUNT_FIELDS, NAME_TABLE, NOTE_SEPARATOR, PHASE_COLUMNS,
+from .store import (BRAND_TABLE, BUILDER_TABLE, COMPANY_NOTE_LIMIT, COMPANY_RELATION_TABLE, OWNERSHIP_TABLE,
+                    Db, DATING_COLUMNS, MODEL_TEXT_FIELDS, MOUNT_FIELDS, NAME_TABLE, NOTE_SEPARATOR, PHASE_COLUMNS,
                     RELATION_TABLE, camera_producer_of_company, create_generation, create_model, create_mount,
                     fill_mount, history_lookup, key_kind, lens_producer_of_company, set_model_columns,
                     write_image_format, write_market_price, write_model_dating, write_model_name,
-                    write_model_relation, write_source)
+                    write_model_relation, write_source, create_company, has_table, model_builder_exists,
+                    short_company_name, write_brand, write_brand_ownership, write_company_relation,
+                    write_model_builder)
 
-WRITERS = {'B0', 'B1', 'B2', 'B5', 'B7'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B5', 'B6', 'B7'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 VERSION_RE = re.compile(r'^(lens:[^/@]+)/v(\d+)$')
@@ -724,6 +727,69 @@ class Importer:
     # B6: companies, brands, producers and builders -----------------------------------
 
     def phase_B6(self, write):
+        """Companies, company relations, brands and builders (WM, MB, RK, PB, BR,
+        NH; L18.9). companies.yaml: a company new to photracs (`new: true`) is
+        created with its short name (L16), full name, years and name history;
+        a photracs company keeps its name, full name and years (a different
+        value is listed, never overwritten, IA / UR); `relations` become
+        company relations (company = the record's company, other company =
+        `to`; the direction of a kind is said by the note, the export is not
+        consistent there); the rare kinds of `notes` (RK, NH) and the record
+        `note` become the company's note, each rare relation also on the
+        review list. brands.yaml: the brand with its owner and licensee
+        periods (BrandOwnership); the 36 trade brands are the exporter's
+        skipped list and stay companies (BR). lens_model.yaml: the producer is
+        compared with photracs' (listed, never changed), `brand` fills the
+        empty "sold under", `builders` become model builders (a company, or
+        only a text; a text equal to the company's name is not repeated). The
+        record certainty and `sources` are not stored (no field; B12)."""
+        f, bf, mf = 'companies.yaml', 'brands.yaml', 'lens_model.yaml'
+        changes = defaultdict(int)
+        export_new = {r['key']: r for r in self.records(f) if r.get('new') and key_kind(r.get('key')) == 'company'}
+        export_brands = {r['key'] for r in self.records(bf) if key_kind(r.get('key')) == 'brand'}
+        created = set()
+
+        def company_ok(key):
+            """A company key that is or will be in photracs."""
+            return key_kind(key) == 'company' and (self.db.has(key) or key in export_new)
+
+        def company_name_of(key):
+            cid = self.db.id(key)
+            if cid is not None:
+                return self.conn.execute('SELECT name FROM photo_equipment_company WHERE id = ?', (cid,)).fetchone()[0]
+            return short_company_name(export_new[key]['name'])
+
+        def plain_year(v, what):
+            if v is None:
+                return None
+            if isinstance(v, bool) or not isinstance(v, int):
+                raise YearError(f'{what} {v!r} is not a plain year')
+            parse_year(v, what)
+            return v
+
+        def note_text(r):
+            """The company note: the record note, then one line per rare relation kind (RK, NH)."""
+            lines = [r['note']] if r.get('note') else []
+            for n in r.get('notes') or []:
+                year = relation_years(n)[0]
+                tail = ', '.join(str(x) for x in (n.get('kind'), company_name_of(n['to']) if n.get('to') else None,
+                                                  year) if x is not None)
+                lines.append(f'{n.get("text") or ""} ({tail})'.strip())
+            return '\n'.join(lines) or None
+
+        def ensure_company(key):
+            cid = self.db.id(key)
+            if cid is not None:
+                return cid
+            r = export_new[key]
+            cid = create_company(self.conn, key, r['name'], r.get('from'), r.get('to'), r.get('names') or [])
+            self.db.ids['company'][key] = cid
+            created.add(key)
+            changes['company created'] += 1
+            changes['company name created'] += len(r.get('names') or [])
+            return cid
+
+        # companies -------------------------------------------------------------
         def company(r, _):
             key = r.get('key')
             if key_kind(key) != 'company':
@@ -731,38 +797,175 @@ class Importer:
             rid = self.db.id(key)
             if rid is None and not r.get('new'):
                 return 'company not in photracs and not marked new: true'
-            if rid is not None:
+            if rid is not None and key not in created:
                 row = self.db.row('photo_equipment_company', rid)
+                names = [tuple(n) for n in self.conn.execute(
+                    'SELECT name, from_year, to_year FROM company_name WHERE company_id = ? ORDER BY id', (rid,))]
                 if r.get('new'):
-                    self.review.note('B6', 'companies.yaml', CONFLICT, key, 'marked new: true, but photracs has it')
-                if r.get('name') and r['name'] not in (row['name'], row['full_name']):
-                    self.review.note('B6', 'companies.yaml', CONFLICT, key,
-                                     f'name "{r["name"]}" in the export, "{row["name"]}" in photracs')
+                    same = (r.get('name') in (row['name'], row['full_name']) and row['founded_year'] == r.get('from')
+                            and row['closed_year'] == r.get('to')
+                            and names == [(n['name'], n.get('from'), n.get('to')) for n in r.get('names') or []])
+                    self.review.note('B6', f, INFO if same else CONFLICT, key,
+                                     'marked new: true, but photracs has it'
+                                     + (' with the same name, years and name history' if same else
+                                        ' with another name, years or name history: not overwritten'))
+                elif r.get('name') and r['name'] not in (row['name'], row['full_name']):
+                    self.review.note('B6', f, CONFLICT, key,
+                                     f'name "{r["name"]}" in the export, "{row["name"]}" / "{row["full_name"]}" in '
+                                     f'photracs: not overwritten')
                 for col, fld in (('founded_year', 'from'), ('closed_year', 'to')):
-                    if r.get(fld) is not None and row[col] is not None and row[col] != r[fld]:
-                        self.review.note('B6', 'companies.yaml', CONFLICT, key,
-                                         f'{fld} {r[fld]} in the export, {col} {row[col]} in photracs')
-                self._hand_edits('B6', 'companies.yaml', key, 'company', rid)
+                    if not r.get('new') and r.get(fld) is not None and row[col] != r[fld]:
+                        self.review.note('B6', f, CONFLICT, key,
+                                         f'{fld} {r[fld]} in the export, {col} {row[col]} in photracs: not overwritten')
+                self._hand_edits('B6', f, key, 'company', rid)
+            elif r.get('new'):
+                if not r.get('name') or len(r['name']) > 255:
+                    return 'new company without a name, or a name longer than 255 characters'
+                plain_year(r.get('from'), 'from')
+                plain_year(r.get('to'), 'to')
+                if r.get('from') is not None and r.get('to') is not None and r['from'] > r['to']:
+                    return f'from {r["from"]} after to {r["to"]}'
+                for n in r.get('names') or []:
+                    if not n.get('name') or len(n['name']) > 255:
+                        return f'name {n.get("name")!r} empty or longer than 255 characters'
+                    a, b = plain_year(n.get('from'), 'name from'), plain_year(n.get('to'), 'name to')
+                    if a is not None and b is not None and a > b:
+                        return f'name {n["name"]!r}: from {a} after to {b}'
             for rel in r.get('relations') or []:
                 target = relation_target(rel)
                 if not target:
-                    self.review.note('B6', 'companies.yaml', FIELD, key, f'relation without a target: {rel}')
-                else:
-                    self._ref('B6', 'companies.yaml', key, 'relation to', target)
-                self._value('B6', 'companies.yaml', key, 'relation kind', rel.get('kind'), 'company_relation')
+                    return f'relation without a target: {rel}'
+                if not company_ok(target):
+                    self._ref('B6', f, key, 'relation to', target)
+                    return f'relation to {target}: not a company of photracs or of the export'
+                if target == key:
+                    return 'relation to the company itself'
+                if not self._value('B6', f, key, 'relation kind', rel.get('kind'), 'company_relation') \
+                        or not rel.get('kind'):
+                    return f'relation without a valid kind: {rel}'
                 start, end = relation_years(rel)
-                for y in (start, end):
-                    if y is not None and not isinstance(y, int):
-                        self.review.note('B6', 'companies.yaml', FIELD, key, f'relation year {y!r} is not a year')
+                plain_year(start, 'relation from_year')
+                plain_year(end, 'relation to_year')
+                if rel.get('certainty') is not None and rel['certainty'] not in CERTAINTY:
+                    return f'relation certainty {rel["certainty"]!r} not in the list'
+                if rel.get('note') and len(rel['note']) > 1000:
+                    return 'relation note longer than 1000 characters'
+            for n in r.get('notes') or []:
+                if n.get('to') and not company_ok(n['to']):
+                    self._ref('B6', f, key, 'note to', n['to'])
+                    return f'note to {n["to"]}: not a company of photracs or of the export'
+                plain_year(relation_years(n)[0], 'note from_year')
+                self.review.note('B6', f, INFO, key, f'rare relation kind "{n.get("kind")}" to {n.get("to")}: '
+                                                     f'a line of the company note (RK, NH)')
+            text = note_text(r)
+            if text and len(text) > COMPANY_NOTE_LIMIT:
+                return f'company note longer than {COMPANY_NOTE_LIMIT} characters'
             return None
 
+        def store_company(phase, part, r):
+            key = r['key']
+            was_new = self.db.id(key) is None or key in created
+            cid = ensure_company(key)
+            wrote = was_new
+            for rel in r.get('relations') or []:
+                start, end = relation_years(rel)
+                other = ensure_company(relation_target(rel))
+                state = write_company_relation(self.conn, cid, other, rel['kind'], start, end,
+                                               rel.get('certainty') or 'UNKNOWN', rel.get('note'))
+                if state == 'stored':
+                    wrote = True
+                    changes[f'relation {rel["kind"]}'] += 1
+                    if rel.get('certainty') is None:
+                        changes['relation certainty empty -> UNKNOWN'] += 1
+                    if rel.get('sources'):
+                        changes['relation sources left to B12'] += 1
+            for n in r.get('notes') or []:
+                if n.get('to'):
+                    ensure_company(n['to'])
+            text = note_text(r)
+            if text:
+                cur = self.conn.execute('SELECT note FROM photo_equipment_company WHERE id = ?', (cid,)).fetchone()[0]
+                if cur in (None, ''):
+                    self.conn.execute('UPDATE photo_equipment_company SET note = ? WHERE id = ?', (text, cid))
+                    wrote = True
+                    changes['company note set'] += 1
+                    changes['company note lines (rare relation kinds)'] += len(r.get('notes') or [])
+                    changes['company note lines (record note)'] += 1 if r.get('note') else 0
+                elif cur != text:
+                    self.review.note(phase, part, CONFLICT, key, 'photracs has another company note: not overwritten')
+            if r.get('sources'):
+                changes['company sources left to B12'] += 1
+            if wrote:
+                self.review.stored(phase, part)
+            else:
+                self.review.skip(phase, part, key, 'already in photracs, the same')
+
+        # brands ------------------------------------------------------------------
         def brand(r, _):
-            if key_kind(r.get('key')) != 'brand':
-                return f'key {r.get("key")!r} is not brand:'
+            key = r.get('key')
+            if key_kind(key) != 'brand':
+                return f'key {key!r} is not brand:'
+            if not r.get('name') or len(r['name']) > 255:
+                return 'brand without a name, or a name longer than 255 characters'
             for o in r.get('ownerships') or []:
-                self._ref('B6', 'brands.yaml', r['key'], 'ownership company', o.get('company'))
-                self._value('B6', 'brands.yaml', r['key'], 'ownership kind', o.get('kind'), 'brand_ownership')
+                if not company_ok(o.get('company')):
+                    self._ref('B6', bf, key, 'ownership company', o.get('company'))
+                    return f'ownership company {o.get("company")}: not a company of photracs or of the export'
+                if not self._value('B6', bf, key, 'ownership kind', o.get('kind'), 'brand_ownership') \
+                        or not o.get('kind'):
+                    return f'ownership without a valid kind: {o}'
+                a, b = plain_year(o.get('from'), 'ownership from'), plain_year(o.get('to'), 'ownership to')
+                if a is not None and b is not None and a > b:
+                    return f'ownership from {a} after to {b}'
+                if o.get('certainty') is not None and o['certainty'] not in CERTAINTY:
+                    return f'ownership certainty {o["certainty"]!r} not in the list'
+                if o.get('note') and len(o['note']) > 1000:
+                    return 'ownership note longer than 1000 characters'
             return None
+
+        def store_brand(phase, part, r):
+            bid, state = write_brand(self.conn, r['key'], r['name'])
+            if state == 'conflict':
+                self.review.skip(phase, part, r['key'], 'already in photracs with another name: not overwritten')
+                return
+            self.db.ids['brand'][r['key']] = bid
+            wrote = state == 'stored'
+            if wrote:
+                changes['brand'] += 1
+            for o in r.get('ownerships') or []:
+                if write_brand_ownership(self.conn, bid, ensure_company(o['company']), o['kind'], o.get('from'),
+                                         o.get('to'), o.get('certainty') or 'UNKNOWN', o.get('note')) == 'stored':
+                    wrote = True
+                    changes[f'brand ownership {o["kind"]}'] += 1
+            if wrote:
+                self.review.stored(phase, part)
+            else:
+                self.review.skip(phase, part, r['key'], 'already in photracs, the same')
+
+        # producers, brands and builders of the models --------------------------------
+        def model_plan(r, rid):
+            """(sold-under brand key or None, [(company key, text, builder)]) still to store."""
+            brand_key = None
+            if r.get('brand') and rid is not None:
+                cur = self.db.row('camera_lens_model', rid)
+                if cur is None or 'sold_under_id' not in cur.keys() or cur['sold_under_id'] is None:
+                    brand_key = r['brand']
+            elif r.get('brand'):
+                brand_key = r['brand']
+            builders = []
+            for b in r.get('builders') or []:
+                ck = b.get('company')
+                text = b.get('text')
+                if ck and text and text in (company_name_of(ck), self._full_name(ck)):
+                    text = None
+                elif not ck and text and self._company_by_name(text):
+                    ck, text = self._company_by_name(text), None
+                cid = self.db.id(ck) if ck else None
+                if rid is not None and (ck is None or cid is not None) and has_table(self.conn, BUILDER_TABLE) \
+                        and model_builder_exists(self.conn, rid, cid, text, b.get('from')):
+                    continue
+                builders.append((ck, text, b))
+            return brand_key, builders
 
         def producer(r, _):
             key = r['key']
@@ -770,21 +973,98 @@ class Importer:
                 return 'model matches nothing'
             p = r.get('producer')
             if p is not None:
-                if not self._ref('B6', 'lens_model.yaml', key, 'producer', p):
+                if not self._ref('B6', mf, key, 'producer', p):
                     return f'producer {p} matches nothing'
                 row = self.db.models_of_makers([p[len('maker:'):]]).get(key) if self.db.has(key) else None
                 if self.db.has(key) and row is None:
-                    self.review.note('B6', 'lens_model.yaml', CONFLICT, key, f'producer {p} in the export, another '
-                                                                            f'company in photracs')
-            self._ref('B6', 'lens_model.yaml', key, 'brand', r.get('brand'))
+                    self.review.note('B6', mf, CONFLICT, key, f'producer {p} in the export, another company in '
+                                                              f'photracs: not changed')
+            if r.get('brand') is not None and not (self.db.has(r['brand']) or r['brand'] in export_brands):
+                self._ref('B6', mf, key, 'brand', r['brand'])
+                return f'brand {r["brand"]} is in neither brands.yaml nor photracs'
             for b in r.get('builders') or []:
-                if b.get('company'):
-                    self._ref('B6', 'lens_model.yaml', key, 'builder', b['company'])
+                if b.get('company') and not company_ok(b['company']):
+                    self._ref('B6', mf, key, 'builder', b['company'])
+                    return f'builder {b["company"]}: not a company of photracs or of the export'
+                if not b.get('company') and not b.get('text'):
+                    return f'builder without company or text: {b}'
+                if b.get('text') and len(b['text']) > 255:
+                    return 'builder text longer than 255 characters'
+                if b.get('note') and len(b['note']) > 1000:
+                    return 'builder note longer than 1000 characters'
+                if b.get('certainty') is not None and b['certainty'] not in CERTAINTY:
+                    return f'builder certainty {b["certainty"]!r} not in the list'
+                x, y = plain_year(b.get('from'), 'builder from'), plain_year(b.get('to'), 'builder to')
+                if x is not None and y is not None and x > y:
+                    return f'builder from {x} after to {y}'
+                if b.get('company') and b['company'] == p:
+                    self.review.note('B6', mf, INFO, key, 'builder = the producer (PB: a builder only when '
+                                                          'someone else made it)')
+                if not b.get('company') and b.get('text') and self._company_by_name(b['text']):
+                    self.review.note('B6', mf, INFO, key, f'builder text "{b["text"]}" is exactly the name of one '
+                                                          f'photracs company: linked to '
+                                                          f'{self._company_by_name(b["text"])}')
+            brand_key, builders = model_plan(r, self.db.id(key))
+            if not brand_key and not builders:
+                return 'already in photracs, the same'
             return None
 
-        self._each('B6', 'companies.yaml', 'record', company)
-        self._each('B6', 'brands.yaml', 'record', brand)
-        self._each('B6', 'lens_model.yaml', 'record', producer)
+        def store_model(phase, part, r):
+            key = r['key']
+            rid = self.db.id(key)
+            if rid is None:
+                self.review.skip(phase, part, key, 'model not in photracs (B1 creates the new models first)')
+                return
+            brand_key, builders = model_plan(r, rid)
+            if brand_key:
+                self.conn.execute('UPDATE camera_lens_model SET sold_under_id = ? WHERE id = ?',
+                                  (self.db.id(brand_key), rid))
+                changes['model sold under set'] += 1
+            for ck, text, b in builders:
+                write_model_builder(self.conn, rid, ensure_company(ck) if ck else None, text, b.get('from'),
+                                    b.get('to'), b.get('certainty') or 'UNKNOWN', b.get('note'))
+                changes['builder to a company' if ck else 'builder as text only'] += 1
+                if not b.get('company') and ck:
+                    changes['builder text linked to the company of exactly that name'] += 1
+                elif ck and b.get('text') and text is None:
+                    changes['builder text = the company\'s name, not repeated'] += 1
+                if b.get('sources'):
+                    changes['builder sources left to B12'] += 1
+            self.review.stored(phase, part)
+
+        if write:
+            for table in (COMPANY_RELATION_TABLE, BRAND_TABLE, OWNERSHIP_TABLE, BUILDER_TABLE):
+                if not has_table(self.conn, table):
+                    raise ValueError(f'B6 cannot write: table {table} is missing (apply the B6 schema first)')
+            if self.db.ids.get('brand') is None:
+                self.db.ids['brand'] = {}
+        self._each('B6', f, 'record', company, store_company if write else None)
+        self._each('B6', bf, 'record', brand, store_brand if write else None)
+        self._each('B6', mf, 'record', producer, store_model if write else None)
+        for sk in (self.files.get(f) or {}).get('skipped') or []:
+            src, reason = str(sk.get('source', '')), str(sk.get('reason', ''))
+            if 'in brands.yaml' in reason:
+                pair = src.split(' (')[0].split(' -> ')
+                if not any(f'brand:{x.strip()}' in export_brands for x in pair):
+                    self.review.note('B6', f, MISSING, src, 'brand licence said to be in brands.yaml, but brands.yaml '
+                                                            'has no such brand: not imported (to ask of knowhowAi or '
+                                                            'enter by hand)')
+        if changes:
+            self.review.note('B6', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
+
+    def _full_name(self, key):
+        cid = self.db.id(key)
+        if cid is None:
+            r = next((x for x in self.records('companies.yaml') if x.get('key') == key), None)
+            return r.get('name') if r else None
+        return self.conn.execute('SELECT full_name FROM photo_equipment_company WHERE id = ?', (cid,)).fetchone()[0]
+
+    def _company_by_name(self, text):
+        """The key of the one photracs company whose name or full name is exactly the text; None when there
+        is none, more than one, or it has no key."""
+        rows = self.conn.execute("""SELECT source_key FROM photo_equipment_company WHERE name = ? OR full_name = ?""",
+                                 (text, text)).fetchall()
+        return rows[0][0] if len(rows) == 1 and rows[0][0] else None
 
     # B7: names, texts, model relations ------------------------------------------------
 

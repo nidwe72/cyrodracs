@@ -2,6 +2,7 @@
 end-of-track-A baseline for hand edits (IA), the source key history (RP)
 and the writers of the phases built so far (B0: sources).
 """
+import re
 import sqlite3
 from datetime import datetime, timezone
 
@@ -19,6 +20,7 @@ KEY_TABLES = {
     'shutter_size': ('camera_lens_shutter_size', 'source_key'),
     'source': ('source', 'source_key'),
     'format': ('image_format', 'source_key'),
+    'brand': ('brand', 'source_key'),
 }
 RECORD_TYPES = {'lens': ('LENS', 'camera_lens'), 'version': ('VERSION', 'camera_lens_version'),
                 'model': ('MODEL', 'camera_lens_model')}
@@ -38,7 +40,7 @@ PHASE_COLUMNS = {
            'lens': ['mount_id', 'generation_id', 'version_id', 'application_area', 'mount_certainty', 'focal_kind',
                     'focal_min', 'focal_max', 'largest_aperture_wide', 'largest_aperture_tele', 'name_addition']
                    + list(DATING_COLUMNS)},
-    'B6': {'company': ['name', 'full_name', 'founded_year', 'closed_year']},
+    'B6': {'company': ['name', 'full_name', 'founded_year', 'closed_year']},  # compared and listed, never overwritten
     'B7': {'model': ['name', 'kind', 'note', 'milestone']},
 }
 
@@ -378,4 +380,80 @@ def write_model_relation(conn, from_id, kind, to_model_id, to_company_id, certai
         return 'same'
     conn.execute(f"""INSERT INTO {RELATION_TABLE} (from_model_id, kind, to_model_id, to_company_id, certainty, note)
                      VALUES (?, ?, ?, ?, ?, ?)""", (from_id, kind, to_model_id, to_company_id, certainty, note))
+    return 'stored'
+
+
+# --- B6 writer: companies.yaml, brands.yaml, lens_model.yaml -> companies, relations, brands, builders
+
+COMPANY_RELATION_TABLE, BRAND_TABLE, OWNERSHIP_TABLE, BUILDER_TABLE = (
+    'company_relation', 'brand', 'brand_ownership', 'camera_lens_model_builder')
+COMPANY_NOTE_LIMIT = 4000
+
+
+def short_company_name(full):
+    """The list name of a company: the export name without the parts in
+    brackets (L16, as V0009 made the 323 makers' names)."""
+    s = re.sub(r'\s*\([^)]*\)', '', full).strip()
+    return s or full
+
+
+def create_company(conn, key, full, founded, closed, names):
+    """A new company (B6) with its name history (CompanyName rows); name = the
+    short name, full_name = the export name. Returns its id."""
+    cid = conn.execute("""INSERT INTO photo_equipment_company (name, full_name, founded_year, closed_year, source_key)
+                          VALUES (?, ?, ?, ?, ?)""", (short_company_name(full), full, founded, closed, key)).lastrowid
+    for n in names:
+        conn.execute('INSERT INTO company_name (company_id, name, from_year, to_year) VALUES (?, ?, ?, ?)',
+                     (cid, n['name'], n.get('from'), n.get('to')))
+    return cid
+
+
+def company_relation_exists(conn, company_id, other_id, kind, from_year):
+    return conn.execute(f"""SELECT 1 FROM {COMPANY_RELATION_TABLE} WHERE company_id = ? AND other_company_id = ?
+                            AND kind = ? AND from_year IS ?""", (company_id, other_id, kind, from_year)).fetchone() \
+        is not None
+
+
+def write_company_relation(conn, company_id, other_id, kind, from_year, to_year, certainty, note):
+    """One company relation (MB, RK; L18.9): stored unless the same kind
+    between the same two companies with the same start year exists.
+    Returns 'stored' | 'same'."""
+    if company_relation_exists(conn, company_id, other_id, kind, from_year):
+        return 'same'
+    conn.execute(f"""INSERT INTO {COMPANY_RELATION_TABLE} (company_id, other_company_id, kind, from_year, to_year,
+                     certainty, note) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                 (company_id, other_id, kind, from_year, to_year, certainty, note))
+    return 'stored'
+
+
+def write_brand(conn, key, name):
+    """(brand id, 'stored' | 'same' | 'conflict')."""
+    row = conn.execute(f'SELECT id, name FROM {BRAND_TABLE} WHERE source_key = ?', (key,)).fetchone()
+    if row is not None:
+        return row[0], 'same' if row[1] == name else 'conflict'
+    return conn.execute(f'INSERT INTO {BRAND_TABLE} (name, source_key) VALUES (?, ?)', (name, key)).lastrowid, 'stored'
+
+
+def write_brand_ownership(conn, brand_id, company_id, kind, from_year, to_year, certainty, note):
+    """One owner or licensee period of a brand (MB, PB). Returns 'stored' | 'same'."""
+    if conn.execute(f"""SELECT 1 FROM {OWNERSHIP_TABLE} WHERE brand_id = ? AND company_id = ? AND kind = ?
+                        AND from_year IS ?""", (brand_id, company_id, kind, from_year)).fetchone():
+        return 'same'
+    conn.execute(f"""INSERT INTO {OWNERSHIP_TABLE} (brand_id, company_id, kind, from_year, to_year, certainty, note)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)""", (brand_id, company_id, kind, from_year, to_year, certainty, note))
+    return 'stored'
+
+
+def model_builder_exists(conn, model_id, company_id, text, from_year):
+    return conn.execute(f"""SELECT 1 FROM {BUILDER_TABLE} WHERE model_id = ? AND company_id IS ? AND text IS ?
+                            AND from_year IS ?""", (model_id, company_id, text, from_year)).fetchone() is not None
+
+
+def write_model_builder(conn, model_id, company_id, text, from_year, to_year, certainty, note):
+    """Who really built a model when it is not its producer (PB, WM):
+    a company, or only a text. Returns 'stored' | 'same'."""
+    if model_builder_exists(conn, model_id, company_id, text, from_year):
+        return 'same'
+    conn.execute(f"""INSERT INTO {BUILDER_TABLE} (model_id, company_id, text, from_year, to_year, certainty, note)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)""", (model_id, company_id, text, from_year, to_year, certainty, note))
     return 'stored'

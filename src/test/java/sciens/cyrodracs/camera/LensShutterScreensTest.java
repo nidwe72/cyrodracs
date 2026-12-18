@@ -139,8 +139,9 @@ class LensShutterScreensTest {
     @Test
     void theCompanyFormHasTheShutterProducerRole() {
         Map<String, DataFormElement> e = form("companyForm").getElements();
-        assertEquals(List.of("name", "fullName", "foundedYear", "closedYear", "names", "cameraRoles", "lensRoles",
-                "shutterRoles"), List.copyOf(e.keySet()));
+        // note, relations, relationsTo and brandOwnerships since B6 (V0050)
+        assertEquals(List.of("name", "fullName", "foundedYear", "closedYear", "note", "names", "cameraRoles", "lensRoles",
+                "shutterRoles", "relations", "relationsTo", "brandOwnerships"), List.copyOf(e.keySet()));
         DataFormElement roles = e.get("shutterRoles");
         assertEquals("company", roles.getParentReference());
         assertEquals("shutterProducerForm", roles.getDataFormRef());
