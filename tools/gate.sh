@@ -171,7 +171,7 @@ if ss -ltn "sport = :$DEV_PORT" | grep -q LISTEN; then
   case "$cmd" in
     *target/classes*|*spring-boot:run*|*plexus-classworlds*)
       echo "REFUSED  a dev backend runs on $DEV_PORT from target/classes (pid $pid);"
-      echo "         the backend tests would rebuild its classes. Stop it (or start it from a jar copy)."
+      echo "         the backend tests would rebuild its classes. Stop it and use ./dev-app.sh start (jar copy)."
       exit 2 ;;
   esac
   ok "port $DEV_PORT: jar backend (pid $pid), not touched by builds"
