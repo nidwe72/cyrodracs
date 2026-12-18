@@ -122,7 +122,7 @@ class LensShutterScreensTest {
     void theShuttersListSitsInMountsAndShuttersAndItsFormHasTheSizesTable() {
         var group = store.getAppConfig().getViewTree().values().stream().filter(v -> "grpMounts".equals(v.getCode()))
                 .findFirst().orElseThrow();
-        assertEquals(List.of("cameraLensMounts", "lensMountMappings", "lensShutters"),
+        assertEquals(List.of("cameraLensMounts", "lensMountMappings", "lensShutters", "imageFormats"),
                 group.getChildren().stream().map(v -> v.getCode()).toList());
         DataForm f = form("lensShutterForm");
         assertEquals("CAMERA_LENS_SHUTTER", f.getEntity().name());

@@ -37,8 +37,8 @@ class LensDataTest {
         assertEquals(326, count("select count(c) from PhotoEquipmentCompany c"), "325 + the company \"unknown\" (V0036, USP)");
         assertEquals(582, count("select count(n) from CompanyName n"), "581 + the name of the company \"unknown\" (V0036)");
         assertEquals(322, count("select count(p) from CameraLensProducer p"), "+ Fujifilm's lens-producer role (B1, V0042)");
-        assertEquals(125, count("select count(m) from CameraLensMount m"), "4 existing + 125 new, minus X-Mount, Cine, Enlarger, Projection (V0024)");
-        assertEquals(125, count("select count(m) from CameraLensMount m where m.sourceKey is not null"), "every mount (V0024)");
+        assertEquals(130, count("select count(m) from CameraLensMount m"), "4 existing + 125 new, minus X-Mount, Cine, Enlarger, Projection (V0024), + 5 Fuji mounts (B2, V0045)");
+        assertEquals(130, count("select count(m) from CameraLensMount m where m.sourceKey is not null"), "every mount (V0024, V0045)");
         assertEquals(7999, count("select count(m) from CameraLensModel m"), "+ the 210 new models of B1 (V0042)");
         assertEquals(11296, count("select count(l) from CameraLens l"), "minus the 15 Rollei duplicates (V0024)");
         assertEquals(0, count("select count(l) from CameraLens l where l.mount is null"), "all on the Unknown mount (V0024)");
@@ -86,11 +86,11 @@ class LensDataTest {
     }
 
     @Test
-    void fujiModelsSinceB1ButNoFujiMountYet() {
+    void fujiModelsSinceB1AndFujiMountsSinceB2() {
         // B1 (V0042): 178 of the 210 new models are Fujifilm's, with the company's new lens-producer role;
-        // their lenses come in B3, the Fuji mounts in B2
+        // their lenses come in B3; the five Fuji mounts came in B2 (V0045, XM, L5.6)
         assertEquals(178, count("select count(m) from CameraLensModel m where m.producer.company.sourceKey = 'maker:fujifilm'"));
-        assertEquals(0, count("select count(m) from CameraLensMount m where m.sourceKey in "
+        assertEquals(5, count("select count(m) from CameraLensMount m where m.sourceKey in "
                 + "('mount:fujica-x', 'mount:fujifilm-x', 'mount:fujifilm-gfx', 'mount:fuji-gx680', 'mount:fujica-g690')"));
         assertEquals(1, count("select count(c) from PhotoEquipmentCompany c where c.sourceKey = 'maker:fujifilm'"),
                 "the company exists for the camera producer Fuji");
@@ -177,8 +177,11 @@ class LensDataTest {
         assertEquals(CameraLensMountKind.FIXED, mount("mount:fixed").getKind());
         assertEquals(CameraLensMountKind.BAYONET, mount("mount:nikon-f").getKind());
         assertEquals(CameraLensMountKind.ADAPTER_SYSTEM, mount("mount:t2").getKind());
-        assertEquals(List.of("mount:mamiya-c", "mount:ricoh-gxr", "mount:visoflex"), em.createQuery(
-                "select m.sourceKey from CameraLensMount m where m.kind is null order by m.sourceKey", String.class)
-                .getResultList(), "without a kind until the export's mounts file (IK, MCK)");
+        // the small mounts got their kind from the export's mounts file (SM, IK, MCK; B2, V0045);
+        // the kind is NOT NULL since then (MKN)
+        assertEquals(CameraLensMountKind.BAYONET, mount("mount:mamiya-c").getKind());
+        assertEquals(CameraLensMountKind.FIXED, mount("mount:ricoh-gxr").getKind());
+        assertEquals(CameraLensMountKind.ADAPTER_SYSTEM, mount("mount:visoflex").getKind());
+        assertEquals(0, count("select count(m) from CameraLensMount m where m.kind is null"));
     }
 }

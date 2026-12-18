@@ -33,10 +33,10 @@ class LockedSelectEvaluationTest {
         assertNull(producer.getOptions(), "no option list for the locked producer");
         assertEquals("Minolta", producer.getLabel());
         assertFalse(producer.isMissing());
-        // the open mount select is still evaluated: with the 125 mounts of
-        // the lens data (V0009, V0024) it is a searchable select (F9)
+        // the open mount select is still evaluated: with the 130 mounts of
+        // the lens data (V0009, V0024, the 5 Fuji mounts of B2, V0045) it is a searchable select (F9)
         assertTrue(states.get("cameraLensMount").isSearchable(), "the open mount select stays open");
-        assertEquals(125L, states.get("cameraLensMount").getTotalCount());
+        assertEquals(130L, states.get("cameraLensMount").getTotalCount());
         assertNull(states.get("cameraLensMount").getLabel());
     }
 

@@ -56,12 +56,21 @@ class FormRulesRunTest {
             readOnly.executeWithoutResult(s -> {
                 List<?> rows = em.createQuery("select x from " + entity.substring(entity.lastIndexOf('.') + 1)
                         + " x order by x.id").setMaxResults(1).getResultList();
+                Object editor;
                 if (rows.isEmpty()) {
-                    failures.add(f.getCode() + ": no stored record of " + entity);
-                    return;
+                    // a table filled only by hand (e.g. the adapters of B2, V0045): the rules
+                    // run on a new, unsaved record instead
+                    try {
+                        editor = Class.forName(entity).getDeclaredConstructor().newInstance();
+                    } catch (ReflectiveOperationException ex) {
+                        failures.add(f.getCode() + ": no stored record of " + entity + " and no new one: " + ex);
+                        return;
+                    }
+                } else {
+                    editor = rows.get(0);
                 }
                 ExpressionContext context = new ExpressionContext();
-                context.put("editor", rows.get(0));
+                context.put("editor", editor);
                 context.put("formState", Map.of());
                 for (DataFormElement e : ruled) {
                     String where = f.getCode() + "." + e.getCode();

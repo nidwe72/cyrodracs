@@ -29,6 +29,9 @@ public class CameraLensMountGeneration {
     @Column(name = "to_year")
     private Integer toYear;
 
+    @Column(name = "note", length = 1000)
+    private String note;
+
     /** {@code <mount id>#<slug>}, e.g. {@code nikon-f#unknown} (L18.18). */
     @Column(name = "source_key")
     private String sourceKey;
@@ -47,6 +50,9 @@ public class CameraLensMountGeneration {
 
     public Integer getToYear() { return toYear; }
     public void setToYear(Integer toYear) { this.toYear = toYear; }
+
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
 
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }

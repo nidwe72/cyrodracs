@@ -79,12 +79,13 @@ class LensMarketPricesTest {
 
     @Test
     void theImportStoredOnePricePerEntryOfAPhotracsModel() {
-        assertEquals(3766, count("select count(p) from CameraLensMarketPrice p"));
-        assertEquals(3766, count("select count(distinct p.model) from CameraLensMarketPrice p"));
-        assertEquals(272, count("select count(p) from CameraLensMarketPrice p where p.versionText is not null"));
+        // 3,766 of V0040 + the 109 of the models new in B1 (V0044)
+        assertEquals(3875, count("select count(p) from CameraLensMarketPrice p"));
+        assertEquals(3875, count("select count(distinct p.model) from CameraLensMarketPrice p"));
+        assertEquals(278, count("select count(p) from CameraLensMarketPrice p where p.versionText is not null"));
         assertEquals(0, count("select count(p) from CameraLensMarketPrice p where p.source is null"
                 + " or p.low > p.high or p.currency <> 'USD'"));
-        assertEquals(3765, count("select count(distinct p.source) from CameraLensMarketPrice p"));
+        assertEquals(3874, count("select count(distinct p.source) from CameraLensMarketPrice p"));
         assertEquals(2, count("select count(p) from CameraLensMarketPrice p"
                 + " where p.source.link = 'https://thelensdb.com/lenses/kaleinar-5n-100mm-f28-mc'"),
                 "one page, two models, one source");
@@ -176,7 +177,7 @@ class LensMarketPricesTest {
         assertEquals(400, ((Number) row.get("high")).intValue());
         assertEquals("2026-12-04", row.get("priceDate"));
         assertEquals("Nikon 1 Nikkor AW 10mm f/2.8", row.get("source.title"));
-        assertEquals(3765, views.getDataPaged("sources", 0, 10).totalCount());
+        assertEquals(3874, views.getDataPaged("sources", 0, 10).totalCount());
         long source = tx.execute(s -> em.createQuery(
                 "select p.source.id from CameraLensMarketPrice p where p.model.id = :m", Long.class)
                 .setParameter("m", NIKKOR).getSingleResult());

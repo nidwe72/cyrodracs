@@ -16,7 +16,7 @@ from lensimport.store import Baseline, change_key, connect, history_lookup, key_
 
 MODEL = 'lens:elmarit-r-35mm-f2-8-1964'
 OLD_LENS = f'{MODEL}@leica-r'
-B5_SOURCES = 3765  # the thelensdb pages of the market prices (V0040, phase B5)
+B5_SOURCES = 3874  # the thelensdb pages of the market prices (V0040, phase B5, and V0044)
 
 
 def run_cli(*args):
@@ -177,6 +177,50 @@ class ImporterTest(unittest.TestCase):
             again = Importer(files, conn).run(['B1'], ['B1'])
             self.assertEqual(again.counts[('B1', 'lens_model_dating.yaml')], {'in': 3, 'stored': 0, 'skipped': 3})
 
+    def test_the_b2_writer_creates_mounts_formats_generations_and_fills_only_empty_columns(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            # C-Mount (photracs id 20) has no years, producer or note: B2 fills them; M42 keeps its producer
+            conn.execute("UPDATE camera_lens_mount SET note = NULL, from_year = NULL WHERE source_key = 'mount:c-mount'")
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {
+                'image_formats.yaml': [{'key': 'format:test-9x9', 'name': 'Test 9×9', 'width_mm': 9, 'height_mm': 9,
+                                        'certainty': 'PROBABLE', 'sources': []}],
+                'mounts.yaml': [
+                    {'key': 'mount:test-new', 'name': 'Test mount', 'kind': 'BAYONET', 'producer': 'maker:agfa',
+                     'flange_mm': 40.5, 'from': 1960, 'to': 'ongoing', 'default_format': 'format:test-9x9',
+                     'certainty': 'PROBABLE', 'sources': [],
+                     'generations': [{'key': 'test-new#unknown', 'name': 'unknown'},
+                                     {'key': 'test-new#a', 'name': 'A', 'from': 1960, 'to': 1970, 'note': 'first'}]},
+                    {'key': 'mount:c-mount', 'name': 'C-Mount', 'kind': 'THREAD', 'from': 1920, 'note': 'cine thread',
+                     'thread_size': '1 in × 32', 'certainty': 'PROBABLE', 'sources': [],
+                     'generations': [{'key': 'c-mount#unknown', 'name': 'unknown'}]},
+                    {'key': 'mount:canon-ex', 'name': 'Canon EX', 'kind': 'UNKNOWN', 'certainty': 'PROBABLE',
+                     'sources': [], 'generations': [{'key': 'canon-ex#unknown', 'name': 'unknown'}]},
+                ]}))
+            review = Importer(files, conn).run(['B2'], ['B2'])
+            self.assertEqual(review.counts[('B2', 'image_formats.yaml')], {'in': 1, 'stored': 1, 'skipped': 0})
+            self.assertEqual(review.counts[('B2', 'mounts.yaml')], {'in': 3, 'stored': 2, 'skipped': 1})
+            self.assertEqual(review.counts[('B2', 'mounts.yaml generations')], {'in': 4, 'stored': 2, 'skipped': 2})
+            m = conn.execute("""SELECT m.name, m.kind, m.flange_mm, m.from_year, m.to_year, f.source_key, c.source_key
+                                FROM camera_lens_mount m JOIN image_format f ON f.id = m.default_format_id
+                                JOIN camera_producer p ON p.id = m.producer_id
+                                JOIN photo_equipment_company c ON c.id = p.company_id
+                                WHERE m.source_key = 'mount:test-new'""").fetchone()
+            self.assertEqual(tuple(m), ('Test mount', 'BAYONET', 40.5, 1960, None, 'format:test-9x9', 'maker:agfa'))
+            self.assertEqual([tuple(r) for r in conn.execute("""SELECT g.source_key, g.name, g.from_year, g.note
+                FROM camera_lens_mount_generation g JOIN camera_lens_mount m ON m.id = g.mount_id
+                WHERE m.source_key = 'mount:test-new' ORDER BY g.id""")],
+                             [('test-new#unknown', 'unknown', None, None), ('test-new#a', 'A', 1960, 'first')])
+            self.assertEqual(tuple(conn.execute("""SELECT from_year, note, thread_size FROM camera_lens_mount
+                WHERE source_key = 'mount:c-mount'""").fetchone()), (1920, 'cine thread', '1 in × 32'))
+            # photracs' own value is kept and listed (MK, FG)
+            self.assertEqual(conn.execute("SELECT kind FROM camera_lens_mount WHERE source_key = 'mount:canon-ex'")
+                             .fetchone()[0], 'ATTACHMENT')
+            self.assertTrue(any(i[3] == 'mount:canon-ex' and 'not overwritten' in i[4] for i in review.of('B2', CONFLICT)))
+            # one import per area (UR): a second run stores nothing
+            again = Importer(files, conn).run(['B2'], ['B2'])
+            self.assertEqual([c['stored'] for (p, _), c in again.counts.items() if p == 'B2'], [0, 0, 0])
+
     def test_a_model_wide_value_fills_the_only_version(self):
         with TempDir() as d:
             db = snapshot_copy(d)
@@ -227,7 +271,10 @@ class PilotTest(unittest.TestCase):
             review = Importer(files, connect(snapshot_copy(d))).run(
                 ['B0', 'B1', 'B2', 'B3', 'B4', 'B6', 'B7', 'B8', 'B10', 'B12', 'B13'])
             self.assertEqual(review.balanced(), [])
-            self.assertEqual(review.of(kind=MISSING), [])
+            # the pilot's mounts.yaml holds only the mounts of its five makers: every other photracs mount is
+            # listed by B2 (a full export covers them all but C-Mount, V0045)
+            self.assertEqual([i for i in review.of(kind=MISSING) if i[0] != 'B2'], [])
+            self.assertTrue(all('is not in mounts.yaml' in i[4] for i in review.of('B2', MISSING)))
             # the 7 Fuji X lenses carry replaces of keys photracs never had
             self.assertEqual(len([i for i in review.of('B3', UNMATCHED) if '@fujifilm-x' in i[4]]), 7)
             # weakness (3): the extra key `shutter` in shutter options

@@ -134,7 +134,7 @@ class LensConfigurationTest {
     void theMountSelectOfTheLensFormAndTheModelSelectOfTheVersionFormAreSearchable() {
         Map<String, ElementState> states = evaluation.evaluate("lensForm", null, null, Map.of());
         assertTrue(states.get("mount").isSearchable());
-        assertEquals(125L, states.get("mount").getTotalCount());
+        assertEquals(130L, states.get("mount").getTotalCount());  // + the 5 Fuji mounts (B2, V0045)
         // the lens form has no model select since A3c-2 (V0035): the model is read-only text through the
         // version; the model select (allLensModels, lensModelCaption) is on the version form
         assertEquals(DataFormElementType.INPUT_STRING,

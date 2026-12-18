@@ -95,11 +95,13 @@ class MountAndLensScreensTest {
     @Test
     void theMountFormShowsKindFlangeAndYears() {
         Map<String, DataFormElement> e = form("cameraLensMount").getElements();
-        assertEquals(List.of("name", "producer", "kind", "flangeMm", "fromYear", "toYear", "generations"),
-                List.copyOf(e.keySet()), "the generations table since A3a-2 (V0031)");
+        assertEquals(List.of("name", "producer", "kind", "flangeMm", "threadSize", "defaultFormat", "fromYear", "toYear",
+                "note", "generations", "adapters"),
+                List.copyOf(e.keySet()), "the generations table since A3a-2 (V0031), thread size, default format, note "
+                        + "and adapters since B2 (V0046)");
         assertEquals(DataFormElementType.SELECT, e.get("kind").getType());
         assertTrue(e.get("kind").canWrite());
-        assertFalse(e.get("kind").isMandatory(), "a mount may stay without a kind until B2 (IK)");
+        assertTrue(e.get("kind").isMandatory(), "the kind is NOT NULL since B2 (MKN, V0045)");
         assertEquals(names(CameraLensMountKind.values()), e.get("kind").getOptions());
         assertEquals(List.of("BAYONET", "THREAD", "BARREL", "SHUTTER", "ATTACHMENT", "FIXED", "UNKNOWN",
                 "ADAPTER_SYSTEM"), e.get("kind").getOptions());
@@ -128,6 +130,7 @@ class MountAndLensScreensTest {
             m.setKind(before.getKind());
             m.setFlangeMm(before.getFlangeMm());
             m.setToYear(before.getToYear());
+            m.setThreadSize(before.getThreadSize());
         }));
         assertEquals(CameraLensMountKind.THREAD, before.getKind());
         DataFormData d = new DataFormData();
@@ -140,12 +143,14 @@ class MountAndLensScreensTest {
         assertEquals(45.5, saved.getFlangeMm());
         assertEquals(1990, saved.getToYear());
         assertEquals("M42", saved.getName(), "fields not sent keep their value");
+        assertNull(saved.getThreadSize(), "hidden on a bayonet (mountIsThread, V0046), so saved empty (VR5)");
 
         Map<String, Object> empty = new HashMap<>();
         empty.put("kind", null);
         d.setValues(empty);
-        saveService.save(d);
-        assertNull(tx.execute(s -> mounts.findById(m42).orElseThrow().getKind()), "the kind may be emptied (IK)");
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> saveService.save(d)).getMessage()
+                .contains("kind"), "the kind can no longer be emptied (MKN, V0045)");
+        assertEquals(CameraLensMountKind.BAYONET, tx.execute(s -> mounts.findById(m42).orElseThrow().getKind()));
     }
 
     // ── the lens form and list ──────────────────────────────────────

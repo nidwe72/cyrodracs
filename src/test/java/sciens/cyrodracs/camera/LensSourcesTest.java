@@ -28,9 +28,9 @@ class LensSourcesTest {
 
     @Test
     void theSourcesAreTheThelensdbPagesOfTheMarketPricesAndTheHistoryIsEmpty() {
-        // B5 (V0040): one source per thelensdb page of a stored market price
-        assertEquals(3765, count("select count(s) from Source s"));
-        assertEquals(3765, count("select count(s) from Source s where s.kind = sciens.cyrodracs.camera.SourceKind.DATABASE"
+        // B5 (V0040, V0044): one source per thelensdb page of a stored market price
+        assertEquals(3874, count("select count(s) from Source s"));
+        assertEquals(3874, count("select count(s) from Source s where s.kind = sciens.cyrodracs.camera.SourceKind.DATABASE"
                 + " and s.sourceKey like 'url:https://thelensdb.com/%'"));
         assertEquals(0, count("select count(h) from SourceKeyHistory h"));
     }

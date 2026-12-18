@@ -16,6 +16,7 @@ KEY_TABLES = {
     'shutter': ('camera_lens_shutter', 'source_key'),
     'shutter_size': ('camera_lens_shutter_size', 'source_key'),
     'source': ('source', 'source_key'),
+    'format': ('image_format', 'source_key'),
 }
 RECORD_TYPES = {'lens': ('LENS', 'camera_lens'), 'version': ('VERSION', 'camera_lens_version'),
                 'model': ('MODEL', 'camera_lens_model')}
@@ -278,3 +279,59 @@ def write_market_price(conn, model_id, price):
                        (model_id, price['low'], price['high'], price['currency'], price['date'],
                         price['version_text'], sid)).lastrowid
     return 'stored', pid, source_state
+
+
+# --- B2 writer: image_formats.yaml, mounts.yaml -> image_format, mounts, generations
+
+FORMAT_COLUMNS = ('name', 'width_mm', 'height_mm', 'note')
+# mount columns B2 fills (export field -> column); `producer` and `default_format` are references
+MOUNT_FIELDS = (('name', 'name'), ('kind', 'kind'), ('flange_mm', 'flange_mm'), ('thread_size', 'thread_size'),
+                ('from', 'from_year'), ('to', 'to_year'), ('note', 'note'))
+
+
+def write_image_format(conn, rec):
+    """Insert one image format (phase B2, decision OD); an existing key is not
+    overwritten. Returns ('stored', id) | ('same', id) | ('conflict', [columns])."""
+    key = rec['key']
+    row = conn.execute('SELECT id, name, width_mm, height_mm, note FROM image_format WHERE source_key = ?',
+                       (key,)).fetchone()
+    vals = tuple(rec.get(c) for c in FORMAT_COLUMNS)
+    if row is None:
+        rid = conn.execute('INSERT INTO image_format (name, width_mm, height_mm, note, source_key) VALUES (?, ?, ?, ?, ?)',
+                           vals + (key,)).lastrowid
+        return 'stored', rid
+    diff = [c for c, v in zip(FORMAT_COLUMNS, vals) if row[c] != v]
+    return ('same', row['id']) if not diff else ('conflict', diff)
+
+
+def camera_producer_of_company(conn, company_id):
+    """(camera-producer role id, created): the company's role, the oldest when
+    it has several; a role with empty years is created when it has none (B2: a
+    mount's producer is a camera-producer role, SF)."""
+    row = conn.execute('SELECT id FROM camera_producer WHERE company_id = ? ORDER BY id LIMIT 1',
+                       (company_id,)).fetchone()
+    if row is not None:
+        return row[0], False
+    rid = conn.execute('INSERT INTO camera_producer (company_id) VALUES (?)', (company_id,)).lastrowid
+    return rid, True
+
+
+def create_mount(conn, key, values):
+    """A new mount (phase B2) with the given columns (name, kind, flange_mm,
+    thread_size, from_year, to_year, note, producer_id, default_format_id)."""
+    cols = list(values)
+    return conn.execute(f'INSERT INTO camera_lens_mount ({", ".join(cols)}, source_key) '
+                        f'VALUES ({", ".join("?" * len(cols))}, ?)',
+                        tuple(values[c] for c in cols) + (key,)).lastrowid
+
+
+def fill_mount(conn, rid, values):
+    """Set columns of an existing mount (only the empty ones are passed in)."""
+    if values:
+        conn.execute(f'UPDATE camera_lens_mount SET {", ".join(c + " = ?" for c in values)} WHERE id = ?',
+                     tuple(values.values()) + (rid,))
+
+
+def create_generation(conn, mount_id, key, name, from_year, to_year, note):
+    return conn.execute("""INSERT INTO camera_lens_mount_generation (mount_id, name, from_year, to_year, note, source_key)
+                           VALUES (?, ?, ?, ?, ?, ?)""", (mount_id, name, from_year, to_year, note, key)).lastrowid

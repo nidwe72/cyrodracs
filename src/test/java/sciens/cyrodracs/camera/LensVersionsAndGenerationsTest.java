@@ -45,7 +45,9 @@ class LensVersionsAndGenerationsTest {
 
     @Test
     void everyMountHasOneUnknownGeneration() {
-        assertEquals(count("select count(*) from camera_lens_mount"), count("select count(*) from camera_lens_mount_generation"));
+        // one per mount, plus the real lists of Leica R (5) and Nikon F (6) since B2 (V0045)
+        assertEquals(count("select count(*) from camera_lens_mount") + 11, count("select count(*) from camera_lens_mount_generation"));
+        assertEquals(11, count("select count(*) from camera_lens_mount_generation where name <> 'unknown'"));
         assertEquals(0, count("select count(*) from camera_lens_mount t"
                 + " where (select count(*) from camera_lens_mount_generation g where g.mount_id = t.id"
                 + " and g.name = 'unknown' and 'mount:' || g.source_key = t.source_key || '#unknown') <> 1"),

@@ -66,7 +66,8 @@ class SearchableSelectTest {
 
         ElementState producers = states.get("e2eAnyProducer");
         assertFalse(producers.isSearchable());
-        assertEquals(13, producers.getOptions().size());
+        // 13 + the camera-producer roles of Agfa and Voigtländer (mount producers, B2, V0045)
+        assertEquals(15, producers.getOptions().size());
         assertNull(producers.getTotalCount());
         // renderer cameraProducerName on the company (V0011): years only
         // when the company has them, "Now" without a closing year

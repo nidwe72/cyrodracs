@@ -140,8 +140,8 @@ class LensVersionScreensTest {
         DataFormElement g = form("cameraLensMount").getElements().get("generations");
         assertEquals("mount", g.getParentReference());
         assertEquals("lensGenerationForm", g.getDataFormRef());
-        assertEquals(List.of("Name", "From", "To"), headers(g));
-        assertEquals(List.of("mount", "name", "fromYear", "toYear"),
+        assertEquals(List.of("Name", "From", "To", "Note"), headers(g));  // Note since B2 (V0046)
+        assertEquals(List.of("mount", "name", "fromYear", "toYear", "note"),
                 List.copyOf(form("lensGenerationForm").getElements().keySet()));
         assertEquals("CAMERA_LENS_MOUNT_GENERATION", form("lensGenerationForm").getEntity().name());
     }

@@ -23,7 +23,10 @@ public enum DataFormEntityType {
     // Sources (lenses.md L18.13, phase B0, Sources list since B5)
     SOURCE("sciens.cyrodracs.camera.Source"),
     // Used-market prices (lenses.md L18.16, phase B5)
-    CAMERA_LENS_MARKET_PRICE("sciens.cyrodracs.camera.CameraLensMarketPrice");
+    CAMERA_LENS_MARKET_PRICE("sciens.cyrodracs.camera.CameraLensMarketPrice"),
+    // Image formats and adapters (lenses.md L18.4, L18.6, phase B2)
+    IMAGE_FORMAT("sciens.cyrodracs.camera.ImageFormat"),
+    CAMERA_LENS_ADAPTER("sciens.cyrodracs.camera.CameraLensAdapter");
 
     private final String fqcn;
 

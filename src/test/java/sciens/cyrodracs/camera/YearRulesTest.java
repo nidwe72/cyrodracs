@@ -53,6 +53,7 @@ class YearRulesTest {
             "cameraRoleForm.fromYear", "cameraRoleForm.toYear",
             "companyForm.closedYear", "companyForm.foundedYear",
             "companyNameForm.fromYear", "companyNameForm.toYear",
+            "lensAdapterForm.fromYear", "lensAdapterForm.toYear", // B2 (V0046)
             "lensForm.fromEarliest", "lensForm.fromLatest", // B1 (V0043)
             "lensForm.toEarliest", "lensForm.toLatest",
             "lensGenerationForm.fromYear", "lensGenerationForm.toYear", // A3a-2 (V0031)
@@ -138,16 +139,17 @@ class YearRulesTest {
         }
         assertEquals(List.of(), failures, "stored records that break a rule");
         assertEquals(Map.ofEntries(
-                Map.entry("cameraLensMount", 2 * 125),
-                Map.entry("cameraProducer", 2 * 13),
-                Map.entry("cameraRoleForm", 2 * 13),
+                Map.entry("cameraLensMount", 2 * 130), // + 5 Fuji mounts (B2, V0045)
+                Map.entry("cameraProducer", 2 * 15), // + the roles of Agfa and Voigtländer (B2, V0045)
+                Map.entry("cameraRoleForm", 2 * 15),
+                Map.entry("lensAdapterForm", 0), // B2 (V0046): no adapter stored yet
                 Map.entry("companyForm", 2 * 326),
                 Map.entry("companyNameForm", 2 * 582),
                 Map.entry("lensForm", 4 * 11296), // the four dating years since B1 (V0043)
                 Map.entry("lensModelForm", 4 * 7999), // + 210 new models (B1, V0042)
                 Map.entry("lensProducerForm", 2 * 322),
                 Map.entry("lensVersionForm", 4 * 7999),
-                Map.entry("lensGenerationForm", 2 * 125),
+                Map.entry("lensGenerationForm", 2 * 141), // + 16 generations (B2, V0045)
                 Map.entry("lensShutterForm", 2 * 1),
                 Map.entry("lensShutterOptionForm", 2 * 625),
                 Map.entry("shutterProducerForm", 2 * 1)), // the last three since A4b (V0037)

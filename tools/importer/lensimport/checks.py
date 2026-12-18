@@ -16,10 +16,11 @@ from . import fieldmap
 from .export import LISTS, CERTAINTY, PRICES, YearError, parse_dating, parse_year, relation_target, relation_years
 from .review import (Review, SKIPPED, UNMATCHED, CONFLICT, EXPORT_CONFLICT, MODEL_WIDE, HAND_EDIT, MISSING,
                      EXPORTER_SKIPPED, FIELD, INFO)
-from .store import (Db, DATING_COLUMNS, PHASE_COLUMNS, create_model, history_lookup, key_kind,
-                    lens_producer_of_company, write_market_price, write_model_dating, write_source)
+from .store import (Db, DATING_COLUMNS, MOUNT_FIELDS, PHASE_COLUMNS, camera_producer_of_company, create_generation,
+                    create_model, create_mount, fill_mount, history_lookup, key_kind, lens_producer_of_company,
+                    write_image_format, write_market_price, write_model_dating, write_source)
 
-WRITERS = {'B0', 'B1', 'B5'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B5'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 VERSION_RE = re.compile(r'^(lens:[^/@]+)/v(\d+)$')
@@ -324,7 +325,71 @@ class Importer:
     # B2: mounts, generations, formats -----------------------------------------------
 
     def phase_B2(self, write):
+        """Image formats (OD), mounts with kind, flange, thread size, years,
+        note, producer and default format (PM, SM, IK, MCK, XM, OD, SF) and
+        their generations (VA, KN). A new record is created; on a photracs
+        mount only empty columns are filled: a different value is listed as a
+        conflict and never overwritten (photracs' own decisions, e.g. the
+        ATTACHMENT kind of MK / FG, stay), as is a hand edit since the end of
+        track A (IA). `to: ongoing` leaves the year empty (a mount has no
+        ongoing flag). The record certainty, `sources` and `claims` are not
+        stored (no field; sources and claims are B12)."""
         f = 'mounts.yaml'
+        info = defaultdict(int)
+        fmt_ids = {}
+
+        def year(v, what):
+            if v is None:
+                return None
+            if v == 'ongoing' and what == 'to':
+                return None
+            if isinstance(v, int) and not isinstance(v, bool):
+                parse_year(v, what)
+                return v
+            raise YearError(f'{what} {v!r} is not a year')
+
+        # image formats
+        def fmt(r, _):
+            if key_kind(r.get('key')) != 'format':
+                return f'key {r.get("key")!r} is not format:'
+            if not r.get('name'):
+                return 'format without name'
+            self._numbers('B2', 'image_formats.yaml', r['key'], r)
+            if r.get('note') is not None and len(r['note']) > 1000:
+                return 'note longer than 1000 characters'
+            return None
+
+        def store_fmt(phase, part, r):
+            state, x = write_image_format(self.conn, r)
+            if state == 'conflict':
+                self.review.skip(phase, part, r['key'], f'already in photracs with other {", ".join(x)}: '
+                                                        f'not overwritten')
+                return
+            fmt_ids[r['key']] = x
+            if state == 'same':
+                self.review.skip(phase, part, r['key'], 'already in photracs, the same')
+            else:
+                self.review.stored(phase, part)
+
+        self._each('B2', 'image_formats.yaml', 'record', fmt, store_fmt if write else None)
+
+        def format_id(key):
+            if key is None:
+                return None
+            if key in fmt_ids:
+                return fmt_ids[key]
+            row = self.conn.execute('SELECT id FROM image_format WHERE source_key = ?', (key,)).fetchone()
+            return row[0] if row else None
+
+        # mounts
+        def values(r):
+            v = {}
+            for field, col in MOUNT_FIELDS:
+                if field in ('from', 'to'):
+                    v[col] = year(r.get(field), field)
+                else:
+                    v[col] = r.get(field)
+            return v
 
         def mount(r, _):
             key = r.get('key')
@@ -332,63 +397,166 @@ class Importer:
                 return f'key {key!r} is not a mount key'
             if r.get('kind') not in LISTS['mount_kind']:
                 return f'kind {r.get("kind")!r} not in the mount kind list'
+            if not r.get('name'):
+                return 'mount without name'
             self._numbers('B2', f, key, r)
-            self._ref('B2', f, key, 'producer', r.get('producer'))
-            self._ref('B2', f, key, 'default_format', r.get('default_format'))
-            try:
-                fy, _, _, _ = parse_year(r.get('from'), 'from')
-                ty, _, _, _ = parse_year(r.get('to'), 'to', allow_ongoing=True)
-            except YearError as e:
-                return f'years: {e}'
+            if not self._ref('B2', f, key, 'producer', r.get('producer')):
+                return f'producer {r["producer"]} matches nothing'
+            if r.get('producer') and (key_kind(r['producer']) != 'company' or not self.db.has(r['producer'])):
+                return f'producer {r["producer"]} is not a photracs company (B6 brings new companies)'
+            if not self._ref('B2', f, key, 'default_format', r.get('default_format')):
+                return f'default format {r["default_format"]} matches nothing'
+            if r.get('note') is not None and len(r['note']) > 1000:
+                return 'note longer than 1000 characters'
+            v = values(r)
+            if v['from_year'] is not None and v['to_year'] is not None and v['from_year'] > v['to_year']:
+                return f'from {v["from_year"]} after to {v["to_year"]}'
             mid = key[len('mount:'):]
             gens = [g.get('key') for g in r.get('generations') or []]
             if f'{mid}#unknown' not in gens:
                 self.review.note('B2', f, FIELD, key, f'no generation {mid}#unknown')
             rid = self.db.id(key)
             if rid is not None:
+                if self._hand_edits('B2', f, key, 'mount', rid):
+                    return 'hand edit since the end of track A: not overwritten (IA)'
                 row = self.db.row('camera_lens_mount', rid)
-                for col, val in (('name', r.get('name')), ('flange_mm', r.get('flange_mm')),
-                                 ('from_year', fy), ('to_year', ty)):
-                    if val is not None and row[col] is not None and row[col] != val:
-                        self.review.note('B2', f, CONFLICT, key, f'{col}: {val!r} in the export, {row[col]!r} in photracs')
-                if row['kind'] not in (None, 'UNKNOWN') and row['kind'] != r['kind']:
-                    self.review.note('B2', f, CONFLICT, key, f'kind: {r["kind"]} in the export, {row["kind"]} in photracs')
-                self._hand_edits('B2', f, key, 'mount', rid)
+                for col, val in v.items():
+                    if val is not None and col in row.keys() and row[col] is not None and row[col] != val:
+                        self.review.note('B2', f, CONFLICT, key,
+                                         f'{col}: {val!r} in the export, {row[col]!r} in photracs: not overwritten')
+                if r.get('producer') and row['producer_id'] is not None:
+                    have = self.conn.execute("""SELECT c.source_key FROM camera_producer p
+                        JOIN photo_equipment_company c ON c.id = p.company_id WHERE p.id = ?""",
+                                             (row['producer_id'],)).fetchone()
+                    if have is None or have[0] != r['producer']:
+                        self.review.note('B2', f, CONFLICT, key, f'producer: {r["producer"]} in the export, '
+                                                                 f'{have[0] if have else None} in photracs: not overwritten')
             return None
 
+        def producer_id(phase, part, company_key):
+            company = self.db.id(company_key)
+            pid, created = camera_producer_of_company(self.conn, company)
+            if created:
+                self.review.note(phase, part, INFO, company_key,
+                                 f'camera-producer role {pid} created for company {company} (a mount producer is '
+                                 f'a camera-producer role, SF)')
+            return pid
+
+        def store_mount(phase, part, r):
+            key = r['key']
+            v = values(r)
+            if r.get('to') == 'ongoing':
+                info['to: ongoing left empty'] += 1
+            rid = self.db.id(key)
+            if rid is None:
+                v['producer_id'] = producer_id(phase, part, r['producer']) if r.get('producer') else None
+                v['default_format_id'] = format_id(r.get('default_format'))
+                rid = create_mount(self.conn, key, v)
+                self.db.ids['mount'][key] = rid
+                info['new mounts'] += 1
+                self.review.stored(phase, part)
+                return
+            row = self.db.row('camera_lens_mount', rid)
+            fill = {c: val for c, val in v.items() if val is not None and row[c] is None}
+            if r.get('producer') and row['producer_id'] is None:
+                fill['producer_id'] = producer_id(phase, part, r['producer'])
+            if r.get('default_format') and row['default_format_id'] is None:
+                fill['default_format_id'] = format_id(r['default_format'])
+            if not fill:
+                self.review.skip(phase, part, key, 'already in photracs, the same')
+                return
+            for c in fill:
+                info[f'filled {c}'] += 1
+            if 'kind' in fill:
+                self.review.note(phase, part, INFO, key, f'kind {fill["kind"]} (photracs had none, SM)')
+            fill_mount(self.conn, rid, fill)
+            self.review.stored(phase, part)
+
+        self._each('B2', f, 'record', mount, store_mount if write else None)
+
+        # generations
         def generation(g, m):
             key, mkey = g.get('key'), m.get('key', '')
             if not isinstance(key, str) or not key.startswith(mkey[len('mount:'):] + '#'):
                 return f'generation key {key!r} does not start with {mkey[len("mount:"):]}#'
-            try:
-                parse_year(g.get('from'), 'from')
-                parse_year(g.get('to'), 'to', allow_ongoing=True)
-            except YearError as e:
-                return f'years: {e}'
+            if not g.get('name'):
+                return 'generation without name'
+            fy, ty = year(g.get('from'), 'from'), year(g.get('to'), 'to')
+            if fy is not None and ty is not None and fy > ty:
+                return f'from {fy} after to {ty}'
+            if g.get('note') is not None and len(g['note']) > 1000:
+                return 'note longer than 1000 characters'
+            rid = self.db.id(key)
+            if rid is not None:
+                row = self.db.row('camera_lens_mount_generation', rid)
+                for col, val in (('name', g['name']), ('from_year', fy), ('to_year', ty)):
+                    if val is not None and row[col] is not None and row[col] != val:
+                        self.review.note('B2', f'{f} generations', CONFLICT, key,
+                                         f'{col}: {val!r} in the export, {row[col]!r} in photracs: not overwritten')
             return None
 
-        def fmt(r, _):
-            if key_kind(r.get('key')) != 'format':
-                return f'key {r.get("key")!r} is not format:'
-            self._numbers('B2', 'image_formats.yaml', r['key'], r)
-            return None
+        def store_generation(phase, part, g, m):
+            key = g['key']
+            fy, ty = year(g.get('from'), 'from'), year(g.get('to'), 'to')
+            rid = self.db.id(key)
+            if rid is None:
+                mid = self.db.id(m['key'])
+                if mid is None:
+                    self.review.skip(phase, part, key, f'mount {m["key"]} not in photracs')
+                    return
+                gid = create_generation(self.conn, mid, key, g['name'], fy, ty, g.get('note'))
+                self.db.ids['generation'][key] = gid
+                info['new generations'] += 1
+                self.review.stored(phase, part)
+                return
+            row = self.db.row('camera_lens_mount_generation', rid)
+            fill = {c: val for c, val in (('from_year', fy), ('to_year', ty), ('note', g.get('note')))
+                    if val is not None and row[c] is None}
+            if not fill:
+                self.review.skip(phase, part, key, 'already in photracs, the same')
+                return
+            self.conn.execute(f'UPDATE camera_lens_mount_generation SET {", ".join(c + " = ?" for c in fill)} '
+                              f'WHERE id = ?', tuple(fill.values()) + (rid,))
+            self.review.stored(phase, part)
+
+        for part, rec, parent in self._phase_records('B2', f, 'generations'):
+            key = rec.get('key') or '?'
+            try:
+                reason = generation(rec, parent)
+            except YearError as e:
+                reason = f'dating: {e}'
+            if reason:
+                self.review.skip('B2', part, key, reason)
+            elif write:
+                store_generation('B2', part, rec, parent)
+            else:
+                self.review.stored('B2', part)
+
+        self._each('B2', 'adapters.yaml', 'record', lambda r, _: 'no adapter writer: adapters.yaml was not '
+                                                                 'delivered when B2 was built')
 
         def model_format(r, _):
             if not (self.db.has(r['key']) or r['key'] in self.new_models):
                 return 'model matches nothing'
             self._ref('B2', 'lens_model.yaml', r['key'], 'format', r.get('format'))
             self._numbers('B2', 'lens_model.yaml', r['key'], r)
-            return None
+            return 'no writer for the model format and image circle: the full export carries none'
 
-        self._each('B2', f, 'record', mount)
-        self._each('B2', f, 'generations', generation)
-        self._each('B2', 'image_formats.yaml', 'record', fmt)
-        self._each('B2', 'adapters.yaml', 'record', lambda r, _: None)
         self._each('B2', 'lens_model.yaml', 'record', model_format)
+
         used = {lens.get('mount') for v in self.records('lens.yaml') for lens in v.get('lenses') or []}
         for key in sorted(k for k in used if k and not self.ex['mount'].get(k) and k.startswith('mount:')):
             if self.db.has(key):
                 self.review.note('B2', f, MISSING, key, 'mount used by export lenses, in photracs, not in mounts.yaml')
+        if self.records(f):
+            for key, rid in sorted((self.db.ids.get('mount') or {}).items()):
+                if key not in self.ex['mount']:
+                    row = self.db.row('camera_lens_mount', rid)
+                    n = self.conn.execute('SELECT COUNT(*) FROM camera_lens WHERE mount_id = ?', (rid,)).fetchone()[0]
+                    self.review.note('B2', f, MISSING, key, f'photracs mount {rid} "{row["name"]}" ({n} lenses) '
+                                                            f'is not in mounts.yaml: kept as it is')
+        if info:
+            self.review.note('B2', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(info.items())))
 
     # B3: versions, lenses, model-wide values ------------------------------------------
 

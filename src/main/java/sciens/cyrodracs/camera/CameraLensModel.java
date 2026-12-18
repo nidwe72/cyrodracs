@@ -9,7 +9,9 @@ import jakarta.persistence.*;
  */
 @Entity
 @Table(name = "CAMERA_LENS_MODEL",
-        indexes = @Index(name = "idx_camera_lens_model_producer", columnList = "producer_id"))
+        indexes = {
+                @Index(name = "idx_camera_lens_model_producer", columnList = "producer_id"),
+                @Index(name = "idx_camera_lens_model_format", columnList = "format_id")})
 public class CameraLensModel {
 
     @Id
@@ -91,6 +93,15 @@ public class CameraLensModel {
     @Column(name = "elements_groups")
     private String design;
 
+    /** Image format the lens covers, only where known; empty means "see the mount's default" (decision OD; B2). */
+    @ManyToOne
+    @JoinColumn(name = "format_id")
+    private ImageFormat format;
+
+    /** Image circle in mm, only where known (decision OD; B2). */
+    @Column(name = "image_circle_mm")
+    private Double imageCircleMm;
+
     @Column(name = "milestone")
     private Boolean milestone;
 
@@ -145,6 +156,12 @@ public class CameraLensModel {
 
     public Integer getGroups() { return groups; }
     public void setGroups(Integer groups) { this.groups = groups; }
+
+    public ImageFormat getFormat() { return format; }
+    public void setFormat(ImageFormat format) { this.format = format; }
+
+    public Double getImageCircleMm() { return imageCircleMm; }
+    public void setImageCircleMm(Double imageCircleMm) { this.imageCircleMm = imageCircleMm; }
 
     public String getDesign() { return design; }
     public void setDesign(String design) { this.design = design; }
