@@ -83,6 +83,7 @@ public class GraphQLSchemaConfig {
     private static final String QUERY_SDL = """
             type Query {
                 appInfo: AppInfo!
+                entityTypeNames: [String!]!
                 appConfig: AppConfig
                 configIssues: [ConfigIssue]
                 appConfigTypes: [AppConfigTypeEntity]

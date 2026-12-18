@@ -7,6 +7,7 @@ import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.AppInfo;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 
@@ -18,12 +19,15 @@ public class AppConfigQueryController {
 
     private final AppConfigStore store;
     private final AppConfigTypeRepository typeRepo;
+    private final EntityTypeRegistry entityTypes;
     private final String appName;
 
     public AppConfigQueryController(AppConfigStore store, AppConfigTypeRepository typeRepo,
+                                    EntityTypeRegistry entityTypes,
                                     @Value("${cyrodracs.app.name:cyrodracs}") String appName) {
         this.store = store;
         this.typeRepo = typeRepo;
+        this.entityTypes = entityTypes;
         this.appName = appName;
     }
 
@@ -31,6 +35,15 @@ public class AppConfigQueryController {
     @QueryMapping
     public AppInfo appInfo() {
         return new AppInfo(appName);
+    }
+
+    /**
+     * The entity type names of the application, alphabetical (R5-QB); the config editor's
+     * entity drop-downs offer them (separation phase S2b).
+     */
+    @QueryMapping
+    public List<String> entityTypeNames() {
+        return entityTypes.names();
     }
 
     @QueryMapping
