@@ -21,6 +21,9 @@ KEY_TABLES = {
     'source': ('source', 'source_key'),
     'format': ('image_format', 'source_key'),
     'brand': ('brand', 'source_key'),
+    'construction': ('camera_lens_construction', 'source_key'),
+    'patent': ('patent', 'source_key'),
+    'ctype': ('camera_lens_construction_type', 'source_key'),
 }
 RECORD_TYPES = {'lens': ('LENS', 'camera_lens'), 'version': ('VERSION', 'camera_lens_version'),
                 'model': ('MODEL', 'camera_lens_model')}
@@ -589,3 +592,54 @@ def link_once(conn, table, values):
     """Insert the row unless one with the same values exists: 'stored' | 'same'."""
     _, created = get_or_create(conn, table, values)
     return 'stored' if created else 'same'
+
+
+# --- B8 writer: construction_types.yaml, patents.yaml, constructions.yaml, lens_model.yaml -> construction
+# types, patents, constructions with their features, patents and models (LS, SG, CT, PC, MP, NM, EG, XF P5, NH)
+
+CTYPE_TABLE, FEATURE_TABLE, CONSTRUCTION_TABLE = (
+    'camera_lens_construction_type', 'camera_lens_feature', 'camera_lens_construction')
+CONSTRUCTION_FEATURE_TABLE, PATENT_TABLE, CONSTRUCTION_PATENT_TABLE, MODEL_CONSTRUCTION_TABLE = (
+    'camera_lens_construction_feature', 'patent', 'camera_lens_construction_patent',
+    'camera_lens_model_construction')
+# the model columns NH moves onto the construction (dropped by V0058)
+MODEL_COUNT_COLUMNS = ('element_count', 'group_count', 'elements_groups')
+BARE_PREFIX = 'construction:bare:'
+LIST_SEPARATOR = '; '
+
+
+def construction_name(key):
+    """The name of an imported construction: its design id, the key without
+    `construction:` (decision CN, L18.33), e.g. `us4908639a`, `bare:summar-1930`."""
+    return key[len('construction:'):] if key.startswith('construction:') else key
+
+
+def design_text_kind(text):
+    """NH: the old model design text is 'n/?' (65: "5/?" ...), 'unknown' (69:
+    "unbekannt", "?", "None") or 'real' (93)."""
+    t = (text or '').strip()
+    if re.fullmatch(r'\d+/\?', t):
+        return 'n/?'
+    if t in ('unbekannt', '?', 'None', ''):
+        return 'unknown'
+    return 'real'
+
+
+def type_ancestors(conn, type_id):
+    """The ids of the type and of all its parents."""
+    out = []
+    while type_id is not None and type_id not in out:
+        out.append(type_id)
+        row = conn.execute(f'SELECT parent_id FROM {CTYPE_TABLE} WHERE id = ?', (type_id,)).fetchone()
+        type_id = row[0] if row else None
+    return out
+
+
+def append_note(old, text, limit):
+    """old + " · " + text, None when it would exceed the limit; old when text is in it already."""
+    if not old:
+        return text if len(text) <= limit else None
+    if text in old:
+        return old
+    joined = old + NOTE_SEPARATOR + text
+    return joined if len(joined) <= limit else None

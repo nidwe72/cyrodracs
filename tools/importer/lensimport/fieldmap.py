@@ -72,7 +72,8 @@ FIELDS = {
         'note', check_status=SNAPSHOT, merged_design_ids=SNAPSHOT),
     ('construction_types.yaml', 'record'): _level('B8', 'name', 'parent', 'from'),
     ('patents.yaml', 'record'): _level(
-        'B8', 'country', 'number', 'kind_code', 'raw_number', 'assignee', 'inventor', 'filed', 'granted', 'link'),
+        'B8', 'country', 'number', 'kind_code', 'raw_number', 'assignee', 'inventor', 'filed', 'granted', 'link',
+        'note'),
 
     ('shutters.yaml', 'record'): _level('B4', 'name', 'producer', 'from', 'to', 'note', sizes=KEY),
     ('shutters.yaml', 'sizes'): _level('B4', 'size', 'cell_thread'),

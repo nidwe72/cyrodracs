@@ -55,6 +55,7 @@ class YearRulesTest {
             "companyForm.closedYear", "companyForm.foundedYear",
             "companyNameForm.fromYear", "companyNameForm.toYear",
             "companyRelationForm.fromYear", "companyRelationForm.toYear", // B6 (V0050)
+            "constructionTypeForm.fromYear", // B8 (V0057)
             "lensAdapterForm.fromYear", "lensAdapterForm.toYear", // B2 (V0046)
             "lensForm.fromEarliest", "lensForm.fromLatest", // B1 (V0043)
             "lensForm.toEarliest", "lensForm.toLatest",
@@ -162,6 +163,7 @@ class YearRulesTest {
                 Map.entry("lensProducerForm", 2 * 322),
                 Map.entry("lensVersionForm", 4 * 9252), // + 1,253 versions (B3, V0051)
                 Map.entry("lensGenerationForm", 2 * 141), // + 16 generations (B2, V0045)
+                Map.entry("constructionTypeForm", 53), // the construction types (B8, V0056 / V0057)
                 Map.entry("lensShutterForm", 2 * 7), // + 6 shutters (B4, V0053)
                 Map.entry("lensShutterOptionForm", 2 * 833), // + 201 (B3, V0051, SO), + 7 (B4, V0053)
                 Map.entry("shutterProducerForm", 2 * 4)), // the last three since A4b (V0037); + 3 roles (B4)

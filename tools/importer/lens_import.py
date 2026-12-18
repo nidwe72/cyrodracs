@@ -34,7 +34,12 @@ B6 (companies.yaml, brands.yaml, lens_model.yaml -> companies, relations, brands
 builders; with the export v2's `relation_direction` the relations get their
 direction and are turned round where photracs held them the other way, B6b),
 B7 (lens_model.yaml -> model summary, description, note, milestone, name
-list and model relations).
+list and model relations),
+B8 (construction_types.yaml, patents.yaml, constructions.yaml, lens_model.yaml
+-> construction types, patents, constructions with features, patent and model
+links; bare constructions for photracs models with counts, a type or a design
+text and no construction; refuted links as model notes; the model counts
+compared with the construction, NH).
 The pilot import runs only on a copy of the database (PL).
 """
 import argparse
@@ -125,6 +130,9 @@ def main(argv=None):
         return 1
     if 'B7' in write and not has_table(conn, 'camera_lens_model_relation'):
         print('lens_import: the database has no table camera_lens_model_relation: apply V0047 first', file=sys.stderr)
+        return 1
+    if 'B8' in write and not has_table(conn, 'camera_lens_construction'):
+        print('lens_import: the database has no table camera_lens_construction: apply V0056 first', file=sys.stderr)
         return 1
     baseline = Baseline(conn, a.baseline) if a.baseline else None
     conn.execute('BEGIN')

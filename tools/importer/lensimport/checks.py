@@ -28,9 +28,12 @@ from .store import (COLUMN_DEFAULTS, FILTER_TABLE, FOCUS_DRIVE_TABLE, HOOD_TABLE
                     write_model_relation, write_source, create_company, has_table, model_builder_exists,
                     short_company_name, write_brand, write_brand_ownership, write_company_relation,
                     write_model_builder, SHUTTER_OPTION_TABLE, SHUTTER_PRODUCER_TABLE, SHUTTER_SIZE_TABLE,
-                    SHUTTER_TABLE, UNKNOWN_SHUTTER_SIZE, DIRECTED_RELATION_KINDS, place_company_relation)
+                    SHUTTER_TABLE, UNKNOWN_SHUTTER_SIZE, DIRECTED_RELATION_KINDS, place_company_relation,
+                    CTYPE_TABLE, FEATURE_TABLE, CONSTRUCTION_TABLE, CONSTRUCTION_FEATURE_TABLE, PATENT_TABLE,
+                    CONSTRUCTION_PATENT_TABLE, MODEL_CONSTRUCTION_TABLE, MODEL_COUNT_COLUMNS, BARE_PREFIX,
+                    LIST_SEPARATOR, construction_name, design_text_kind, type_ancestors, append_note)
 
-WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 RANGE_KINDS = ('VARIOFOCAL', 'RANGE')  # focal kinds with a long end (lensHasFocalRange)
@@ -1764,53 +1767,372 @@ class Importer:
         if changes:
             self.review.note('B7', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
 
-    # B8: constructions, types, patents ----------------------------------------------------
+    # B8: constructions, types, features, patents ----------------------------------------
 
     def phase_B8(self, write):
-        def construction(r, _):
+        """Construction types, patents and constructions (LS, SG, CT, PC, MP, NM,
+        EG, XF P5, NH; L18.10, L18.18).
+
+        construction_types.yaml -> the type tree (`from` -> from_year; the record
+        certainty is not stored); patents.yaml -> patents (key country + number
+        without leading zeros, XF P5; `raw_number`, `assignee`, `inventor` lists
+        joined with "; "); constructions.yaml -> constructions (name = the design
+        id, CN), their features, their patents with the example number and their
+        models (kind, certainty; `evidence`, `sources` and `claims` are B12's);
+        lens_model.yaml `construction_type` -> the type of the model's own
+        construction where it has none (GUESSED; a different type is listed);
+        `refuted_links` -> a note on the model (PC). Then the photracs side (only
+        while the model still has its count columns, NH): a model with element /
+        group counts, a type or a real old design text but no own construction
+        gets a bare one `construction:bare:<id>` (EG); the 93 real design texts go
+        into the note of the model's own constructions, "n/?" and "unknown" go;
+        every model whose counts differ from its own constructions is listed
+        (the construction's counts stay). A key photracs has is never
+        overwritten (one import per area, UR)."""
+        conn = self.conn
+        tables = (CTYPE_TABLE, FEATURE_TABLE, CONSTRUCTION_TABLE, CONSTRUCTION_FEATURE_TABLE, PATENT_TABLE,
+                  CONSTRUCTION_PATENT_TABLE, MODEL_CONSTRUCTION_TABLE)
+        ready = all(has_table(conn, t) for t in tables)
+        if write and not ready:
+            raise RuntimeError('the construction tables are missing: apply V0056 first')
+        F_TYPES, F_PATENTS, F_CONS, F_MODELS = ('construction_types.yaml', 'patents.yaml', 'constructions.yaml',
+                                                'lens_model.yaml')
+        changes = defaultdict(int)
+        types = {r.get('key'): r for r in self.records(F_TYPES)}
+        patents = {r.get('key'): r for r in self.records(F_PATENTS)}
+        cons = {r.get('key'): r for r in self.records(F_CONS)}
+        type_ids, patent_ids, con_ids = {}, {}, {}
+
+        def existing(table, key):
+            if not ready:
+                return None
+            row = conn.execute(f'SELECT id FROM {table} WHERE source_key = ?', (key,)).fetchone()
+            return row[0] if row else None
+
+        def model_id(key):
+            return self.db.id(key)
+
+        # ── construction types ──
+        def ctype(r, _):
             key = r.get('key')
-            if key_kind(key) != 'construction':
-                return f'key {key!r} is not construction:'
-            self._numbers('B8', 'constructions.yaml', key, r)
-            for m in r.get('models') or []:
-                self._ref('B8', 'constructions.yaml', key, 'model', m.get('model'))
-                self._value('B8', 'constructions.yaml', key, 'link kind', m.get('kind'), 'construction_link')
-                self._value('B8', 'constructions.yaml', key, 'link certainty', m.get('certainty'), 'certainty')
-            for p in r.get('patents') or []:
-                self._ref('B8', 'constructions.yaml', key, 'patent', p.get('patent'))
-            self._ref('B8', 'constructions.yaml', key, 'type', r.get('type'))
-            for feat in r.get('features') or []:
-                self._value('B8', 'constructions.yaml', key, 'feature', feat, 'construction_feature')
+            if key_kind(key) != 'ctype':
+                return f'key {key!r} is not ctype:'
+            if not r.get('name') or len(r['name']) > 255:
+                return 'name empty or longer than 255 characters'
+            if r.get('parent') and r['parent'] not in types and existing(CTYPE_TABLE, r['parent']) is None:
+                self._ref('B8', F_TYPES, key, 'parent', r['parent'])
+                return f'parent {r["parent"]} matches nothing'
+            if r.get('from') is not None and not isinstance(r['from'], int):
+                return f'from {r["from"]!r} is not a year'
+            rid = existing(CTYPE_TABLE, key)
+            if rid is not None:
+                row = conn.execute(f'SELECT name, from_year FROM {CTYPE_TABLE} WHERE id = ?', (rid,)).fetchone()
+                if (row[0], row[1]) != (r['name'], r.get('from')):
+                    self.review.note('B8', F_TYPES, CONFLICT, key, 'differs from photracs\' own: not overwritten')
+                return 'already in photracs'
             return None
 
+        def store_ctype(phase, part, r):
+            type_ids[r['key']] = insert_row(conn, CTYPE_TABLE, {'source_key': r['key'], 'name': r['name'],
+                                                                'from_year': r.get('from')})
+            self.review.stored(phase, part)
+
+        self._each('B8', F_TYPES, 'record', ctype, store_ctype if write else None)
+        for key, rid in type_ids.items():
+            parent = types[key].get('parent')
+            if parent:
+                update_row(conn, CTYPE_TABLE, rid, {'parent_id': type_ids.get(parent) or existing(CTYPE_TABLE,
+                                                                                                   parent)})
+                changes['type with a parent'] += 1
+        bauart = (self.files.get(F_TYPES) or {}).get('bauart_lines') or []
+        if bauart:
+            self.review.note('B8', f'{F_TYPES} bauart_lines', INFO, 'bauart lines',
+                             f'{len(bauart)} lines ({sum(1 for b in bauart if b.get("type"))} with a type): the lines '
+                             f'are B10\'s; the export put their types on the constructions already (correction 11)')
+
+        def type_id(key):
+            return type_ids.get(key) or existing(CTYPE_TABLE, key)
+
+        # ── patents ──
         def patent(r, _):
             key = r.get('key')
             if key != f'patent:{r.get("country")}{r.get("number")}':
                 return f'key {key!r} is not patent:<country><number> of its fields (XF P5)'
-            if str(r.get('number', '')).startswith('0'):
-                self.review.note('B8', 'patents.yaml', FIELD, key, 'number with leading zero')
+            if not r.get('country') or not r.get('number'):
+                return 'country or number empty'
+            if str(r['number']).startswith('0'):
+                return 'number with a leading zero (XF P5)'
+            if r.get('kind_code') is not None and len(str(r['kind_code'])) > 255:
+                return 'kind code longer than 255 characters'
+            for f in ('raw_number', 'assignee', 'inventor'):
+                v = r.get(f)
+                if v is not None and not isinstance(v, list):
+                    return f'{f} is not a list'
+                if v and len(LIST_SEPARATOR.join(v)) > 255:
+                    return f'{f} longer than 255 characters'
+            if r.get('note') and len(r['note']) > 1000:
+                return 'note longer than 1000 characters'
+            if existing(PATENT_TABLE, key) is not None:
+                return 'already in photracs'
             return None
 
-        def ctype(r, _):
-            if key_kind(r.get('key')) != 'ctype':
-                return f'key {r.get("key")!r} is not ctype:'
-            self._ref('B8', 'construction_types.yaml', r['key'], 'parent', r.get('parent'))
+        def store_patent(phase, part, r):
+            def joined(f):
+                return LIST_SEPARATOR.join(r[f]) if r.get(f) else None
+            patent_ids[r['key']] = insert_row(conn, PATENT_TABLE, {
+                'source_key': r['key'], 'country': r['country'], 'number': str(r['number']),
+                'kind_code': r.get('kind_code'), 'raw_number': joined('raw_number'), 'assignee': joined('assignee'),
+                'inventor': joined('inventor'), 'filed_date': r.get('filed'), 'granted_date': r.get('granted'),
+                'link': r.get('link'), 'note': r.get('note')})
+            if r.get('kind_code'):
+                changes['patent with a kind code'] += 1
+            if len(r.get('raw_number') or []) > 1:
+                changes['patent written twice in the source, merged (XF P5)'] += 1
+            self.review.stored(phase, part)
+
+        self._each('B8', F_PATENTS, 'record', patent, store_patent if write else None)
+
+        # ── constructions ──
+        def construction(r, _):
+            key = r.get('key')
+            if key_kind(key) != 'construction':
+                return f'key {key!r} is not construction:'
+            for f in ('element_count', 'group_count'):
+                v = r.get(f)
+                if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 1):
+                    return f'{f} {v!r} is not a positive number'
+            if r.get('type') is not None:
+                if r['type'] not in types and existing(CTYPE_TABLE, r['type']) is None:
+                    return f'type {r["type"]} matches nothing'
+                if r.get('type_certainty') not in CERTAINTY:
+                    return f'type certainty {r.get("type_certainty")!r} not in the list'
+            for feat in r.get('features') or []:
+                if feat not in LISTS['construction_feature']:
+                    return f'feature {feat!r} not in the list'
+            for p in r.get('patents') or []:
+                if p.get('patent') not in patents and existing(PATENT_TABLE, p.get('patent')) is None:
+                    return f'patent {p.get("patent")} matches nothing'
+                if p.get('example') is not None and len(str(p['example'])) > 255:
+                    return 'example number longer than 255 characters'
+            for m in r.get('models') or []:
+                if m.get('kind') not in LISTS['construction_link']:
+                    return f'link kind {m.get("kind")!r} not in the list'
+                if m.get('certainty') not in CERTAINTY:
+                    return f'link certainty {m.get("certainty")!r} not in the list'
+                if model_id(m.get('model')) is None:
+                    return f'model {m.get("model")} is not in photracs'
+            d = r.get('designer')
+            if d is not None and (not isinstance(d, dict) or set(d) != {'person'} or len(d['person']) > 255):
+                return f'designer {d!r} is not a person text of up to 255 characters'
+            if r.get('note') and len(r['note']) > 1000:
+                return 'note longer than 1000 characters'
+            if existing(CONSTRUCTION_TABLE, key) is not None:
+                return 'already in photracs'
             return None
 
-        def model_links(r, _):
-            self._ref('B8', 'lens_model.yaml', r['key'], 'construction_type', r.get('construction_type'))
-            for c in r.get('refuted_constructions') or []:
-                self._ref('B8', 'lens_model.yaml', r['key'], 'refuted construction',
-                          c.get('construction') if isinstance(c, dict) else c)
+        def store_construction(phase, part, r):
+            key = r['key']
+            cid = insert_row(conn, CONSTRUCTION_TABLE, {
+                'source_key': key, 'name': construction_name(key), 'element_count': r.get('element_count'),
+                'group_count': r.get('group_count'), 'type_id': type_id(r['type']) if r.get('type') else None,
+                'type_certainty': r.get('type_certainty') or 'UNKNOWN',
+                'designer': (r.get('designer') or {}).get('person'), 'note': r.get('note')})
+            con_ids[key] = cid
+            changes['construction bare (counts only)' if key.startswith(BARE_PREFIX) else 'construction of a design'] += 1
+            if r.get('type'):
+                changes[f'construction type {r["type_certainty"]}'] += 1
+            if r.get('designer'):
+                changes['construction with a designer'] += 1
+            for feat in r.get('features') or []:
+                fid = conn.execute(f'SELECT id FROM {FEATURE_TABLE} WHERE code = ?', (feat,)).fetchone()[0]
+                insert_row(conn, CONSTRUCTION_FEATURE_TABLE, {'construction_id': cid, 'feature_id': fid})
+                changes[f'feature {feat}'] += 1
+            for p in r.get('patents') or []:
+                pid = patent_ids.get(p['patent']) or existing(PATENT_TABLE, p['patent'])
+                insert_row(conn, CONSTRUCTION_PATENT_TABLE, {
+                    'construction_id': cid, 'patent_id': pid,
+                    'example_number': None if p.get('example') is None else str(p['example'])})
+                changes['patent link'] += 1
+                if p.get('example') is not None:
+                    changes['patent link with an example number'] += 1
+            for m in r.get('models') or []:
+                insert_row(conn, MODEL_CONSTRUCTION_TABLE, {
+                    'model_id': model_id(m['model']), 'construction_id': cid, 'kind': m['kind'],
+                    'certainty': m['certainty']})
+                changes[f'model link {m["kind"]}'] += 1
+                if m.get('evidence'):
+                    changes['model link evidence left to B12'] += 1
+            if not r.get('models'):
+                changes['construction without a model (target of a refuted link)'] += 1
+            self.review.stored(phase, part)
+
+        self._each('B8', F_CONS, 'record', construction, store_construction if write else None)
+
+        # the model's own constructions: from the database (after the writer) or the export (plan)
+        def own_constructions(mkey):
+            mid = model_id(mkey)
+            if write and mid is not None:
+                return [tuple(x) for x in conn.execute(f"""SELECT c.id, c.element_count, c.group_count, c.type_id,
+                    c.note, c.source_key FROM {MODEL_CONSTRUCTION_TABLE} l
+                    JOIN {CONSTRUCTION_TABLE} c ON c.id = l.construction_id
+                    WHERE l.model_id = ? AND l.kind = 'OWN_DESIGN' ORDER BY c.id""", (mid,))]
+            return [(None, c.get('element_count'), c.get('group_count'), c.get('type'), c.get('note'), c['key'])
+                    for c in own_of.get(mkey, [])]
+
+        own_of = defaultdict(list)
+        for c in self.records(F_CONS):
+            for m in c.get('models') or []:
+                if m.get('kind') == 'OWN_DESIGN':
+                    own_of[m.get('model')].append(c)
+
+        # ── lens_model.yaml: the model's construction type ──
+        model_types = {}
+
+        def model_type(r, _):
+            key = r.get('key')
+            t = r.get('construction_type')
+            if t is None:
+                return 'no construction type'
+            if t not in types and existing(CTYPE_TABLE, t) is None:
+                return f'construction_type {t} matches nothing'
+            if model_id(key) is None:
+                return 'model not in photracs'
+            if r.get('refuted_constructions'):
+                self.review.note('B8', F_MODELS, FIELD, key, 'refuted_constructions on the model: the export gives '
+                                                             'them as constructions.yaml refuted_links')
             return None
 
-        self._each('B8', 'constructions.yaml', 'record', construction)
-        self._each('B8', 'patents.yaml', 'record', patent)
-        self._each('B8', 'construction_types.yaml', 'record', ctype)
-        self._each('B8', 'lens_model.yaml', 'record', model_links)
-        for lk in (self.files.get('constructions.yaml') or {}).get('refuted_links') or []:
-            self._ref('B8', 'constructions.yaml refuted_links', lk.get('model'), 'model', lk.get('model'))
-            self._ref('B8', 'constructions.yaml refuted_links', lk.get('model'), 'design', lk.get('design'))
+        def store_model_type(phase, part, r):
+            key, t = r['key'], r['construction_type']
+            model_types[key] = t
+            owns = own_constructions(key)
+            if not owns:
+                changes['model type: the model has no own construction, a bare one carries it'] += 1
+                self.review.stored(phase, part)
+                return
+            tid = type_id(t)
+            for cid, _, _, have, _, ckey in owns:
+                if have is None:
+                    update_row(conn, CONSTRUCTION_TABLE, cid, {'type_id': tid, 'type_certainty': 'GUESSED'})
+                    changes['model type set on its construction (GUESSED)'] += 1
+                elif tid in type_ancestors(conn, have):
+                    changes['model type the same as or a parent of its construction\'s type'] += 1
+                else:
+                    name = conn.execute(f'SELECT name FROM {CTYPE_TABLE} WHERE id = ?', (have,)).fetchone()[0]
+                    self.review.note('B8', F_MODELS, CONFLICT, key, f'construction_type {t}, its construction {ckey} '
+                                                                    f'has the type "{name}": not overwritten')
+            self.review.stored(phase, part)
+
+        def plan_model_type(phase, part, r):
+            model_types[r['key']] = r['construction_type']
+            self.review.stored(phase, part)
+
+        self._each('B8', F_MODELS, 'record', model_type, store_model_type if write else plan_model_type)
+
+        # ── refuted links (PC): a note on the model with its evidence ──
+        part = f'{F_CONS} refuted_links'
+        for lk in (self.files.get(F_CONS) or {}).get('refuted_links') or []:
+            mkey, design = lk.get('model'), lk.get('design')
+            mid = model_id(mkey)
+            if mid is None:
+                self.review.skip('B8', part, mkey, 'model not in photracs')
+                continue
+            if design not in cons and existing(CONSTRUCTION_TABLE, design) is None:
+                self.review.skip('B8', part, mkey, f'design {design} matches nothing')
+                continue
+            text = f'Refuted construction {construction_name(design)}' + (
+                f' ({lk["evidence"]})' if lk.get('evidence') else '')
+            old = conn.execute('SELECT note FROM camera_lens_model WHERE id = ?', (mid,)).fetchone()[0]
+            new = append_note(old, text, 1000)
+            if new is None:
+                self.review.skip('B8', part, mkey, f'model note and "{text}" exceed 1000 characters')
+                continue
+            if new == old:
+                self.review.skip('B8', part, mkey, 'already in the model note')
+                continue
+            if write:
+                update_row(conn, 'camera_lens_model', mid, {'note': new})
+            changes['refuted link as a model note'] += 1
+            self.review.stored('B8', part)
+
+        # ── the photracs side: bare constructions (EG), design texts and the count comparison (NH) ──
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(camera_lens_model)')]
+        if not all(c in cols for c in MODEL_COUNT_COLUMNS):
+            self.review.note('B8', 'photracs models', INFO, 'counts', 'the model has no count columns any more '
+                                                                     '(V0058): no bare constructions, no comparison')
+        else:
+            self._photracs_models(write, own_constructions, model_types, type_id, changes)
+        if changes:
+            self.review.note('B8', F_CONS, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
+
+    def _photracs_models(self, write, own_constructions, model_types, type_id, changes):
+        """EG and NH on the models that photracs has (part 'photracs models')."""
+        conn = self.conn
+        part = 'photracs models'
+        rows = conn.execute("""SELECT id, source_key, name, element_count, group_count, elements_groups
+                               FROM camera_lens_model ORDER BY id""").fetchall()
+        for r in rows:
+            key, e, g, text = r['source_key'], r['element_count'], r['group_count'], r['elements_groups']
+            kind = design_text_kind(text) if text is not None else None
+            if kind in ('n/?', 'unknown'):
+                changes[f'design text {kind} dropped'] += 1
+            real = f'Old photracs design text: {text.strip()}' if kind == 'real' else None
+            t = model_types.get(key)
+            if e is None and g is None and real is None and t is None:
+                continue
+            owns = own_constructions(key)
+            if not owns:
+                # EG: a bare construction for the model
+                bare = BARE_PREFIX + key[len('lens:'):] if key and key.startswith('lens:') else None
+                if bare is None:
+                    self.review.skip('B8', part, f'model {r["id"]}', 'model without a source key: no bare key')
+                    continue
+                if self.conn.execute(f'SELECT 1 FROM {CONSTRUCTION_TABLE} WHERE source_key = ?',
+                                     (bare,)).fetchone() if write else False:
+                    self.review.skip('B8', part, key, f'{bare} exists already')
+                    continue
+                if write:
+                    cid = insert_row(conn, CONSTRUCTION_TABLE, {
+                        'source_key': bare, 'name': construction_name(bare), 'element_count': e, 'group_count': g,
+                        'type_id': type_id(t) if t else None, 'type_certainty': 'GUESSED' if t else 'UNKNOWN',
+                        'note': real})
+                    insert_row(conn, MODEL_CONSTRUCTION_TABLE, {'model_id': r['id'], 'construction_id': cid,
+                                                                'kind': 'OWN_DESIGN', 'certainty': 'UNKNOWN'})
+                what = ', '.join(w for w, v in (('counts', e is not None or g is not None), ('type', t),
+                                                ('design text', real)) if v)
+                changes[f'bare construction for a photracs model ({what})'] += 1
+                self.review.stored('B8', part)
+                continue
+            if real is not None:
+                for cid, *_rest in owns:
+                    if not write:
+                        continue
+                    old = conn.execute(f'SELECT note FROM {CONSTRUCTION_TABLE} WHERE id = ?', (cid,)).fetchone()[0]
+                    new = append_note(old, real, 1000)
+                    if new is None:
+                        self.review.note('B8', part, CONFLICT, key, f'design text "{text}" does not fit into the note '
+                                                                    f'of construction {cid}: not moved')
+                    else:
+                        update_row(conn, CONSTRUCTION_TABLE, cid, {'note': new})
+                changes['design text into the note of its own construction(s)'] += 1
+            if e is not None or g is not None:
+                counts = [(c[1], c[2]) for c in owns]
+                if (e, g) in counts:
+                    changes['model counts = its own construction'] += 1
+                else:
+                    self.review.note('B8', part, CONFLICT, key, f'"{r["name"]}": model {e}/{g}, own construction'
+                                     f'{"s" if len(owns) > 1 else ""} '
+                                     + ', '.join(f'{c[5]} {c[1]}/{c[2]}' for c in owns)
+                                     + ': the construction\'s counts stay (NH); the model\'s go into the link note (NHD)')
+                    changes['model counts differ from its own construction(s), listed'] += 1
+                    # NHD (L18.33): nothing is lost, the old numbers go into the note of the model's links
+                    if write:
+                        text_ = f'Old photracs counts of the model: {"?" if e is None else e}/{"?" if g is None else g}'
+                        for c in owns:
+                            lid, lnote = conn.execute(f"""SELECT id, note FROM {MODEL_CONSTRUCTION_TABLE}
+                                WHERE model_id = ? AND construction_id = ?""", (r['id'], c[0])).fetchone()
+                            update_row(conn, MODEL_CONSTRUCTION_TABLE, lid, {'note': append_note(lnote, text_, 1000)})
+            self.review.stored('B8', part)
 
     def phase_B9(self, write):
         """B9 copies setup data from lenses.sqlite by design id: no export field."""

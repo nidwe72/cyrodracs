@@ -25,6 +25,14 @@ class LensDataTest {
         return em.createQuery(jpql, Long.class).getSingleResult();
     }
 
+    /** Element and group count of the model's one own construction (NH). */
+    private List<Integer> ownCounts(CameraLensModel m) {
+        CameraLensConstruction c = em.createQuery("select l.construction from CameraLensModelConstruction l"
+                + " where l.model = :m and l.kind = sciens.cyrodracs.camera.CameraLensModelConstructionKind.OWN_DESIGN",
+                CameraLensConstruction.class).setParameter("m", m).getSingleResult();
+        return List.of(c.getElementCount(), c.getGroupCount());
+    }
+
     private CameraLens lens(String sourceKey) {
         List<CameraLens> found = em.createQuery("select l from CameraLens l where l.sourceKey = :k", CameraLens.class)
                 .setParameter("k", sourceKey).getResultList();
@@ -56,9 +64,8 @@ class LensDataTest {
         assertEquals(1986, m.getFromEarliest(), "year 1986 until V0029 (A2d)");
         assertEquals(1986, m.getFromLatest());
         assertEquals(Certainty.SURE, m.getDatingCertainty(), "not doubtful until V0029");
-        assertEquals(7, m.getElements(), "the clean design 7/6 moved into the numbers (V0018)");
-        assertEquals(6, m.getGroups());
-        assertNull(m.getDesign());
+        // the counts 7/6 (V0018) live on the model's own construction since B8 (NH, V0056 / V0058)
+        assertEquals(List.of(7, 6), ownCounts(m));
         // focal on the lens since V0032, the model's fields dropped in V0034 (A3c-1)
         assertEquals(FocalKind.UNIFOCAL, nikkor.getFocalKind());
         assertEquals(50.0, nikkor.getFocalMin());
@@ -67,8 +74,7 @@ class LensDataTest {
 
         CameraLens telephoto = lens("lens:af-i-nikkor-500mm-f4d-ed-if-1994/v1@nikon-f#af-d");
         assertEquals(CameraLensKind.TELE, telephoto.getVersion().getModel().getKind());
-        assertEquals(10, telephoto.getVersion().getModel().getElements());
-        assertEquals(7, telephoto.getVersion().getModel().getGroups());
+        assertEquals(List.of(10, 7), ownCounts(telephoto.getVersion().getModel()));
 
         // one model, ten mounts (nine until B3)
         assertEquals(10, count("select count(l) from CameraLens l where l.version.model.sourceKey = 'lens:samyang-135mm-f2-ed-umc-2015'"));

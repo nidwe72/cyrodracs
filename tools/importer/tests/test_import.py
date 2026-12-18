@@ -571,11 +571,83 @@ class ImporterTest(unittest.TestCase):
             self.assertEqual(again.counts[('B6', 'companies.yaml')], {'in': 4, 'stored': 0, 'skipped': 4})
             self.assertEqual(again.counts[('B6', 'brands.yaml')], {'in': 1, 'stored': 0, 'skipped': 1})
 
+    def test_the_b8_writer_stores_types_patents_constructions_and_makes_bare_ones(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            bare_model, unknown_model = 'lens:summar-plate-f4.5-1905', 'lens:summilux-23mm-f1-7-x-2014'
+            # the model's count columns as before V0058 (NH), for the photracs side of the writer
+            for col, ddl in (('element_count', 'integer'), ('group_count', 'integer'),
+                             ('elements_groups', 'varchar(255)')):
+                conn.execute(f'ALTER TABLE camera_lens_model ADD COLUMN {col} {ddl}')
+            conn.execute("UPDATE camera_lens_model SET element_count = 4, elements_groups = 'Satz aus 4 Linsen' "
+                         "WHERE source_key = ?", (bare_model,))
+            conn.execute("UPDATE camera_lens_model SET elements_groups = 'unbekannt' WHERE source_key = ?",
+                         (unknown_model,))
+            conn.execute('UPDATE camera_lens_model SET element_count = 99, group_count = 1 WHERE source_key = ?',
+                         (MODEL,))
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {
+                'construction_types.yaml': {'records': [
+                    {'key': 'ctype:test-type', 'name': 'Test type', 'parent': 'ctype:anastigmat', 'from': 1900,
+                     'certainty': 'PROBABLE'}], 'bauart_lines': [{'line': 'leitz: X', 'type': None, 'note': 'n'}]},
+                'patents.yaml': [
+                    {'key': 'patent:DE99999', 'country': 'DE', 'number': '99999', 'raw_number': ['DE0099999', 'DE99999C'],
+                     'assignee': ['Leitz'], 'inventor': ['A', 'B'], 'kind_code': 'C', 'certainty': 'PROBABLE'},
+                    {'key': 'patent:DE0123', 'country': 'DE', 'number': '0123', 'raw_number': ['x'],
+                     'certainty': 'PROBABLE'}],
+                'constructions.yaml': {'records': [
+                    {'key': 'construction:test-design', 'element_count': 7, 'group_count': 5, 'type': 'ctype:test-type',
+                     'type_certainty': 'PROBABLE', 'features': ['ED'], 'designer': {'person': 'W. Mandler'},
+                     'patents': [{'patent': 'patent:DE99999', 'example': 3}], 'certainty': 'SURE',
+                     'models': [{'model': MODEL, 'kind': 'TYPE_EXAMPLE', 'certainty': 'SURE', 'evidence': 'e'}]},
+                    {'key': 'construction:test-orphan', 'element_count': 3, 'group_count': 3, 'certainty': 'SURE',
+                     'models': [{'model': 'lens:nobody', 'kind': 'OWN_DESIGN', 'certainty': 'SURE'}]}],
+                    'refuted_links': [{'model': MODEL, 'design': 'construction:test-design', 'evidence': 'no'}]},
+                'lens_model.yaml': [{'key': bare_model, 'construction_type': 'ctype:test-type', 'certainty': 'SURE'}],
+            }))
+            review = Importer(files, conn).run(['B8'], ['B8'])
+            got = {p: (c['in'], c['stored'], c['skipped']) for (ph, p), c in review.counts.items() if ph == 'B8'}
+            self.assertEqual(got['construction_types.yaml'], (1, 1, 0))
+            self.assertEqual(got['patents.yaml'], (2, 1, 1), 'a number with a leading zero is refused (XF P5)')
+            self.assertEqual(got['constructions.yaml'], (2, 1, 1), 'a model that is not in photracs')
+            self.assertEqual(got['constructions.yaml refuted_links'], (1, 1, 0))
+            c = conn.execute("""SELECT c.id, c.name, c.element_count, c.group_count, t.source_key, c.type_certainty,
+                c.designer FROM camera_lens_construction c JOIN camera_lens_construction_type t ON t.id = c.type_id
+                WHERE c.source_key = 'construction:test-design'""").fetchone()
+            self.assertEqual(tuple(c)[1:], ('test-design', 7, 5, 'ctype:test-type', 'PROBABLE', 'W. Mandler'))
+            self.assertEqual(conn.execute("""SELECT p.raw_number, p.inventor, l.example_number
+                FROM camera_lens_construction_patent l JOIN patent p ON p.id = l.patent_id
+                WHERE l.construction_id = ?""", (c[0],)).fetchone()[:], ('DE0099999; DE99999C', 'A; B', '3'))
+            self.assertEqual(conn.execute("""SELECT p.source_key FROM camera_lens_construction_type t
+                JOIN camera_lens_construction_type p ON p.id = t.parent_id WHERE t.source_key = 'ctype:test-type'"""
+                                          ).fetchone()[0], 'ctype:anastigmat')
+            self.assertIn('Refuted construction test-design (no)', conn.execute(
+                'SELECT note FROM camera_lens_model WHERE source_key = ?', (MODEL,)).fetchone()[0])
+            # EG: the model with counts, a type and a real design text but no construction gets a bare one
+            bare = conn.execute("""SELECT c.element_count, c.group_count, t.source_key, c.type_certainty, c.note, l.kind
+                FROM camera_lens_construction c JOIN camera_lens_model_construction l ON l.construction_id = c.id
+                LEFT JOIN camera_lens_construction_type t ON t.id = c.type_id
+                WHERE c.source_key = 'construction:bare:summar-plate-f4.5-1905'""").fetchone()
+            self.assertEqual(tuple(bare), (4, None, 'ctype:test-type', 'GUESSED',
+                                           'Old photracs design text: Satz aus 4 Linsen', 'OWN_DESIGN'))
+            # "unknown" texts go; differing counts are listed and kept in the link note (NH, NHD)
+            self.assertIsNone(conn.execute("SELECT 1 FROM camera_lens_construction WHERE source_key = ?",
+                                           ('construction:bare:summilux-23mm-f1-7-x-2014',)).fetchone())
+            self.assertTrue(any(MODEL == i[3] and 'model 99/1' in i[4] for i in review.of('B8', CONFLICT)))
+            self.assertEqual(conn.execute("""SELECT COUNT(*) FROM camera_lens_model_construction l
+                JOIN camera_lens_model m ON m.id = l.model_id WHERE m.source_key = ? AND l.kind = 'OWN_DESIGN'
+                AND l.note = 'Old photracs counts of the model: 99/1'""", (MODEL,)).fetchone()[0], 1)
+            # one import per area (UR): a second run stores nothing new
+            again = Importer(files, conn).run(['B8'], ['B8'])
+            self.assertEqual(again.counts[('B8', 'constructions.yaml')], {'in': 2, 'stored': 0, 'skipped': 2})
+            self.assertEqual(again.counts[('B8', 'constructions.yaml refuted_links')], {'in': 1, 'stored': 0, 'skipped': 1})
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM camera_lens_construction WHERE source_key LIKE "
+                                          "'construction:bare:summar-plate%'").fetchone()[0], 1)
+
     def test_only_built_writers_can_write(self):
         with TempDir() as d:
             files, _ = load_dir(small_export(os.path.join(d, 'x')))
             with self.assertRaises(ValueError):
-                Importer(files, connect(snapshot_copy(d))).run(['B8'], write=['B8'])
+                Importer(files, connect(snapshot_copy(d))).run(['B9'], write=['B9'])
 
 
 class PilotTest(unittest.TestCase):

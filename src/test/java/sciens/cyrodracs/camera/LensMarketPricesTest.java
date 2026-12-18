@@ -145,8 +145,8 @@ class LensMarketPricesTest {
     void theSourcesListHasItsOwnGroupBeforeCameras() {
         List<String> groups = store.getAppConfig().getViewTree().values().stream().map(v -> v.getCode())
                 .filter(c -> !"e2e".equals(c)).toList(); // e2e: the test-config views
-        assertEquals(List.of("grpLenses", "grpMounts", "grpCompanies", "grpSources", "grpMasterData", "grpCameras"), groups,
-                "Master data since B3 (V0052)");
+        assertEquals(List.of("grpLenses", "grpMounts", "grpCompanies", "grpConstruction", "grpSources", "grpMasterData",
+                "grpCameras"), groups, "Master data since B3 (V0052), Construction since B8 (V0057)");
         var sources = store.getAppConfig().getViewTree().values().stream()
                 .filter(v -> "grpSources".equals(v.getCode())).findFirst().orElseThrow();
         assertEquals(List.of("sources"), sources.getChildren().stream().map(v -> v.getCode()).toList());

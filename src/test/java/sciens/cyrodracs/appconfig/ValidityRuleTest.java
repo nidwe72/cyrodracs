@@ -73,7 +73,7 @@ class ValidityRuleTest {
             m.setKind(before.getKind());
             m.setFromEarliest(before.getFromEarliest());
             m.setToLatest(before.getToLatest());
-            m.setDesign(before.getDesign());
+            m.setDatingReason(before.getDatingReason());
             models.save(m);
         }));
         return before;
@@ -271,7 +271,7 @@ class ValidityRuleTest {
         assertEquals("Field 'e2eVDesign': Could not be checked",
                 refusal(form("e2eValidity", 1L, values("e2eVName", "visNone 1"))));
         CameraLensModel after = models.findById(1L).orElseThrow();
-        assertEquals(before.getDesign(), after.getDesign());
+        assertEquals(before.getDatingReason(), after.getDatingReason());
         assertEquals(before.getName(), after.getName());
     }
 

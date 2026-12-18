@@ -78,22 +78,6 @@ public class CameraLensModel {
     @Column(name = "dating_reason")
     private String datingReason;
 
-    /** Number of lens elements. */
-    @Column(name = "element_count")
-    private Integer elements;
-
-    /** Number of groups. */
-    @Column(name = "group_count")
-    private Integer groups;
-
-    /**
-     * Design as text, only where the two numbers do not say it all
-     * ("5/?", "Triplet"); the source text "n/m" lives in
-     * {@link #elements}/{@link #groups} (CW51A N7).
-     */
-    @Column(name = "elements_groups")
-    private String design;
-
     /** The pure brand the model is sold under, only when there is one (decisions WM, PB; phase B6). */
     @ManyToOne
     @JoinColumn(name = "sold_under_id")
@@ -175,12 +159,6 @@ public class CameraLensModel {
     public String getDatingReason() { return datingReason; }
     public void setDatingReason(String datingReason) { this.datingReason = datingReason; }
 
-    public Integer getElements() { return elements; }
-    public void setElements(Integer elements) { this.elements = elements; }
-
-    public Integer getGroups() { return groups; }
-    public void setGroups(Integer groups) { this.groups = groups; }
-
     public Brand getSoldUnder() { return soldUnder; }
     public void setSoldUnder(Brand soldUnder) { this.soldUnder = soldUnder; }
 
@@ -189,9 +167,6 @@ public class CameraLensModel {
 
     public Double getImageCircleMm() { return imageCircleMm; }
     public void setImageCircleMm(Double imageCircleMm) { this.imageCircleMm = imageCircleMm; }
-
-    public String getDesign() { return design; }
-    public void setDesign(String design) { this.design = design; }
 
     public String getSummary() { return summary; }
     public void setSummary(String summary) { this.summary = summary; }

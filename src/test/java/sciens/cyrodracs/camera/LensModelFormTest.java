@@ -65,8 +65,8 @@ class LensModelFormTest {
     @Test
     void theFormElementsAreInMockUpOrder() {
         assertEquals(List.of("producer", "company", "soldUnder", "name", "kind", "summary", "description", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing",
-                "datingCertainty", "datingReason", "elements", "groups", "design", "format", "imageCircleMm", "converterFactor", "note", "milestone",
-                "milestoneReason", "versions", "lenses", "names", "builders", "relations", "marketPrices"), List.copyOf(form().getElements().keySet()));
+                "datingCertainty", "datingReason", "format", "imageCircleMm", "converterFactor", "note", "milestone",
+                "milestoneReason", "versions", "lenses", "names", "constructions", "builders", "relations", "marketPrices"), List.copyOf(form().getElements().keySet()));
     }
 
     private static List<String> headers(ViewNode view) {
@@ -102,7 +102,8 @@ class LensModelFormTest {
         Map<String, DataFormElement> e = form().getElements();
         assertEquals(DataFormElementType.SELECT, e.get("kind").getType(), "V0015");
         assertTrue(e.get("kind").canWrite(), "V0015");
-        assertEquals("design", e.get("design").bindingPath());
+        // the counts and the design text left the model in B8 (NH, V0057 / V0058): read-only through the construction
+        for (String gone : List.of("elements", "groups", "design")) assertNull(e.get(gone), gone);
         // a read-only overview since A3c-2 (V0035, IL): no row form, rows through version.model
         assertNull(e.get("lenses").getDataFormRef());
         assertEquals("version.model", e.get("lenses").getParentReference());
@@ -124,12 +125,11 @@ class LensModelFormTest {
         return out;
     }
 
-    /** Focal and aperture moved to the lens form in A3b-2 (V0033, LensFocalFormTest); the count rules stay. */
+    /** Focal and aperture moved to the lens form in A3b-2 (V0033, LensFocalFormTest); the count rules moved to the
+     *  construction form in B8 (V0057, LensConstructionsTest). */
     @Test
-    void theCountRulesGiveTheirMessagesAndTheFocalElementsAreGone() {
+    void theFocalElementsAreGone() {
         assertEquals(Map.of(), check(ZOOM));
-        assertEquals(Map.of("elements", "At least 1."), check(ZOOM, "elements", 0));
-        assertEquals(Map.of("groups", "At least 1."), check(ZOOM, "groups", 0));
         Map<String, DataFormElement> e = form().getElements();
         for (String gone : List.of("focalKind", "focalFrom", "focalTo", "apertureFrom", "apertureTo", "focal", "aperture")) {
             assertNull(e.get(gone), gone);
@@ -197,9 +197,6 @@ class LensModelFormTest {
             case "toOngoing" -> row.getToOngoing();
             case "datingCertainty" -> row.getDatingCertainty();
             case "datingReason" -> row.getDatingReason();
-            case "elements" -> row.getElements();
-            case "groups" -> row.getGroups();
-            case "design" -> row.getDesign();
             case "note" -> row.getNote();
             case "milestone" -> row.getMilestone();
             case "converterFactor" -> row.getConverterFactor();

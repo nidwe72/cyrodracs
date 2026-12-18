@@ -75,11 +75,12 @@ class StoredExpressionsCompileTest {
         // +8 in B6 (V0050): six year rules (relation, ownership, builder), companyRelationOtherValid and
         //    modelBuilderCompanyOrTextValid
         // +4 in B3 (V0052): the snippet modelIsConverter, the price year rule and the two lens note year rules
-        assertEquals(69, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
+        // +1 in B8 (V0057): constructionTypeFromYearValid (the two count rules moved to the construction)
+        assertEquals(70, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
                 "app expressions: " + counted);
         assertEquals(10, counted.getOrDefault("test INJECTABLE_CLASS", 0) + counted.getOrDefault("test INJECTABLE_SNIPPET", 0),
                 "test-config expressions: " + counted);
-        assertEquals(63, counted.get("app INJECTABLE_CLASS"), counted.toString());
+        assertEquals(64, counted.get("app INJECTABLE_CLASS"), counted.toString());
         assertEquals(6, counted.get("app INJECTABLE_SNIPPET"), counted.toString());
     }
 

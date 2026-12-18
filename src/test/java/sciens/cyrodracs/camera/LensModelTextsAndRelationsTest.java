@@ -68,7 +68,8 @@ class LensModelTextsAndRelationsTest {
     void everyModelHasASummaryAndTheExportTextsArrived() {
         assertEquals(7999, count("select count(m) from CameraLensModel m where m.summary is not null"));
         assertEquals(2701, count("select count(m) from CameraLensModel m where m.description is not null"));
-        assertEquals(1510, count("select count(m) from CameraLensModel m where m.note is not null and m.note <> ''"));
+        assertEquals(1545, count("select count(m) from CameraLensModel m where m.note is not null and m.note <> ''"),
+                "+ 35 models whose first note is a refuted construction link (41 in all; B8, V0056, PC)");
         assertEquals(662, count("select count(m) from CameraLensModel m where m.milestone = true"));
         assertEquals(611, count("select count(m) from CameraLensModel m where m.milestoneReason is not null"));
         tx.executeWithoutResult(s -> {
