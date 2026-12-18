@@ -13,10 +13,14 @@ import re
 from collections import defaultdict
 
 from . import fieldmap
+from .export import (APERTURE_MECHANISMS, APERTURE_SCALES, CONVERTER_FACTOR_MAX, FOCUS_DRIVES, filter_name,
+                     parse_filter, version_dating)
 from .export import LISTS, CERTAINTY, name_years, PRICES, YearError, parse_dating, parse_year, relation_target, relation_years
 from .review import (Review, SKIPPED, UNMATCHED, CONFLICT, EXPORT_CONFLICT, MODEL_WIDE, HAND_EDIT, MISSING,
                      EXPORTER_SKIPPED, FIELD, INFO)
-from .store import (BRAND_TABLE, BUILDER_TABLE, COMPANY_NOTE_LIMIT, COMPANY_RELATION_TABLE, OWNERSHIP_TABLE,
+from .store import (COLUMN_DEFAULTS, FILTER_TABLE, FOCUS_DRIVE_TABLE, HOOD_TABLE, LENS_NOTE_TABLE, PRICE_NEW_TABLE,
+                    VERSION_FACT_COLUMNS, VERSION_FILTER_TABLE, change_key, drop_lens_key_index, get_or_create,
+                    insert_row, link_once, restore_lens_key_index, row_differs, update_row, BRAND_TABLE, BUILDER_TABLE, COMPANY_NOTE_LIMIT, COMPANY_RELATION_TABLE, OWNERSHIP_TABLE,
                     Db, DATING_COLUMNS, MODEL_TEXT_FIELDS, MOUNT_FIELDS, NAME_TABLE, NOTE_SEPARATOR, PHASE_COLUMNS,
                     RELATION_TABLE, camera_producer_of_company, create_generation, create_model, create_mount,
                     fill_mount, history_lookup, key_kind, lens_producer_of_company, set_model_columns,
@@ -25,9 +29,10 @@ from .store import (BRAND_TABLE, BUILDER_TABLE, COMPANY_NOTE_LIMIT, COMPANY_RELA
                     short_company_name, write_brand, write_brand_ownership, write_company_relation,
                     write_model_builder)
 
-WRITERS = {'B0', 'B1', 'B2', 'B5', 'B6', 'B7'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B3', 'B5', 'B6', 'B7'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
+RANGE_KINDS = ('VARIOFOCAL', 'RANGE')  # focal kinds with a long end (lensHasFocalRange)
 VERSION_RE = re.compile(r'^(lens:[^/@]+)/v(\d+)$')
 NUMBER_FIELDS = ('weight_g', 'diameter_mm', 'length_mm', 'min_focus_m', 'max_magnification', 'aperture_blades',
                  'smallest_aperture', 'focal_min', 'focal_max', 'largest_aperture_wide', 'largest_aperture_tele',
@@ -154,7 +159,7 @@ class Importer:
             return []
         table = {'model': 'camera_lens_model', 'mount': 'camera_lens_mount', 'version': 'camera_lens_version',
                  'lens': 'camera_lens', 'company': 'photo_equipment_company'}[kind]
-        changed = self.baseline.changed(table, rid, cols)
+        changed = self.baseline.changed(table, rid, cols, COLUMN_DEFAULTS if phase == 'B3' else None)
         if changed:
             self.review.note(phase, part, HAND_EDIT, key,
                              f'{table} {rid}: {", ".join(changed)} changed since the end of track A: not overwritten')
@@ -564,12 +569,60 @@ class Importer:
         if info:
             self.review.note('B2', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(info.items())))
 
-    # B3: versions, lenses, model-wide values ------------------------------------------
+    # B3: versions, lenses, lens facts, model-wide values ---------------------------------
 
     def phase_B3(self, write):
+        """Versions, lenses and the lens facts of lens.yaml (VK, VF, LF, FK, MD,
+        VT, AN, LN, VN, DS2, VNO, RL; lenses.md L18.5, L18.14, L18.33) and the
+        converter factor and model-wide values of lens_model.yaml (LF, UF).
+
+        A version `<model>/v1` photracs has gets the export's columns, the
+        others are created. A lens whose `replaces` names a photracs lens is
+        that row, updated in place with its new key (RP: id, shutter options
+        and history kept); the other lenses are new rows. The facts: filter
+        systems (a list per version, RL), lens hood, order codes (names of kind
+        CODE on the version, VT), prices when new, smallest aperture and
+        aperture scale (AN), aperture mechanism and focus drive (RL),
+        stabilised, kit, the lens notes. Merges of models that are really
+        versions (MV) and split models are refused: the full export has none
+        (all 12 same-name groups stay models with SUCCESSOR). The model dating
+        belongs to B1 (IA): a model whose dating is not the span of its
+        versions (YL) is listed, not changed. Rows changed since the end of
+        track A are listed and not overwritten (IA)."""
         f = 'lens.yaml'
-        replaced = {}
-        lens_keys = {}
+        lp = f'{f} lenses'
+        replaced, lens_keys, bad_versions = {}, {}, set()
+        changes = defaultdict(int)
+        index_sql = drop_lens_key_index(self.conn) if write else None
+
+        def version_values(v):
+            d, _ = version_dating(v)
+            extra, filters = [], []
+            for t in v.get('filters') or []:
+                p = parse_filter(t)
+                if p is None:
+                    continue
+                filters.append(p)
+                if p[2]:
+                    extra.append(f'{p[2]} ({t} read as screw-in)')
+            scale = v.get('aperture_scale')
+            if scale is not None and scale not in APERTURE_SCALES:
+                extra.append(f'aperture scale: {scale}')
+                scale = 'RELATIVE_EXPOSURE'
+            note = ' · '.join(x for x in [v.get('note')] + extra if x) or None
+            vals = {'name': v.get('name'), 'note': note}
+            vals.update(d)
+            for c in VERSION_FACT_COLUMNS:
+                vals[c] = v.get(c)
+            vals['aperture_scale'] = scale
+            return vals, filters
+
+        def prices(v):
+            out = []
+            for p in v.get('prices_new') or []:
+                if _num(p.get('amount')) and isinstance(p.get('currency'), str):
+                    out.append(p)
+            return out
 
         def version(v, _):
             key = v.get('key')
@@ -580,18 +633,84 @@ class Importer:
                 return f'model {v.get("model")} is not the model of the key'
             if not (self.db.has(m.group(1)) or m.group(1) in self.new_models):
                 return f'model {m.group(1)} is neither in photracs nor new in lens_model_dating.yaml'
-            parse_dating(v)
+            if v.get('replaces') or v.get('split_from'):
+                return 'a merged or split model (MV, VK): not built, the full export has none'
             self._numbers('B3', f, key, v)
-            if v.get('aperture_scale') not in (None, 'F_NUMBER', 'RELATIVE_EXPOSURE'):
-                self.review.note('B3', f, INFO, key, f'aperture_scale {v["aperture_scale"]!r} (a new scale name)')
+            for c in ('aperture_blades',):
+                if c in v and not isinstance(v[c], int):
+                    return f'{c} {v[c]!r} is not a whole number'
+            if 'rounded_blades' in v and not isinstance(v['rounded_blades'], bool):
+                return f'rounded_blades {v["rounded_blades"]!r} is not true/false'
+            if v.get('aperture_scale') not in (None,) + APERTURE_SCALES:
+                self.review.note('B3', f, INFO, key, f'aperture_scale {v["aperture_scale"]!r}: stored as '
+                                                     f'RELATIVE_EXPOSURE, the text in the version note')
+            for t in v.get('filters') or []:
+                if parse_filter(t) is None:
+                    self.review.note('B3', f, FIELD, key, f'filter {t!r} cannot be read (RL): not stored')
+            for p in v.get('prices_new') or []:
+                if not (_num(p.get('amount')) and isinstance(p.get('currency'), str)):
+                    self.review.note('B3', f, FIELD, key, f'price when new {p!r} without amount or currency')
+            hood = v.get('hood')
+            if hood is not None and (not isinstance(hood, str) or len(hood) > 255):
+                return f'hood {hood!r} is not a code'
+            for c in v.get('order_codes') or []:
+                if not isinstance(c, str) or len(c) > 255:
+                    return f'order code {c!r} is not a text'
+            vals, _ = version_values(v)
+            if vals['name'] is not None and len(vals['name']) > 255:
+                return 'name longer than 255 characters'
+            if vals['note'] is not None and len(vals['note']) > 1000:
+                return f'note longer than 1000 characters ({len(vals["note"])})'
             rid = self.db.id(key)
-            if rid is not None:
-                self._hand_edits('B3', f, key, 'version', rid)
+            if rid is not None and self._hand_edits('B3', f, key, 'version', rid):
+                return 'hand edit since the end of track A: not overwritten (IA)'
             return None
+
+        def store_version(phase, part, v):
+            key = v['key']
+            vals, filters = version_values(v)
+            hood = v.get('hood')
+            vals['hood_id'] = get_or_create(self.conn, HOOD_TABLE, {'code': hood})[0] if hood else None
+            rid = self.db.id(key)
+            model_id = self.db.id(v['model'])
+            touched = False
+            if rid is None:
+                rid = insert_row(self.conn, 'camera_lens_version', dict(model_id=model_id, source_key=key, **vals))
+                self.db.ids['version'][key] = rid
+                changes['versions created'] += 1
+                touched = True
+            elif row_differs(self.conn, 'camera_lens_version', rid, vals):
+                update_row(self.conn, 'camera_lens_version', rid, vals)
+                changes['versions updated'] += 1
+                touched = True
+            for kind, size, _ in filters:
+                fs, created = get_or_create(self.conn, FILTER_TABLE, {'kind': kind, 'size': size},
+                                            {'name': filter_name(kind, size)})
+                changes['filter systems created'] += created
+                if link_once(self.conn, VERSION_FILTER_TABLE, {'version_id': rid, 'filter_system_id': fs}) == 'stored':
+                    changes['version filters'] += 1
+                    touched = True
+            for code in v.get('order_codes') or []:
+                if link_once(self.conn, NAME_TABLE, {'model_id': model_id, 'version_id': rid, 'name': code,
+                                                     'kind': 'CODE'}) == 'stored':
+                    changes['order codes'] += 1
+                    touched = True
+            for p in prices(v):
+                if link_once(self.conn, PRICE_NEW_TABLE, {'version_id': rid, 'amount': p['amount'],
+                                                          'currency': p['currency'], 'year': p.get('year'),
+                                                          'market': p.get('country'), 'note': p.get('note')}) \
+                        == 'stored':
+                    changes['prices when new'] += 1
+                    touched = True
+            if touched:
+                self.review.stored(phase, part)
+            else:
+                self.review.skip(phase, part, key, 'already in photracs, the same')
 
         def lens(le, v):
             key, vkey = le.get('key'), v.get('key')
-            part = f'{f} lenses'
+            if vkey in bad_versions:
+                return f'its version {vkey} is not imported'
             if not isinstance(key, str) or not key.startswith(f'{vkey}@'):
                 return f'key does not start with its version {vkey}@'
             mount = le.get('mount')
@@ -606,46 +725,153 @@ class Importer:
             area = le.get('application_area', 'CAMERA')
             if area not in LISTS['application_area']:
                 return f'application_area {area!r} not in the list'
+            if (mount == 'mount:fixed' and le.get('replaces') is None and not self.db.has(key)
+                    and any(o.get('mount') == 'mount:rollei-slx' for o in v.get('lenses') or [])):
+                # the source's parser artefact deleted in A1a (V0024, lenses.md L18.19): not made again
+                return 'a Rollei SLX/6000 lens on Fixed, the duplicate V0024 deleted (A1a)'
             expect = f'{vkey}@{gen}' + AREA_SUFFIX.get(area, '')
             if not (key == expect or key.startswith(f'{vkey}@{gen}~')):
-                self.review.note('B3', part, FIELD, key, f'key does not follow the rule (expected {expect}[~focal])')
+                self.review.note('B3', lp, FIELD, key, f'key does not follow the rule (expected {expect}[~focal])')
             if le.get('focal_kind') not in LISTS['focal_kind']:
                 return f'focal_kind {le.get("focal_kind")!r} not in the list'
             if le.get('mount_certainty', 'UNKNOWN') not in CERTAINTY:
                 return f'mount_certainty {le.get("mount_certainty")!r} not in the certainty list'
-            self._numbers('B3', part, key, le)
+            self._numbers('B3', lp, key, le)
             if _num(le.get('focal_min')) and _num(le.get('focal_max')) and le['focal_min'] > le['focal_max']:
                 return f'focal_min {le["focal_min"]} > focal_max {le["focal_max"]}'
             parse_dating(le)
-            tup = (vkey, mount, gen, le.get('focal_min') if le.get('focal_min') is not None else -1, area)
+            if le['focal_kind'] not in RANGE_KINDS:
+                for lo, hi in (('focal_min', 'focal_max'), ('largest_aperture_wide', 'largest_aperture_tele')):
+                    if le.get(hi) is not None and le.get(hi) != le.get(lo):
+                        self.review.note('B3', lp, FIELD, key, f'{le["focal_kind"]} lens with {lo} {le.get(lo)} and '
+                                                               f'{hi} {le[hi]}: only {lo} is stored')
+            am = le.get('aperture_mechanism')
+            if am is not None and am not in APERTURE_MECHANISMS:
+                self.review.note('B3', lp, FIELD, key, f'aperture_mechanism {am!r} not in the list of RL: UNKNOWN')
+            fd = le.get('focus_drive')
+            if fd is not None and fd not in FOCUS_DRIVES:
+                self.review.note('B3', lp, FIELD, key, f'focus_drive {fd!r} not in the list of RL: not stored')
+            for c in ('stabilised', 'often_sold_as_kit'):
+                if c in le and not isinstance(le[c], bool):
+                    return f'{c} {le[c]!r} is not true/false'
+            for n in le.get('notes') or []:
+                if n.get('kind') not in LISTS['lens_note_kind']:
+                    return f'note kind {n.get("kind")!r} not in the list'
+                if not isinstance(n.get('text'), str) or len(n['text']) > 900:
+                    return 'note without a text (or longer than 900 characters)'
+                name_years(n)
+            if le.get('name_addition') is not None and len(str(le['name_addition'])) > 255:
+                return 'name_addition longer than 255 characters'
+            tup = (vkey, mount, gen, float(le['focal_min']) if le.get('focal_min') is not None else -1.0, area)
             if tup in lens_keys:
                 return f'same version, mount, generation, focal and area as {lens_keys[tup]} (uk_camera_lens_key)'
             lens_keys[tup] = key
-            for n in le.get('notes') or []:
-                self._value('B3', part, key, 'notes.kind', n.get('kind'), 'lens_note_kind')
             old = le.get('replaces')
             if old is not None:
                 if old in replaced:
                     return f'replaces {old}, already replaced by {replaced[old]}'
-                replaced[old] = key
                 rid = self.db.id(old)
                 if rid is None:
-                    self.review.note('B3', part, UNMATCHED, key, f'replaces {old}: no such photracs lens (new row)')
+                    if not self.db.has(key):
+                        self.review.note('B3', lp, UNMATCHED, key, f'replaces {old}: no such photracs lens (new row)')
                 else:
                     row = self.db.lenses_of_models([old.split('@')[0]]).get(old)
                     if row is not None:
-                        vmodel = vkey.split('/v')[0]
-                        if row['model'] != vmodel:
-                            self.review.note('B3', part, INFO, key, f'replaces {old} of another model {row["model"]} (MV)')
+                        if row['model'] != vkey.split('/v')[0]:
+                            return f'replaces {old} of the model {row["model"]}: a merge (MV), not built'
                         if row['mount'] not in (mount, 'mount:unknown') and not old.endswith(OLD_LENS_PSEUDO):
-                            self.review.note('B3', part, CONFLICT, key,
+                            self.review.note('B3', lp, CONFLICT, key,
                                              f'replaces {old} on {row["mount"]}, the export puts it on {mount}')
-                    self._hand_edits('B3', part, key, 'lens', rid)
+                    if self._hand_edits('B3', lp, key, 'lens', rid):
+                        return 'hand edit since the end of track A: not overwritten (IA)'
+                replaced[old] = key
+            rid = self.db.id(key)
+            if rid is not None and self._hand_edits('B3', lp, key, 'lens', rid):
+                return 'hand edit since the end of track A: not overwritten (IA)'
             return None
 
-        self._each('B3', f, 'record', version)
-        self._each('B3', f, 'lenses', lens)
-        n_match = sum(1 for o in replaced if self.db.id(o) is not None)
+        def lens_values(le, vkey):
+            d = parse_dating(le)
+            vals = {'version_id': self.db.id(vkey), 'mount_id': self.db.id(le['mount']),
+                    'generation_id': self.db.id(le['generation']),
+                    'application_area': le.get('application_area', 'CAMERA'),
+                    'mount_certainty': le.get('mount_certainty', 'UNKNOWN'), 'focal_kind': le['focal_kind']}
+            for c in ('focal_min', 'focal_max', 'largest_aperture_wide', 'largest_aperture_tele'):
+                vals[c] = le.get(c)
+            if vals['focal_kind'] not in RANGE_KINDS:
+                # one focal, one aperture: the long end stays empty, as on the lenses of A3b-1 (the form hides it)
+                vals['focal_max'] = vals['largest_aperture_tele'] = None
+            if le.get('name_addition') is not None:
+                vals['name_addition'] = le['name_addition']
+            vals.update(d)
+            vals['aperture_mechanism'] = APERTURE_MECHANISMS.get(le.get('aperture_mechanism'), 'UNKNOWN')
+            fd = FOCUS_DRIVES.get(le.get('focus_drive'))
+            if fd is not None:
+                vals['focus_drive_id'], created = get_or_create(self.conn, FOCUS_DRIVE_TABLE, {'name': fd})
+                changes['focus drives created'] += created
+            else:
+                vals['focus_drive_id'] = None
+            vals['stabilised'] = le.get('stabilised')
+            vals['often_sold_as_kit'] = bool(le.get('often_sold_as_kit', False))
+            return vals
+
+        def store_lens(phase, part, le):
+            key = le['key']
+            vkey = key.split('@')[0]
+            vals = lens_values(le, vkey)
+            rid = self.db.id(key)
+            old = le.get('replaces')
+            touched = False
+            if rid is None and old is not None and self.db.id(old) is not None:
+                rid = self.db.id(old)
+                before = self.db.row('camera_lens', rid)
+                if before['focal_min'] is not None and vals['focal_min'] is None:
+                    self.review.note(phase, part, INFO, key, f'photracs focal {before["focal_min"]:g}'
+                                     + (f'–{before["focal_max"]:g}' if before['focal_max'] else '')
+                                     + f' ({before["focal_kind"]}) of {old} not kept: the export gives focal kind '
+                                       f'{vals["focal_kind"]} without a focal')
+                    changes['focal dropped (export UNKNOWN)'] += 1
+                if before['mount_id'] == self.db.id('mount:unknown'):
+                    changes['Unknown-mount lenses ' + ('moved to a real mount'
+                                                       if le['mount'] != 'mount:unknown' else
+                                                       'kept on the Unknown mount')] += 1
+                change_key(self.conn, 'lens', rid, key, 'B3')
+                self.db.ids['lens'][key] = rid
+                changes['lenses updated in place (replaces)'] += 1
+                update_row(self.conn, 'camera_lens', rid, vals)
+                touched = True
+            elif rid is None:
+                rid = insert_row(self.conn, 'camera_lens', dict(source_key=key, **vals))
+                self.db.ids['lens'][key] = rid
+                changes['lenses created'] += 1
+                if le['mount'] in ('mount:fujica-x', 'mount:fujifilm-x', 'mount:fujifilm-gfx', 'mount:fuji-gx680',
+                                   'mount:fujica-g690'):
+                    changes['lenses created on the new Fuji mounts'] += 1
+                touched = True
+            elif row_differs(self.conn, 'camera_lens', rid, vals):
+                update_row(self.conn, 'camera_lens', rid, vals)
+                touched = True
+            for n in le.get('notes') or []:
+                fy, ty, extra = name_years(n)
+                text = n['text'] + (f' ({extra})' if extra else '')
+                if link_once(self.conn, LENS_NOTE_TABLE, {'lens_id': rid, 'kind': n['kind'], 'from_year': fy,
+                                                          'to_year': ty, 'text': text}) == 'stored':
+                    changes['lens notes'] += 1
+                    touched = True
+            if touched:
+                self.review.stored(phase, part)
+            else:
+                self.review.skip(phase, part, key, 'already in photracs, the same')
+
+        def version_checked(v, p):
+            reason = version(v, p)
+            if reason:
+                bad_versions.add(v.get('key'))
+            return reason
+
+        self._each('B3', f, 'record', version_checked, store_version if write else None)
+        self._each('B3', f, 'lenses', lens, store_lens if write else None)
+        n_match = sum(1 for o in replaced if self.db.id(o) is not None or self.db.has(replaced[o]))
         self.review.note('B3', f, INFO, 'replaces', f'{len(replaced)} lenses carry replaces: {n_match} match a '
                                                     f'photracs lens (updated in place, RP), {len(replaced) - n_match} '
                                                     f'match none')
@@ -663,31 +889,102 @@ class Importer:
         for model, vs in self.versions_of.items():
             if self.db.has(model) and f'{model}/v1' not in {v.get('key') for v in vs}:
                 self.review.note('B3', f, MISSING, model, 'photracs version /v1 has no record in lens.yaml')
-        # old lenses that nobody continues (they keep their old key and version /v1)
+        # old lenses that nobody continues: they keep their key and version (the exporter's skipped list)
         exp_models = set(self.versions_of)
         skipped = {s.get('source') for s in (self.files.get(f) or {}).get('skipped') or []}
         for old, row in sorted(self.db.lenses_of_models(exp_models).items()):
-            if old not in replaced and old not in skipped:
-                self.review.note('B3', f, MISSING, old, f'photracs lens {row["id"]} is replaced by no export lens')
+            if old in replaced or old in skipped or self.db.has(old) is False:
+                continue
+            if '/v' in old:
+                continue  # a key B3 itself wrote (second run)
+            self.review.note('B3', f, MISSING, old, f'photracs lens {row["id"]} is replaced by no export lens')
+        for old in sorted(skipped):
+            row = self.db.lenses_of_models([old.split('@')[0]]).get(old)
+            if row is None:
+                continue
+            full = self.db.row('camera_lens', row['id'])
+            gen = self.conn.execute('SELECT source_key FROM camera_lens_mount_generation WHERE id = ?',
+                                    (full['generation_id'],)).fetchone()[0]
+            tup = (row['version'], row['mount'], gen,
+                   float(full['focal_min']) if full['focal_min'] is not None else -1.0, full['application_area'])
+            if tup in lens_keys:
+                self.review.note('B3', f, CONFLICT, old, f'kept old lens collides with {lens_keys[tup]} '
+                                                         f'(uk_camera_lens_key)')
+            else:
+                self.review.note('B3', f, INFO, old, f'photracs lens {row["id"]} kept with its old key and version '
+                                                     f'(the exporter continues it nowhere)')
+        if write:
+            restore_lens_key_index(self.conn, index_sql)
+        # YL: the model dating (B1's, IA) against the span of its versions
+        n_span = 0
+        for model, vs in self.versions_of.items():
+            rid = self.db.id(model)
+            if rid is None or any(v.get('key') in bad_versions for v in vs):
+                continue
+            try:
+                ds = [version_dating(v)[0] for v in vs]
+            except YearError:
+                continue
+            row = self.db.row('camera_lens_model', rid)
+            span = {}
+            fe = [x['from_earliest'] for x in ds]
+            if all(x is not None for x in fe):
+                span['from'] = (min(fe), min(x['from_latest'] for x in ds))
+            if any(x['to_ongoing'] for x in ds):
+                span['to'] = 'ongoing'
+            elif all(x['to_latest'] is not None for x in ds):
+                span['to'] = (max(x['to_earliest'] for x in ds), max(x['to_latest'] for x in ds))
+            have_to = 'ongoing' if row['to_ongoing'] else (row['to_earliest'], row['to_latest'])
+            diffs = []
+            if 'from' in span and span['from'] != (row['from_earliest'], row['from_latest']):
+                diffs.append(f'from {span["from"][0]}–{span["from"][1]} by its versions, '
+                             f'{row["from_earliest"]}–{row["from_latest"]} on the model')
+            if 'to' in span and span['to'] != have_to:
+                diffs.append(f'to {span["to"]} by its versions, {have_to} on the model')
+            if diffs:
+                n_span += 1
+                self.review.note('B3', f, INFO, model, 'model dating is not the span of its versions (YL; the '
+                                                       'model dating stays B1\'s, IA): ' + '; '.join(diffs))
+        if n_span:
+            changes['models whose dating is not the span of their versions (listed)'] = n_span
         # UF: model-wide values and the converter factor (lens_model.yaml)
         for r in self.records('lens_model.yaml'):
             mw = r.get('model_wide')
             if mw:
-                n = len(self.versions_of.get(r['key'], []))
-                if n == 1:
+                vs = self.versions_of.get(r['key'], [])
+                facts = {k: v for k, v in mw.items() if k in VERSION_FACT_COLUMNS}
+                if len(vs) == 1 and set(mw) - {'sources'} <= set(facts):
+                    if write:
+                        update_row(self.conn, 'camera_lens_version', self.db.id(vs[0]['key']), facts)
                     self.review.stored('B3', 'lens_model.yaml model_wide')
                 else:
                     self.review.skip('B3', 'lens_model.yaml model_wide', r['key'],
-                                     f'model-wide {", ".join(k for k in mw if k != "sources")} with {n} versions (UF)')
+                                     f'model-wide {", ".join(k for k in mw if k != "sources")} with {len(vs)} '
+                                     f'versions (UF)')
                     self.review.note('B3', 'lens_model.yaml model_wide', MODEL_WIDE, r['key'],
                                      f'{ {k: v for k, v in mw.items() if k != "sources"} } fits no single version '
-                                     f'of {n}')
+                                     f'of {len(vs)}')
             if 'converter_factor' in r:
-                if _num(r['converter_factor']):
-                    self.review.stored('B3', 'lens_model.yaml converter_factor')
+                cf = r['converter_factor']
+                part = 'lens_model.yaml converter_factor'
+                rid = self.db.id(r['key'])
+                if not _num(cf):
+                    self.review.skip('B3', part, r['key'], f'converter_factor {cf!r} is not a number')
+                elif cf > CONVERTER_FACTOR_MAX:
+                    self.review.skip('B3', part, r['key'], f'converter_factor {cf:g} is the focal length the '
+                                                           f'attachment gives, not a factor: not stored')
+                elif rid is None:
+                    self.review.skip('B3', part, r['key'], 'model not in photracs')
+                elif write:
+                    if self.db.row('camera_lens_model', rid)['converter_factor'] == cf:
+                        self.review.skip('B3', part, r['key'], 'already in photracs, the same')
+                    else:
+                        update_row(self.conn, 'camera_lens_model', rid, {'converter_factor': cf})
+                        self.review.stored('B3', part)
                 else:
-                    self.review.skip('B3', 'lens_model.yaml converter_factor', r['key'],
-                                     f'converter_factor {r["converter_factor"]!r} is not a number')
+                    self.review.stored('B3', part)
+        if changes:
+            self.review.note('B3', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
 
     # B4: shutters and shutter options ----------------------------------------------
 

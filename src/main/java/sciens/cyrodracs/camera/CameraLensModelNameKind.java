@@ -12,7 +12,7 @@ public enum CameraLensModelNameKind {
     CATALOGUE,
     /** Used in one market or country. */
     REGIONAL,
-    /** An order or product code (later linked to its version, VT). */
+    /** An order or product code, linked to its version (VT, phase B3). */
     CODE,
     /** An earlier name of the model. */
     FORMER

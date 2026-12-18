@@ -1,6 +1,7 @@
 """The importer on a copy of the UI-test snapshot (with V0039): key history
 (RP), hand edits (IA), the B0 writer, the review list and the pilot run."""
 import contextlib
+import importlib.util
 import io
 import os
 import sqlite3
@@ -12,7 +13,13 @@ import lens_import
 from lensimport.checks import Importer
 from lensimport.export import load_dir
 from lensimport.review import CONFLICT, HAND_EDIT, MISSING, MODEL_WIDE, SKIPPED, UNMATCHED
-from lensimport.store import Baseline, change_key, connect, history_lookup, key_kind, write_source
+from lensimport.store import Baseline, change_key, connect, has_table, history_lookup, key_kind, write_source
+
+_spec = importlib.util.spec_from_file_location('V0051', os.path.join(
+    os.path.dirname(__file__), '..', '..', '..', 'src', 'main', 'resources', 'db', 'migrations',
+    'V0051__versions_lenses_facts.py'))
+V0051 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B3 tables
+_spec.loader.exec_module(V0051)
 
 MODEL = 'lens:elmarit-r-35mm-f2-8-1964'
 OLD_LENS = f'{MODEL}@leica-r'
@@ -24,6 +31,38 @@ def run_cli(*args):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         code = lens_import.main(list(args))
     return code, out.getvalue()
+
+
+def undo_b3_of_the_elmarit(conn, commit=False):
+    """Puts the Elmarit-R 35 mm back as it was before B3 (V0051): one version /v1 without facts and the one
+    lens OLD_LENS (id 3485) on generation leica-r#unknown, no key history for it; so the tests of the
+    key change and of the B3 writer start from photracs' old state."""
+    versions = [r[0] for r in conn.execute('SELECT id FROM camera_lens_version WHERE source_key LIKE ?',
+                                           (f'{MODEL}/v%',))]
+    marks = ','.join('?' * len(versions))
+    lenses = [r[0] for r in conn.execute(f'SELECT id FROM camera_lens WHERE version_id IN ({marks}) AND id <> 3485',
+                                         versions)]
+    lmarks = ','.join('?' * len(lenses))
+    for sql, args in [
+            (f'DELETE FROM camera_lens_note WHERE lens_id IN ({lmarks}) OR lens_id = 3485', lenses),
+            (f'DELETE FROM camera_lens_shutter_option WHERE lens_id IN ({lmarks})', lenses),
+            (f'DELETE FROM camera_lens WHERE id IN ({lmarks})', lenses),
+            (f'DELETE FROM camera_lens_version_filter_system WHERE version_id IN ({marks})', versions),
+            (f'DELETE FROM camera_lens_price WHERE version_id IN ({marks})', versions),
+            (f'DELETE FROM camera_lens_model_name WHERE version_id IN ({marks})', versions),
+            ("DELETE FROM camera_lens_version WHERE source_key LIKE ? AND source_key <> ?", (f'{MODEL}/v%', f'{MODEL}/v1')),
+            ("DELETE FROM source_key_history WHERE record_type = 'LENS' AND record_id = 3485", ()),
+            ('''UPDATE camera_lens SET source_key = ?, version_id = (SELECT id FROM camera_lens_version WHERE source_key = ?),
+                generation_id = (SELECT id FROM camera_lens_mount_generation WHERE source_key = 'leica-r#unknown'),
+                aperture_mechanism = 'UNKNOWN', focus_drive_id = NULL WHERE id = 3485''', (OLD_LENS, f'{MODEL}/v1')),
+            ('''UPDATE camera_lens_version SET name = NULL, note = NULL, weight_g = NULL, diameter_mm = NULL,
+                length_mm = NULL, min_focus_m = NULL, max_magnification = NULL, aperture_blades = NULL,
+                rounded_blades = NULL, smallest_aperture = NULL, aperture_scale = NULL, hood_id = NULL,
+                from_earliest = NULL, from_latest = NULL, to_earliest = NULL, to_latest = NULL,
+                dating_certainty = 'UNKNOWN', dating_reason = NULL WHERE source_key = ?''', (f'{MODEL}/v1',))]:
+        conn.execute(sql, list(args))
+    if commit:
+        conn.commit()
 
 
 class StoreTest(unittest.TestCase):
@@ -41,11 +80,13 @@ class StoreTest(unittest.TestCase):
     def test_a_key_change_keeps_the_row_and_writes_the_history(self):
         with TempDir() as d:
             conn = connect(snapshot_copy(d))
+            undo_b3_of_the_elmarit(conn)
             rid = conn.execute('SELECT id FROM camera_lens WHERE source_key = ?', (OLD_LENS,)).fetchone()[0]
             new = f'{MODEL}/v1@leica-r#1-cam'
             self.assertEqual(change_key(conn, 'lens', rid, new, 'B3'), OLD_LENS)
             self.assertEqual(conn.execute('SELECT source_key FROM camera_lens WHERE id = ?', (rid,)).fetchone()[0], new)
-            h = conn.execute('SELECT record_type, record_id, old_key, new_key, phase FROM source_key_history').fetchall()
+            h = conn.execute('SELECT record_type, record_id, old_key, new_key, phase FROM source_key_history'
+                             ' WHERE record_id = ?', (rid,)).fetchall()
             self.assertEqual([tuple(r) for r in h], [('LENS', rid, OLD_LENS, new, 'B3')])
             self.assertEqual(history_lookup(conn, OLD_LENS), new)
             # a second change follows the chain; a retired key leads nowhere
@@ -373,11 +414,60 @@ class ImporterTest(unittest.TestCase):
             self.assertEqual(review.counts[('B3', 'lens_model.yaml model_wide')], {'in': 1, 'stored': 1, 'skipped': 0})
             self.assertEqual(review.of('B3', MODEL_WIDE), [])
 
+    def test_the_b3_writer_updates_lenses_in_place_and_stores_versions_and_facts(self):
+        with TempDir() as d:
+            db = snapshot_copy(d)
+            files, _ = load_dir(small_export(os.path.join(d, 'x')))
+            undo_b3_of_the_elmarit(connect(db), commit=True)
+            v1 = files['lens.yaml']['records'][0]
+            v1.update({'weight_g': 310, 'min_focus_m': 0.3, 'aperture_blades': 6, 'filters': ['Series 6'],
+                       'hood': '12564', 'order_codes': ['11 101'],
+                       'prices_new': [{'amount': 420, 'currency': 'DEM', 'year': 1965, 'country': 'Germany'}]})
+            v1['lenses'][0].update({'aperture_mechanism': 'automatic diaphragm', 'focus_drive': 'manual helicoid',
+                                    'notes': [{'kind': 'FINISH', 'from': 1964, 'text': 'black'}]})
+            files['lens.yaml']['records'][1]['to'] = 1996  # v3 valid: a new version
+            conn = connect(db)
+            if not has_table(conn, 'filter_system'):
+                V0051.schema(conn, [])
+            review = Importer(files, conn).run(['B3'], ['B3'])
+            self.assertEqual(review.counts[('B3', 'lens.yaml')], {'in': 2, 'stored': 2, 'skipped': 0})
+            # the second lens replaces the same old lens, the third has a generation nobody knows
+            self.assertEqual(review.counts[('B3', 'lens.yaml lenses')], {'in': 3, 'stored': 1, 'skipped': 2})
+            # model-wide values fit no single version of two (UF)
+            self.assertEqual(review.counts[('B3', 'lens_model.yaml model_wide')], {'in': 1, 'stored': 0, 'skipped': 1})
+            old = conn.execute('SELECT id FROM camera_lens WHERE source_key = ?', (f'{MODEL}/v1@leica-r#1-cam',)).fetchone()
+            self.assertEqual(old[0], 3485, 'the old lens, updated in place with its new key (RP)')
+            self.assertEqual(history_lookup(conn, OLD_LENS), f'{MODEL}/v1@leica-r#1-cam')
+            lens = conn.execute('''SELECT l.aperture_mechanism, d.name, g.name, l.focal_max FROM camera_lens l
+                                   JOIN focus_drive d ON d.id = l.focus_drive_id
+                                   JOIN camera_lens_mount_generation g ON g.id = l.generation_id
+                                   WHERE l.id = 3485''').fetchone()
+            self.assertEqual(tuple(lens), ('AUTOMATIC', 'Manual helicoid', '1-cam', None))
+            self.assertEqual([tuple(r) for r in conn.execute('SELECT kind, from_year, text FROM camera_lens_note WHERE lens_id = 3485').fetchall()],
+                             [('FINISH', 1964, 'black')])
+            version = conn.execute('''SELECT v.name, v.weight_g, v.aperture_blades, h.code FROM camera_lens_version v
+                                      JOIN lens_hood h ON h.id = v.hood_id WHERE v.source_key = ?''',
+                                   (f'{MODEL}/v1',)).fetchone()
+            self.assertEqual(tuple(version), ('I', 310.0, 6, '12564'))
+            self.assertEqual([tuple(r) for r in conn.execute('''SELECT f.kind, f.size, f.name FROM filter_system f
+                                             JOIN camera_lens_version_filter_system j ON j.filter_system_id = f.id
+                                             WHERE j.version_id = 2361''').fetchall()], [('SERIES', 6.0, 'Series 6')])
+            self.assertEqual([tuple(r) for r in conn.execute('''SELECT n.name, n.kind FROM camera_lens_model_name n
+                                             WHERE n.version_id = 2361''').fetchall()], [('11 101', 'CODE')])
+            self.assertEqual([tuple(r) for r in conn.execute('SELECT amount, currency, year, market FROM camera_lens_price WHERE version_id = 2361').fetchall()],
+                             [(420.0, 'DEM', 1965, 'Germany')])
+            self.assertEqual(tuple(conn.execute('SELECT from_earliest, to_latest FROM camera_lens_version WHERE source_key = ?',
+                                          (f'{MODEL}/v3',)).fetchone()), (1979, 1996))
+            # one import per area (UR): a second run stores nothing
+            again = Importer(files, conn).run(['B3'], ['B3'])
+            self.assertEqual(again.counts[('B3', 'lens.yaml')], {'in': 2, 'stored': 0, 'skipped': 2})
+            self.assertEqual(again.counts[('B3', 'lens.yaml lenses')], {'in': 3, 'stored': 0, 'skipped': 3})
+
     def test_only_built_writers_can_write(self):
         with TempDir() as d:
             files, _ = load_dir(small_export(os.path.join(d, 'x')))
             with self.assertRaises(ValueError):
-                Importer(files, connect(snapshot_copy(d))).run(['B3'], write=['B3'])
+                Importer(files, connect(snapshot_copy(d))).run(['B4'], write=['B4'])
 
 
 class PilotTest(unittest.TestCase):
@@ -416,8 +506,9 @@ class PilotTest(unittest.TestCase):
             # listed by B2 (a full export covers them all but C-Mount, V0045)
             self.assertEqual([i for i in review.of(kind=MISSING) if i[0] != 'B2'], [])
             self.assertTrue(all('is not in mounts.yaml' in i[4] for i in review.of('B2', MISSING)))
-            # the 7 Fuji X lenses carry replaces of keys photracs never had
-            self.assertEqual(len([i for i in review.of('B3', UNMATCHED) if '@fujifilm-x' in i[4]]), 7)
+            # the 7 Fuji X lenses carry replaces of keys photracs never had; since B3 (V0051) the snapshot
+            # has these lenses under their new keys, so they are not listed as unmatched any more
+            self.assertEqual(len([i for i in review.of('B3', UNMATCHED) if '@fujifilm-x' in i[4]]), 0)
             # weakness (3): the extra key `shutter` in shutter options
             self.assertTrue(any("['shutter']" in i[4] for i in review.of('B4')))
             # weakness (1): models whose versions share all mounts

@@ -34,7 +34,14 @@ public enum DataFormEntityType {
     COMPANY_RELATION("sciens.cyrodracs.camera.CompanyRelation"),
     BRAND("sciens.cyrodracs.camera.Brand"),
     BRAND_OWNERSHIP("sciens.cyrodracs.camera.BrandOwnership"),
-    CAMERA_LENS_MODEL_BUILDER("sciens.cyrodracs.camera.CameraLensModelBuilder");
+    CAMERA_LENS_MODEL_BUILDER("sciens.cyrodracs.camera.CameraLensModelBuilder"),
+    // Lens facts (lenses.md L18.14, L18.16, phase B3)
+    FILTER_SYSTEM("sciens.cyrodracs.camera.FilterSystem"),
+    CAMERA_LENS_VERSION_FILTER_SYSTEM("sciens.cyrodracs.camera.CameraLensVersionFilterSystem"),
+    LENS_HOOD("sciens.cyrodracs.camera.LensHood"),
+    FOCUS_DRIVE("sciens.cyrodracs.camera.FocusDrive"),
+    CAMERA_LENS_NOTE("sciens.cyrodracs.camera.CameraLensNote"),
+    CAMERA_LENS_PRICE("sciens.cyrodracs.camera.CameraLensPrice");
 
     private final String fqcn;
 

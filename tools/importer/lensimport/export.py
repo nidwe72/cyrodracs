@@ -6,6 +6,7 @@ top-level lists (`skipped`, `serial_tables`, `system_lines`, ...).
 """
 import hashlib
 import os
+import re
 
 import yaml
 
@@ -220,3 +221,98 @@ def relation_years(rel):
 def relation_target(rel):
     t = rel.get('to')
     return t if isinstance(t, str) and t.startswith('maker:') else rel.get('to_maker')
+
+
+# --- B3: the value lists of decision RL (lenses.md L18.33) ------------------
+
+# aperture mechanism (enum on the lens, default UNKNOWN): export text -> value
+APERTURE_MECHANISMS = {
+    'manual': 'MANUAL',
+    'no aperture ring (camera-controlled)': 'CAMERA_CONTROLLED',
+    'preset ring': 'PRESET',
+    'automatic diaphragm': 'AUTOMATIC',
+    'rotating disc stops': 'ROTATING_DISC',
+    'electromagnetic diaphragm': 'ELECTROMAGNETIC',
+    'waterhouse stops': 'WATERHOUSE',
+    'iris in shutter': 'IN_SHUTTER',
+}
+APERTURE_MECHANISM_VALUES = ('MANUAL', 'CAMERA_CONTROLLED', 'PRESET', 'AUTOMATIC', 'ROTATING_DISC',
+                             'ELECTROMAGNETIC', 'WATERHOUSE', 'IN_SHUTTER', 'UNKNOWN')
+# focus drive (one FocusDrive row each): export text -> the row's name
+FOCUS_DRIVES = {
+    'manual helicoid': 'Manual helicoid',
+    'screw drive': 'Screw drive from the body',
+    'stepping motor': 'Stepping motor',
+    'ultrasonic ring motor': 'Ultrasonic ring motor',
+    'linear motor': 'Linear motor',
+    'fixed focus': 'Fixed focus',
+    'ultrasonic micro motor': 'Ultrasonic micro motor',
+    'ring motor (AF-I core motor)': 'Coreless ring motor (AF-I)',
+}
+FILTER_KINDS = ('SCREW_IN', 'DROP_IN', 'REAR', 'SLIP_ON', 'FRONT', 'SERIES', 'BUILT_IN')
+_FILTER_WORDS = {'screw-in': 'SCREW_IN', 'drop-in': 'DROP_IN', 'rear': 'REAR', 'slip-on': 'SLIP_ON',
+                 'front': 'FRONT', 'series': 'SERIES', 'built-in': 'BUILT_IN'}
+_FILTER_LABEL = {'SCREW_IN': 'Screw-in', 'DROP_IN': 'Drop-in', 'REAR': 'Rear', 'SLIP_ON': 'Slip-on',
+                 'FRONT': 'Front', 'SERIES': 'Series', 'BUILT_IN': 'Built-in'}
+FILTER_KIND_NOT_GIVEN = 'filter kind not given'
+# aperture scale (AN): F_NUMBER, RELATIVE_EXPOSURE; any other old scale is a relative exposure scale whose
+# text goes into the version note
+APERTURE_SCALES = ('F_NUMBER', 'RELATIVE_EXPOSURE')
+CONVERTER_FACTOR_MAX = 10  # a larger "factor" is the focal length the converter gives, not a factor
+
+
+def _size(text):
+    try:
+        v = float(text)
+    except ValueError:
+        return None
+    return int(v) if v == int(v) else v
+
+
+def filter_name(kind, size):
+    """The name of a FilterSystem row: "Screw-in 52 mm", "Series 7", "Drop-in"."""
+    label = _FILTER_LABEL[kind]
+    if size is None:
+        return label
+    s = f'{size:g}'
+    return f'{label} {s}' if kind == 'SERIES' else f'{label} {s} mm'
+
+
+def parse_filter(text):
+    """One entry of a version's `filters` (decision RL): (kind, size, note) or
+    None when it cannot be read (bayonet codes such as "E39", bare numbers):
+    those go to the review list, never guessed. A bare size "52 mm" is a
+    screw-in filter of that size with the note "filter kind not given"."""
+    if not isinstance(text, str):
+        return None
+    t = text.strip()
+    m = re.fullmatch(r'(\d+(?:\.\d+)?) mm', t)
+    if m:
+        return 'SCREW_IN', _size(m.group(1)), FILTER_KIND_NOT_GIVEN
+    m = re.fullmatch(r'(screw-in|drop-in|rear|slip-on|front|series|built-in)(?: (\d+(?:\.\d+)?)(?: mm)?)?', t,
+                     re.IGNORECASE)
+    if not m:
+        return None
+    kind = _FILTER_WORDS[m.group(1).lower()]
+    size = _size(m.group(2)) if m.group(2) else None
+    if kind in ('SCREW_IN', 'SLIP_ON', 'FRONT', 'SERIES') and size is None:
+        return None
+    return kind, size, None
+
+
+def version_dating(rec):
+    """parse_dating for a version: a `to` given as circa (32 versions of the
+    full export; MDT has no circa for "to") keeps its years, and the reason
+    gets "End year c. <year>." (decided in B3). Returns (dating, to circa)."""
+    to = rec.get('to')
+    if isinstance(to, dict) and to.get('circa'):
+        r = dict(rec)
+        r['to'] = {k: v for k, v in to.items() if k != 'circa'}
+        d = parse_dating(r)
+        year = d['to_earliest'] if d['to_earliest'] == d['to_latest'] else f'{d["to_earliest"]}–{d["to_latest"]}'
+        extra = f'End year c. {year}.'
+        d['dating_reason'] = f'{d["dating_reason"]} {extra}' if d['dating_reason'] else extra
+        if len(d['dating_reason']) > 255:
+            raise YearError('dating_reason with the circa end year longer than 255 characters')
+        return d, True
+    return parse_dating(rec), False

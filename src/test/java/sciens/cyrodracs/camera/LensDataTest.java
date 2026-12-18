@@ -40,14 +40,14 @@ class LensDataTest {
         assertEquals(130, count("select count(m) from CameraLensMount m"), "4 existing + 125 new, minus X-Mount, Cine, Enlarger, Projection (V0024), + 5 Fuji mounts (B2, V0045)");
         assertEquals(130, count("select count(m) from CameraLensMount m where m.sourceKey is not null"), "every mount (V0024, V0045)");
         assertEquals(7999, count("select count(m) from CameraLensModel m"), "+ the 210 new models of B1 (V0042)");
-        assertEquals(11296, count("select count(l) from CameraLens l"), "minus the 15 Rollei duplicates (V0024)");
+        assertEquals(14049, count("select count(l) from CameraLens l"), "11,296 (minus the 15 Rollei duplicates, V0024) + 2,753 new lenses of B3 (V0051)");
         assertEquals(0, count("select count(l) from CameraLens l where l.mount is null"), "all on the Unknown mount (V0024)");
         assertEquals(0, count("select count(p) from CameraProducer p where p.company is null"));
     }
 
     @Test
     void sampleLenses() {
-        CameraLens nikkor = lens("lens:af-nikkor-50mm-f1.4-1986@nikon-f");
+        CameraLens nikkor = lens("lens:af-nikkor-50mm-f1.4-1986/v1@nikon-f#af");
         assertEquals("Nikon F", nikkor.getMount().getName(), "the existing F-Mount, renamed in V0011");
         assertEquals(Certainty.SURE, nikkor.getMountCertainty(), "CERTAIN before V0026");
         CameraLensModel m = nikkor.getVersion().getModel();
@@ -65,18 +65,18 @@ class LensDataTest {
         assertNull(nikkor.getFocalMax(), "'to' emptied for UNIFOCAL (V0018)");
         assertEquals("Nikon", m.getProducer().getCompany().getName());
 
-        CameraLens telephoto = lens("lens:af-i-nikkor-500mm-f4d-ed-if-1994@nikon-f");
+        CameraLens telephoto = lens("lens:af-i-nikkor-500mm-f4d-ed-if-1994/v1@nikon-f#af-d");
         assertEquals(CameraLensKind.TELE, telephoto.getVersion().getModel().getKind());
         assertEquals(10, telephoto.getVersion().getModel().getElements());
         assertEquals(7, telephoto.getVersion().getModel().getGroups());
 
-        // one model, nine mounts
-        assertEquals(9, count("select count(l) from CameraLens l where l.version.model.sourceKey = 'lens:samyang-135mm-f2-ed-umc-2015'"));
+        // one model, ten mounts (nine until B3)
+        assertEquals(10, count("select count(l) from CameraLens l where l.version.model.sourceKey = 'lens:samyang-135mm-f2-ed-umc-2015'"));
     }
 
     @Test
     void aLensWithoutMountIsOnTheUnknownMount() {
-        CameraLens metrogon = lens("lens:bl-metrogon-6in-f6.3-1940@none");
+        CameraLens metrogon = lens("lens:bl-metrogon-6in-f6.3-1940/v1@unknown#unknown");
         assertEquals("Unknown mount", metrogon.getMount().getName(), "moved from 'no mount' (V0024)");
         assertEquals(Certainty.UNKNOWN, metrogon.getMountCertainty(), "empty after V0024, UNKNOWN since V0026");
         assertEquals(ApplicationArea.CAMERA, metrogon.getApplicationArea());
@@ -128,7 +128,7 @@ class LensDataTest {
     void theApplicationAreasMatchTheSpec() {
         String jpql = "select count(l) from CameraLens l where l.applicationArea = :a";
         String onUnknown = jpql + " and l.mount.sourceKey = 'mount:unknown'";
-        long[][] expected = {{11150, 566}, {108, 62}, {34, 34}, {4, 4}};
+        long[][] expected = {{13788, 621}, {184, 104}, {72, 72}, {5, 4}}; // since B3 (V0051)
         ApplicationArea[] areas = {ApplicationArea.CAMERA, ApplicationArea.ENLARGER, ApplicationArea.CINE, ApplicationArea.PROJECTION};
         for (int i = 0; i < areas.length; i++) {
             assertEquals(expected[i][0], em.createQuery(jpql, Long.class).setParameter("a", areas[i]).getSingleResult(), areas[i] + "");
@@ -136,7 +136,7 @@ class LensDataTest {
                     areas[i] + " on the Unknown mount");
         }
         // EA: an enlarger lens on a camera mount (Leica screw mount)
-        assertEquals(18, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:leica-ltm' "
+        assertEquals(35, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:leica-ltm' "
                 + "and l.applicationArea = sciens.cyrodracs.camera.ApplicationArea.ENLARGER"));
     }
 
@@ -146,8 +146,8 @@ class LensDataTest {
                 8664L, 8680L, 9741L, 9753L, 9759L);
         assertEquals(0, em.createQuery("select count(l) from CameraLens l where l.id in :ids", Long.class)
                 .setParameter("ids", deleted).getSingleResult());
-        assertEquals(11296, count("select count(l) from CameraLens l"));
-        assertEquals(243, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:fixed'"));
+        assertEquals(14049, count("select count(l) from CameraLens l"), "since B3 (V0051)");
+        assertEquals(313, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:fixed'"));
         assertEquals(0, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:fixed' and exists "
                 + "(select o from CameraLens o where o.version.model = l.version.model and o.mount.sourceKey = 'mount:rollei-slx')"));
     }
@@ -158,8 +158,8 @@ class LensDataTest {
         assertEquals(53L, unknown.getId());
         assertEquals("Unknown mount", unknown.getName());
         assertEquals(CameraLensMountKind.UNKNOWN, unknown.getKind());
-        assertEquals(666, count("select count(l) from CameraLens l where l.mount.id = 53"));
-        assertEquals(666, count("select count(l) from CameraLens l where l.mount.id = 53 "
+        assertEquals(801, count("select count(l) from CameraLens l where l.mount.id = 53"), "666 + 135 of B3 (V0051)");
+        assertEquals(801, count("select count(l) from CameraLens l where l.mount.id = 53 "
                 + "and l.mountCertainty = sciens.cyrodracs.camera.Certainty.UNKNOWN"), "empty after V0024, UNKNOWN since V0026");
         assertEquals(0, count("select count(m) from CameraLensMount m where m.name = 'X-Mount' or m.sourceKey in "
                 + "('mount:cine', 'mount:enlarger', 'mount:projection', 'mount:interchangeable')"));

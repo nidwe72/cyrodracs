@@ -63,6 +63,8 @@ class YearRulesTest {
             "lensModelForm.fromEarliest", "lensModelForm.fromLatest",
             "lensModelForm.toEarliest", "lensModelForm.toLatest",
             "lensModelNameForm.fromYear", "lensModelNameForm.toYear", // B7 (V0048)
+            "lensNoteForm.fromYear", "lensNoteForm.toYear", // B3 (V0052)
+            "lensPriceForm.year", // B3 (V0052)
             "lensProducerForm.fromYear", "lensProducerForm.toYear",
             "lensShutterForm.fromYear", "lensShutterForm.toYear", // A4b (V0037)
             "lensShutterOptionForm.fromYear", "lensShutterOptionForm.toYear", // A4b (V0037)
@@ -147,19 +149,21 @@ class YearRulesTest {
                 Map.entry("cameraProducer", 2 * 15), // + the roles of Agfa and Voigtländer (B2, V0045)
                 Map.entry("cameraRoleForm", 2 * 15),
                 Map.entry("lensAdapterForm", 0), // B2 (V0046): no adapter stored yet
-                Map.entry("lensModelNameForm", 1158), // B7 (V0048): 579 names x 2 year rules
+                Map.entry("lensModelNameForm", 2 * 1147), // B7 (V0048): 579 names, + 568 order codes (B3, V0051)
+                Map.entry("lensNoteForm", 2 * 1214), // B3 (V0051 / V0052)
+                Map.entry("lensPriceForm", 62),
                 Map.entry("companyForm", 2 * 449), // + 123 new companies (B6, V0049)
                 Map.entry("companyNameForm", 2 * 861),
                 Map.entry("companyRelationForm", 2 * 312), // B6 (V0049 / V0050)
                 Map.entry("brandOwnershipForm", 2 * 3),
                 Map.entry("lensModelBuilderForm", 2 * 321),
-                Map.entry("lensForm", 4 * 11296), // the four dating years since B1 (V0043)
+                Map.entry("lensForm", 4 * 14049), // the four dating years since B1 (V0043); lenses of B3 (V0051)
                 Map.entry("lensModelForm", 4 * 7999), // + 210 new models (B1, V0042)
                 Map.entry("lensProducerForm", 2 * 322),
-                Map.entry("lensVersionForm", 4 * 7999),
+                Map.entry("lensVersionForm", 4 * 9252), // + 1,253 versions (B3, V0051)
                 Map.entry("lensGenerationForm", 2 * 141), // + 16 generations (B2, V0045)
                 Map.entry("lensShutterForm", 2 * 1),
-                Map.entry("lensShutterOptionForm", 2 * 625),
+                Map.entry("lensShutterOptionForm", 2 * 826), // + 201 (B3, V0051, SO)
                 Map.entry("shutterProducerForm", 2 * 1)), // the last three since A4b (V0037)
                 checked, "rule runs per form");
     }

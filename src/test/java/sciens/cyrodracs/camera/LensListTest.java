@@ -22,9 +22,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The lenses list of phase L4b (migration V0014; lenses.md L6.1, L13).
- * Facts from the lens data of V0009 after V0024: 11,296 lenses, 246 of
- * them by Leitz, 943 on the mount "Barrel" (source "Fassung
- * (Messing/Tubus)"), none without mount (666 on "Unknown mount").
+ * Facts from the lens data since B3 (V0051): 14,049 lenses, 384 of them by
+ * Leitz, 1,156 on the mount "Barrel", none without mount (801 on "Unknown
+ * mount"). Before B3 (V0009 after V0024): 11,296, 246, 943 and 666.
  */
 @SpringBootTest
 class LensListTest {
@@ -54,22 +54,22 @@ class LensListTest {
     @Test
     void theListPagesThroughAllLenses() {
         ViewDataService.PagedResult first = viewData.getDataPaged("lenses", 0, 25);
-        assertEquals(11296, first.totalCount());
+        assertEquals(14049, first.totalCount());
         assertEquals(25, first.items().size());
         Map<String, Object> row = first.items().get(0);
         assertEquals("7Artisans", row.get("version.model.producer.company.name"), row.toString());
         assertTrue(row.containsKey("version.model.name") && row.containsKey("mount.name") && row.containsKey("version.model.fromEarliest"),
                 row.toString());
-        ViewDataService.PagedResult last = viewData.getDataPaged("lenses", 11296 / 25, 25);
-        assertEquals(11296 % 25, last.items().size());
+        ViewDataService.PagedResult last = viewData.getDataPaged("lenses", 14049 / 25, 25);
+        assertEquals(14049 % 25, last.items().size());
     }
 
     @Test
     void theListFiltersByProducerAndSortsByMount() {
-        ViewDataService.PagedResult leitz = viewData.getDataPaged("lenses", 0, 300,
+        ViewDataService.PagedResult leitz = viewData.getDataPaged("lenses", 0, 400,
                 compare("version.model.producer.company.name", FilterOperator.EQUALS, "Leitz"),
                 List.of(sort("mount.name", SortDirection.ASC)));
-        assertEquals(246, leitz.totalCount());
+        assertEquals(384, leitz.totalCount());
         List<String> shown = leitz.items().stream().map(r -> Objects.toString(r.get("mount.name"), "")).toList();
         List<String> withMount = shown.stream().filter(s -> !s.isEmpty()).toList();
         assertEquals(withMount.stream().sorted().toList(), withMount, "sorted by mount name");
@@ -82,7 +82,7 @@ class LensListTest {
         assertEquals(0, none.totalCount(), "V0024 moved them to the Unknown mount");
         ViewDataService.PagedResult unknown = viewData.getDataPaged("lenses", 0, 5,
                 compare("mount.name", FilterOperator.EQUALS, "Unknown mount"), null);
-        assertEquals(666, unknown.totalCount());
+        assertEquals(801, unknown.totalCount());
         assertEquals("Unknown mount", unknown.items().get(0).get("mount.name"));
     }
 
@@ -95,8 +95,9 @@ class LensListTest {
         String model = lenses.findById(lens).orElseThrow().getVersion().getModel().getName();
         assertEquals(model, states.get("model").getValue(), "read-only text version.model.name");
         assertFalse(states.get("model").isSearchable());
-        // the version select offers the versions of the model of the lens's version, none without a version
-        assertEquals(1, selects.candidatesFor("lensForm", "version", lens, Map.of(), null, null).getTotalCount());
+        // the version select offers the versions of the model of the lens's version, none without a version;
+        // the first lens's model has two versions since B3 (V0051)
+        assertEquals(2, selects.candidatesFor("lensForm", "version", lens, Map.of(), null, null).getTotalCount());
         assertEquals(0, selects.candidatesFor("lensForm", "version", null, Map.of(), null, null).getTotalCount());
     }
 
@@ -106,7 +107,7 @@ class LensListTest {
         long before = lenses.count();
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> viewData.delete("cameraLensMounts", barrel));
-        assertTrue(ex.getMessage().startsWith("Cannot delete CameraLensMount " + barrel + ": still referenced by 943 CameraLens"),
+        assertTrue(ex.getMessage().startsWith("Cannot delete CameraLensMount " + barrel + ": still referenced by 1156 CameraLens"),
                 ex.getMessage());
         assertTrue(mounts.existsById(barrel));
         assertEquals(before, lenses.count());

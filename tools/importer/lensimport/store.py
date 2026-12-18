@@ -146,16 +146,29 @@ class Baseline:
         # read-only (the connection is opened with uri=True by connect())
         conn.execute('ATTACH DATABASE ? AS base', (f'file:{path}?mode=ro',))
 
-    def changed(self, table, rid, columns):
+    def changed(self, table, rid, columns, defaults=None):
         """Columns of the row that differ from the baseline; ['(new row)'] when
-        the row was added after the baseline."""
+        the row was added after the baseline. With `defaults` (a dict: column
+        -> untouched value, missing = NULL), a row added after the baseline and
+        a column added after it (e.g. the lens dating of V0043) are compared
+        with the untouched value instead: only a value someone set is listed
+        (B3: the versions B1 created, the new columns)."""
         if not has_table(self.conn, table, 'base'):
             return ['(new table)']
         base = self.conn.execute(f'SELECT * FROM base.{table} WHERE id = ?', (rid,)).fetchone()
-        if base is None:
-            return ['(new row)']
         now = self.conn.execute(f'SELECT * FROM main.{table} WHERE id = ?', (rid,)).fetchone()
-        return [c for c in columns if now[c] != base[c]]
+        if base is None and defaults is None:
+            return ['(new row)']
+        out = []
+        for c in columns:
+            if c not in now.keys():
+                continue  # the column comes with this phase
+            if base is not None and c in base.keys():
+                if now[c] != base[c]:
+                    out.append(c)
+            elif defaults is not None and now[c] != defaults.get(c):
+                out.append(c)
+        return out
 
     def detach(self):
         self.conn.execute('DETACH DATABASE base')
@@ -457,3 +470,83 @@ def write_model_builder(conn, model_id, company_id, text, from_year, to_year, ce
     conn.execute(f"""INSERT INTO {BUILDER_TABLE} (model_id, company_id, text, from_year, to_year, certainty, note)
                      VALUES (?, ?, ?, ?, ?, ?, ?)""", (model_id, company_id, text, from_year, to_year, certainty, note))
     return 'stored'
+
+
+# --- B3 writer: lens.yaml -> versions, lenses, lens facts --------------------
+
+VERSION_FACT_COLUMNS = ('weight_g', 'diameter_mm', 'length_mm', 'min_focus_m', 'max_magnification',
+                        'aperture_blades', 'rounded_blades', 'smallest_aperture')
+VERSION_COLUMNS = ('name', 'note') + DATING_COLUMNS + VERSION_FACT_COLUMNS + ('aperture_scale', 'hood_id')
+LENS_COLUMNS = ('version_id', 'mount_id', 'generation_id', 'application_area', 'mount_certainty', 'focal_kind',
+                'focal_min', 'focal_max', 'largest_aperture_wide', 'largest_aperture_tele', 'name_addition') \
+    + DATING_COLUMNS + ('aperture_mechanism', 'focus_drive_id', 'stabilised', 'often_sold_as_kit')
+# the value of a column on a row nobody has touched (the defaults of V0030 / V0043 / V0051)
+COLUMN_DEFAULTS = {'from_circa': 0, 'to_ongoing': 0, 'dating_certainty': 'UNKNOWN',
+                   'aperture_mechanism': 'UNKNOWN', 'often_sold_as_kit': 0}
+LENS_KEY_INDEX = 'uk_camera_lens_key'
+FILTER_TABLE, VERSION_FILTER_TABLE, HOOD_TABLE, FOCUS_DRIVE_TABLE, LENS_NOTE_TABLE, PRICE_NEW_TABLE = (
+    'filter_system', 'camera_lens_version_filter_system', 'lens_hood', 'focus_drive', 'camera_lens_note',
+    'camera_lens_price')
+
+PHASE_COLUMNS['B3'] = {'version': list(VERSION_COLUMNS),
+                       'lens': [c for c in LENS_COLUMNS if c != 'version_id'] + ['version_id']}
+
+
+def db_values(values):
+    """Python values as SQLite stores them (booleans as 0 / 1)."""
+    return {k: (int(v) if isinstance(v, bool) else v) for k, v in values.items()}
+
+
+def row_differs(conn, table, rid, values):
+    """The columns of the row whose stored value differs from `values`."""
+    row = conn.execute(f'SELECT {", ".join(values)} FROM {table} WHERE id = ?', (rid,)).fetchone()
+    vals = db_values(values)
+    return [c for c in values if row[c] != vals[c]]
+
+
+def update_row(conn, table, rid, values):
+    if values:
+        vals = db_values(values)
+        conn.execute(f'UPDATE {table} SET {", ".join(c + " = ?" for c in vals)} WHERE id = ?',
+                     tuple(vals.values()) + (rid,))
+
+
+def insert_row(conn, table, values):
+    vals = db_values(values)
+    return conn.execute(f'INSERT INTO {table} ({", ".join(vals)}) VALUES ({", ".join("?" * len(vals))})',
+                        tuple(vals.values())).lastrowid
+
+
+def drop_lens_key_index(conn):
+    """The unique lens key (version, mount, generation, focal, area; V0038) is
+    dropped while B3 moves the lenses (a move can collide for a moment with a
+    lens not moved yet) and created again by restore_lens_key_index, which
+    fails on a real collision. Returns its stored SQL."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+                       (LENS_KEY_INDEX,)).fetchone()
+    if sql is None:
+        raise RuntimeError(f'index {LENS_KEY_INDEX} not found')
+    conn.execute(f'DROP INDEX {LENS_KEY_INDEX}')
+    return sql[0]
+
+
+def restore_lens_key_index(conn, sql):
+    conn.execute(sql)
+
+
+def get_or_create(conn, table, where, values=None):
+    """The id of the row with the `where` columns (created with `values` when
+    missing). Returns (id, created)."""
+    cond = ' AND '.join(f'{c} IS ?' for c in where)
+    row = conn.execute(f'SELECT id FROM {table} WHERE {cond}', tuple(where.values())).fetchone()
+    if row is not None:
+        return row[0], False
+    v = dict(where)
+    v.update(values or {})
+    return insert_row(conn, table, v), True
+
+
+def link_once(conn, table, values):
+    """Insert the row unless one with the same values exists: 'stored' | 'same'."""
+    _, created = get_or_create(conn, table, values)
+    return 'stored' if created else 'same'

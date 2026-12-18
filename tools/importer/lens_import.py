@@ -24,6 +24,9 @@ balance stops the run with nothing written. Matching is by source key
 overwritten but listed (IA). Writers so far: B0 (sources.yaml -> source),
 B1 (lens_model_dating.yaml -> model dating, new models with their version /v1),
 B2 (image_formats.yaml, mounts.yaml -> formats, mounts, generations),
+B3 (lens.yaml, lens_model.yaml -> versions with their facts, filters, hoods,
+order codes and prices when new; the lenses, updated in place by replaces or
+new, with mechanism, focus drive and notes; converter factors),
 B5 (lens prices -> camera_lens_market_price with one source per page),
 B7 (lens_model.yaml -> model summary, description, note, milestone, name
 list and model relations).
@@ -111,6 +114,9 @@ def main(argv=None):
         return 1
     if 'B5' in write and not has_table(conn, 'camera_lens_market_price'):
         print('lens_import: the database has no table camera_lens_market_price: apply V0040 first', file=sys.stderr)
+        return 1
+    if 'B3' in write and not has_table(conn, 'filter_system'):
+        print('lens_import: the database has no table filter_system: apply V0051 first', file=sys.stderr)
         return 1
     if 'B7' in write and not has_table(conn, 'camera_lens_model_relation'):
         print('lens_import: the database has no table camera_lens_model_relation: apply V0047 first', file=sys.stderr)

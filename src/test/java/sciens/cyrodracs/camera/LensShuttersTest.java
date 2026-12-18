@@ -52,8 +52,9 @@ class LensShuttersTest {
 
     @Test
     void everyShutterLensHasOneUnknownOption() {
-        assertEquals(625, count("select count(o) from CameraLensShutterOption o"));
-        assertEquals(625, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:shutter'"));
+        // 625 of A4a (V0036) + 201 for the new Shutter lenses of B3 (V0051, decision SO)
+        assertEquals(826, count("select count(o) from CameraLensShutterOption o"));
+        assertEquals(826, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:shutter'"));
         assertEquals(0, count("select count(l) from CameraLens l where l.mount.sourceKey = 'mount:shutter'"
                 + " and (select count(o) from CameraLensShutterOption o where o.lens = l) <> 1"));
         assertEquals(0, count("select count(o) from CameraLensShutterOption o where o.lens.mount.kind <> CameraLensMountKind.SHUTTER"));

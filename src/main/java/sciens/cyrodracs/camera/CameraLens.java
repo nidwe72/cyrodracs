@@ -126,6 +126,27 @@ public class CameraLens {
     @Column(name = "source_key")
     private String sourceKey;
 
+    /*
+     * Lens facts (lenses.md L18.14, decisions VF, RL; phase B3, V0051).
+     */
+
+    /** Required, UNKNOWN by default (RL). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "aperture_mechanism", nullable = false)
+    private ApertureMechanism apertureMechanism = ApertureMechanism.UNKNOWN;
+
+    @ManyToOne
+    @JoinColumn(name = "focus_drive_id")
+    private FocusDrive focusDrive;
+
+    /** Empty = not known. */
+    @Column(name = "stabilised")
+    private Boolean stabilised;
+
+    /** Required, false by default. */
+    @Column(name = "often_sold_as_kit", nullable = false)
+    private Boolean oftenSoldAsKit = false;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -188,4 +209,16 @@ public class CameraLens {
 
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }
+
+    public ApertureMechanism getApertureMechanism() { return apertureMechanism; }
+    public void setApertureMechanism(ApertureMechanism apertureMechanism) { this.apertureMechanism = apertureMechanism; }
+
+    public FocusDrive getFocusDrive() { return focusDrive; }
+    public void setFocusDrive(FocusDrive focusDrive) { this.focusDrive = focusDrive; }
+
+    public Boolean getStabilised() { return stabilised; }
+    public void setStabilised(Boolean stabilised) { this.stabilised = stabilised; }
+
+    public Boolean getOftenSoldAsKit() { return oftenSoldAsKit; }
+    public void setOftenSoldAsKit(Boolean oftenSoldAsKit) { this.oftenSoldAsKit = oftenSoldAsKit; }
 }

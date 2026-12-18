@@ -117,7 +117,11 @@ class LensVersionScreensTest {
         DataForm f = form("lensVersionForm");
         assertEquals("CAMERA_LENS_VERSION", f.getEntity().name());
         assertEquals(List.of("model", "name", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest",
-                "toOngoing", "datingCertainty", "datingReason", "note", "lenses"), List.copyOf(f.getElements().keySet()));
+                "toOngoing", "datingCertainty", "datingReason",
+                // the version facts and the tables of B3 (V0052, L18.25)
+                "weightG", "diameterMm", "lengthMm", "minFocusM", "maxMagnification", "apertureBlades", "roundedBlades",
+                "smallestAperture", "apertureScale", "hood", "note", "lenses", "filters", "orderCodes", "pricesNew"),
+                List.copyOf(f.getElements().keySet()));
         Map<String, DataFormElement> e = f.getElements();
         assertTrue(e.get("model").isMandatory());
         assertFalse(e.get("name").isMandatory(), "VN: the name is optional");

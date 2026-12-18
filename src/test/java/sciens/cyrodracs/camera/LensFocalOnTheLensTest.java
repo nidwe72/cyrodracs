@@ -30,8 +30,13 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 class LensFocalOnTheLensTest {
 
-    /** A model with two lenses on the Unknown mount, CINE and CAMERA, focal 100 (both DBs). */
+    /**
+     * A model with two lenses on the Unknown mount, CINE and CAMERA, focal 100
+     * (both DBs); the CINE lens by its key, as B3 (V0051) split the model's
+     * focal list into one lens per focal.
+     */
     private static final String TWO_AREA_MODEL = "lens:fernbildlinse-f5-1928";
+    private static final String TWO_AREA_CINE_LENS = "lens:fernbildlinse-f5-1928/v1@unknown#unknown~100+cine";
     /** A converter on Pentax K without a focal (focal kind UNKNOWN). */
     private static final String NO_FOCAL_MODEL = "lens:a-rear-converter-1.4x-l-1984";
 
@@ -68,11 +73,12 @@ class LensFocalOnTheLensTest {
      */
     @Test
     void theLensesHoldTheFocalAndAperturesTheModelsHad() {
-        assertEquals(11296, count("select count(*) from camera_lens"));
-        assertEquals(10407, count("select count(*) from camera_lens where focal_min is not null"));
-        assertEquals(3614, count("select count(*) from camera_lens where focal_max is not null"));
-        assertEquals(10781, count("select count(*) from camera_lens where largest_aperture_wide is not null"));
-        assertEquals(3569, count("select count(*) from camera_lens where largest_aperture_tele is not null"));
+        // since B3 (V0051) the export's values: 11,296 / 10,407 / 3,614 / 10,781 / 3,569 before
+        assertEquals(14049, count("select count(*) from camera_lens"));
+        assertEquals(12943, count("select count(*) from camera_lens where focal_min is not null"));
+        assertEquals(3958, count("select count(*) from camera_lens where focal_max is not null"));
+        assertEquals(13459, count("select count(*) from camera_lens where largest_aperture_wide is not null"));
+        assertEquals(3917, count("select count(*) from camera_lens where largest_aperture_tele is not null"));
     }
 
     /** A3c-1 (V0034; decisions KF, FT): the model has no focal fields and no focal / aperture text. */
@@ -95,7 +101,8 @@ class LensFocalOnTheLensTest {
                 "select focal_kind, count(*) from camera_lens group by focal_kind order by focal_kind").getResultList());
         Map<String, Long> kinds = new LinkedHashMap<>();
         for (Object[] r : rows) kinds.put(String.valueOf(r[0]), ((Number) r[1]).longValue());
-        assertEquals(Map.of("UNIFOCAL", 6793L, "VARIOFOCAL", 2767L, "RANGE", 847L, "UNKNOWN", 889L), kinds);
+        assertEquals(Map.of("UNIFOCAL", 8985L, "VARIOFOCAL", 3272L, "RANGE", 686L, "UNKNOWN", 1106L), kinds,
+                "since B3 (V0051); 6,793 / 2,767 / 847 / 889 before");
     }
 
     @Test
@@ -159,10 +166,16 @@ class LensFocalOnTheLensTest {
     // ── saving through lensForm ───────────────────────────────────
 
     private Map<String, Object> keyOf(String modelKey, String area) {
+        return keyOf(modelKey, area, null);
+    }
+
+    /** The key of the one lens of the model in the area, or of the lens with the given key. */
+    private Map<String, Object> keyOf(String modelKey, String area, String lensKey) {
         return tx.execute(s -> {
             CameraLens l = em.createQuery("select l from CameraLens l where l.version.model.sourceKey = :k"
-                            + " and l.applicationArea = :a", CameraLens.class)
-                    .setParameter("k", modelKey).setParameter("a", ApplicationArea.valueOf(area)).getSingleResult();
+                            + " and l.applicationArea = :a and (:lk is null or l.sourceKey = :lk)", CameraLens.class)
+                    .setParameter("k", modelKey).setParameter("a", ApplicationArea.valueOf(area))
+                    .setParameter("lk", lensKey).getSingleResult();
             Map<String, Object> v = new HashMap<>();
             v.put("id", l.getId());
             v.put("version", l.getVersion().getId());
@@ -209,7 +222,7 @@ class LensFocalOnTheLensTest {
      */
     @Test
     void anEditOntoTheKeyOfAnotherLensIsRefused() {
-        Map<String, Object> cine = keyOf(TWO_AREA_MODEL, "CINE");
+        Map<String, Object> cine = keyOf(TWO_AREA_MODEL, "CINE", TWO_AREA_CINE_LENS);
         Map<String, Object> asCamera = new HashMap<>(cine);
         asCamera.put("applicationArea", "CAMERA");
         RuntimeException e = assertThrows(RuntimeException.class,

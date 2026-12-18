@@ -73,7 +73,9 @@ class LensFocalFormTest {
         assertEquals(List.of("model", "company", "version", "mount", "generation", "focalKind", "focalFrom", "focalTo",
                 "apertureFrom", "apertureTo", "applicationArea", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing", "datingCertainty", "datingReason",
                 "mountCertainty", // the lens dating of B1 (V0043)
-                "shutterOptions"), // the option table of A4b (V0037)
+                "apertureMechanism", "focusDrive", "stabilised", "oftenSoldAsKit", // the lens facts of B3 (V0052)
+                "shutterOptions", // the option table of A4b (V0037)
+                "notes"), // the lens notes of B3 (V0052)
                 List.copyOf(form().getElements().keySet()));
     }
 
@@ -274,7 +276,7 @@ class LensFocalFormTest {
             em.clear();
         });
         assertEquals(List.of(), failures, "stored lenses that break a focal rule");
-        assertEquals(Map.of("RANGE", 847, "UNIFOCAL", 6793, "UNKNOWN", 889, "VARIOFOCAL", 2767), kinds);
+        assertEquals(Map.of("RANGE", 686, "UNIFOCAL", 8985, "UNKNOWN", 1106, "VARIOFOCAL", 3272), kinds, "since B3 (V0051)");
     }
 
     private static Object value(CameraLens row, DataFormElement e) {

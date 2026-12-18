@@ -90,10 +90,10 @@ class LensShutterScreensTest {
     // ── configuration ─────────────────────────────────────────────
 
     @Test
-    void theLensFormEndsWithTheOptionTableShownByTheMountKind() {
+    void theOptionTableShownByTheMountKindComesBeforeTheNotes() {
         Map<String, DataFormElement> e = form("lensForm").getElements();
         List<String> order = List.copyOf(e.keySet());
-        assertEquals("shutterOptions", order.get(order.size() - 1));
+        assertEquals("shutterOptions", order.get(order.size() - 2), "before the lens notes of B3 (V0052)");
         DataFormElement options = e.get("shutterOptions");
         assertEquals(DataFormElementType.GRID, options.getType());
         assertEquals("lens", options.getParentReference());
@@ -199,7 +199,7 @@ class LensShutterScreensTest {
             }
             em.clear();
         });
-        assertEquals(625, count[0]);
+        assertEquals(826, count[0], "625 + 201 since B3 (V0051, SO)");
         assertEquals(List.of(), hidden, "lenses with options whose table is hidden");
     }
 

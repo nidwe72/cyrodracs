@@ -68,6 +68,48 @@ public class CameraLensVersion {
     @Column(name = "source_key")
     private String sourceKey;
 
+    /*
+     * Version facts (lenses.md L18.14, decisions VF, AN, MD; phase B3, V0051).
+     * Empty means not known. Filters, order codes and prices when new are
+     * lists of their own (CameraLensVersionFilterSystem, CameraLensModelName
+     * of kind CODE, CameraLensPrice).
+     */
+
+    @Column(name = "weight_g")
+    private Double weightG;
+
+    @Column(name = "diameter_mm")
+    private Double diameterMm;
+
+    @Column(name = "length_mm")
+    private Double lengthMm;
+
+    @Column(name = "min_focus_m")
+    private Double minFocusM;
+
+    /** As a ratio, e.g. 0.17 for 1:6. */
+    @Column(name = "max_magnification")
+    private Double maxMagnification;
+
+    @Column(name = "aperture_blades")
+    private Integer apertureBlades;
+
+    @Column(name = "rounded_blades")
+    private Boolean roundedBlades;
+
+    /** The smallest aperture, e.g. 22 for f/22 (AN). */
+    @Column(name = "smallest_aperture")
+    private Double smallestAperture;
+
+    /** Optional (AN); empty = not known. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "aperture_scale")
+    private ApertureScale apertureScale;
+
+    @ManyToOne
+    @JoinColumn(name = "hood_id")
+    private LensHood hood;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -106,4 +148,34 @@ public class CameraLensVersion {
 
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }
+
+    public Double getWeightG() { return weightG; }
+    public void setWeightG(Double weightG) { this.weightG = weightG; }
+
+    public Double getDiameterMm() { return diameterMm; }
+    public void setDiameterMm(Double diameterMm) { this.diameterMm = diameterMm; }
+
+    public Double getLengthMm() { return lengthMm; }
+    public void setLengthMm(Double lengthMm) { this.lengthMm = lengthMm; }
+
+    public Double getMinFocusM() { return minFocusM; }
+    public void setMinFocusM(Double minFocusM) { this.minFocusM = minFocusM; }
+
+    public Double getMaxMagnification() { return maxMagnification; }
+    public void setMaxMagnification(Double maxMagnification) { this.maxMagnification = maxMagnification; }
+
+    public Integer getApertureBlades() { return apertureBlades; }
+    public void setApertureBlades(Integer apertureBlades) { this.apertureBlades = apertureBlades; }
+
+    public Boolean getRoundedBlades() { return roundedBlades; }
+    public void setRoundedBlades(Boolean roundedBlades) { this.roundedBlades = roundedBlades; }
+
+    public Double getSmallestAperture() { return smallestAperture; }
+    public void setSmallestAperture(Double smallestAperture) { this.smallestAperture = smallestAperture; }
+
+    public ApertureScale getApertureScale() { return apertureScale; }
+    public void setApertureScale(ApertureScale apertureScale) { this.apertureScale = apertureScale; }
+
+    public LensHood getHood() { return hood; }
+    public void setHood(LensHood hood) { this.hood = hood; }
 }

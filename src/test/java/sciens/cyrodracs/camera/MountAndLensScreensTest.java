@@ -160,9 +160,9 @@ class MountAndLensScreensTest {
         Map<String, DataFormElement> e = form("lensForm").getElements();
         assertEquals(List.of("model", "company", "version", "mount", "generation", "focalKind", "focalFrom", "focalTo",
                 "apertureFrom", "apertureTo", "applicationArea", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing", "datingCertainty", "datingReason",
-                "mountCertainty", "shutterOptions"),
+                "mountCertainty", "apertureMechanism", "focusDrive", "stabilised", "oftenSoldAsKit", "shutterOptions", "notes"),
                 List.copyOf(e.keySet()), "version and generation since A3a-2 (V0031), company and focal since A3b-2 (V0033), "
-                        + "the option table since A4b (V0037), the dating block since B1 (V0043)");
+                        + "the option table since A4b (V0037), the dating block since B1 (V0043), the facts and notes since B3 (V0052)");
         assertTrue(e.get("mount").isMandatory(), "else a lens without mount slips past the unique index (gap 10)");
         DataFormElement area = e.get("applicationArea");
         assertEquals(DataFormElementType.SELECT, area.getType());

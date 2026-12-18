@@ -74,12 +74,13 @@ class StoredExpressionsCompileTest {
         // +3 in B7 (V0048): the two name year rules and modelRelationTargetValid
         // +8 in B6 (V0050): six year rules (relation, ownership, builder), companyRelationOtherValid and
         //    modelBuilderCompanyOrTextValid
-        assertEquals(65, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
+        // +4 in B3 (V0052): the snippet modelIsConverter, the price year rule and the two lens note year rules
+        assertEquals(69, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
                 "app expressions: " + counted);
         assertEquals(10, counted.getOrDefault("test INJECTABLE_CLASS", 0) + counted.getOrDefault("test INJECTABLE_SNIPPET", 0),
                 "test-config expressions: " + counted);
-        assertEquals(60, counted.get("app INJECTABLE_CLASS"), counted.toString());
-        assertEquals(5, counted.get("app INJECTABLE_SNIPPET"), counted.toString());
+        assertEquals(63, counted.get("app INJECTABLE_CLASS"), counted.toString());
+        assertEquals(6, counted.get("app INJECTABLE_SNIPPET"), counted.toString());
     }
 
     /** The check this test relies on: an unknown getter in a stored body does not compile. */

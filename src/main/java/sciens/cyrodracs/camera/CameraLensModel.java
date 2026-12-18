@@ -135,6 +135,10 @@ public class CameraLensModel {
     @Column(name = "source_key")
     private String sourceKey;
 
+    /** For lens type CONVERTER only, e.g. 1.4 or 0.75 (decision LF; phase B3, V0051). */
+    @Column(name = "converter_factor")
+    private Double converterFactor;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -206,4 +210,7 @@ public class CameraLensModel {
 
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }
+
+    public Double getConverterFactor() { return converterFactor; }
+    public void setConverterFactor(Double converterFactor) { this.converterFactor = converterFactor; }
 }

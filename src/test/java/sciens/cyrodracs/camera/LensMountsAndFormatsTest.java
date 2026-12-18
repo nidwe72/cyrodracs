@@ -101,8 +101,8 @@ class LensMountsAndFormatsTest {
         assertEquals(2012, x.getFromYear());
         assertNull(x.getToYear(), "to: ongoing leaves the year empty");
         assertEquals("format:aps-c", x.getDefaultFormat().getSourceKey());
-        assertEquals(0, count("select count(l) from CameraLens l where l.mount.sourceKey like 'mount:fuji%'"),
-                "the Fuji lenses come in B3");
+        assertEquals(363, count("select count(l) from CameraLens l where l.mount.sourceKey like 'mount:fuji%'"),
+                "the Fuji lenses came in B3 (V0051)");
     }
 
     @Test
@@ -141,8 +141,8 @@ class LensMountsAndFormatsTest {
         Integer from = tx.execute(s -> em.createQuery("select g.fromYear from CameraLensMountGeneration g"
                 + " where g.sourceKey = 'leica-r#3-cam'", Integer.class).getSingleResult());
         assertEquals(Integer.valueOf(1976), from);
-        assertEquals(0, count("select count(l) from CameraLens l where l.generation.name <> 'unknown'"),
-                "the lenses stay on unknown until B3");
+        assertEquals(626, count("select count(l) from CameraLens l where l.generation.name <> 'unknown'"),
+                "the lenses stayed on unknown until B3 (V0051)");
         assertEquals(33, count("select count(m) from CameraLensMount m where m.defaultFormat is not null"));
         assertEquals(0, count("select count(m) from CameraLensModel m where m.format is not null or m.imageCircleMm is not null"),
                 "the export carries no model format or image circle");

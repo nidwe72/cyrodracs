@@ -99,7 +99,8 @@ class LensDatingTest {
         List<String> codes = List.copyOf(e.keySet());
         int area = codes.indexOf("applicationArea");
         assertEquals(List.of("fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing",
-                "datingCertainty", "datingReason", "mountCertainty", "shutterOptions"), codes.subList(area + 1, codes.size()));
+                "datingCertainty", "datingReason", "mountCertainty", "apertureMechanism", "focusDrive", "stabilised",
+                "oftenSoldAsKit", "shutterOptions", "notes"), codes.subList(area + 1, codes.size()));
         Map<String, DataFormElementType> types = Map.of(
                 "fromEarliest", DataFormElementType.YEAR_PICKER, "fromLatest", DataFormElementType.YEAR_PICKER,
                 "fromCirca", DataFormElementType.CHECKBOX, "toEarliest", DataFormElementType.YEAR_PICKER,
@@ -156,13 +157,13 @@ class LensDatingTest {
     }
 
     @Test
-    void theNewModelsOfB1HaveTheirVersionAndNoLensYet() {
+    void theNewModelsOfB1HaveTheirVersionAndTheirLensesSinceB3() {
         assertEquals(210, count("select count(*) from camera_lens_model where id > 7789"));
         assertEquals(210, count("select count(*) from camera_lens_model m join camera_lens_version v on v.model_id = m.id"
                 + " and v.source_key = m.source_key || '/v1' where m.id > 7789 and m.name is not null"
                 + " and m.kind is not null and m.producer_id is not null and m.dating_reason is not null"));
-        assertEquals(0, count("select count(*) from camera_lens l join camera_lens_version v on v.id = l.version_id"
-                + " where v.model_id > 7789"), "their lenses come in B3");
+        assertEquals(271, count("select count(*) from camera_lens l join camera_lens_version v on v.id = l.version_id"
+                + " where v.model_id > 7789"), "their lenses came in B3 (V0051)");
         CameraLensModel zonlai = tx.execute(s -> em.createQuery(
                         "select m from CameraLensModel m where m.sourceKey = :k", CameraLensModel.class)
                 .setParameter("k", "lens:7artisans-zonlai-discover-35mm-f1.8-2015").getSingleResult());

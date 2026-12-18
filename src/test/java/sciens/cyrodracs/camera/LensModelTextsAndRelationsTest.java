@@ -90,7 +90,9 @@ class LensModelTextsAndRelationsTest {
 
     @Test
     void theNameListAndTheRelationsArrived() {
-        assertEquals(579, count("select count(n) from CameraLensModelName n"));
+        assertEquals(1147, count("select count(n) from CameraLensModelName n"), "579 of B7 + 568 order codes of B3 (V0051)");
+        assertEquals(568, count("select count(n) from CameraLensModelName n where n.version is not null"
+                + " and n.kind = sciens.cyrodracs.camera.CameraLensModelNameKind.CODE and n.model = n.version.model"));
         assertEquals(351, count("select count(n) from CameraLensModelName n where n.kind = sciens.cyrodracs.camera.CameraLensModelNameKind.CATALOGUE"));
         assertEquals(419, count("select count(r) from CameraLensModelRelation r"));
         assertEquals(295, count("select count(r) from CameraLensModelRelation r where r.kind = sciens.cyrodracs.camera.CameraLensModelRelationKind.SUCCESSOR"));

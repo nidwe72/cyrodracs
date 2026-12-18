@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * (migration V0039; lenses.md L18.13, L18.32; decisions ND, SK, RP): both
  * tables exist and the history is empty until the export import fills it; the
  * kind list and the required history columns are enforced by the database.
- * Since B5 (V0040) the sources hold the thelensdb pages of the market prices.
+ * Since B5 (V0040) the sources hold the thelensdb pages of the market prices,
+ * since B3 (V0051) the history the old keys of the lenses updated in place.
  */
 @SpringBootTest
 @Transactional
@@ -27,12 +28,15 @@ class LensSourcesTest {
     }
 
     @Test
-    void theSourcesAreTheThelensdbPagesOfTheMarketPricesAndTheHistoryIsEmpty() {
+    void theSourcesAreTheThelensdbPagesOfTheMarketPricesAndTheHistoryHoldsTheLensKeysOfB3() {
         // B5 (V0040, V0044): one source per thelensdb page of a stored market price
         assertEquals(3874, count("select count(s) from Source s"));
         assertEquals(3874, count("select count(s) from Source s where s.kind = sciens.cyrodracs.camera.SourceKind.DATABASE"
                 + " and s.sourceKey like 'url:https://thelensdb.com/%'"));
-        assertEquals(0, count("select count(h) from SourceKeyHistory h"));
+        // B3 (V0051, RP): one row per lens whose key changed in place
+        assertEquals(11281, count("select count(h) from SourceKeyHistory h"));
+        assertEquals(11281, count("select count(h) from SourceKeyHistory h where h.phase = 'B3'"
+                + " and h.recordType = sciens.cyrodracs.camera.SourceKeyRecordType.LENS"));
     }
 
     @Test
@@ -46,7 +50,7 @@ class LensSourcesTest {
         SourceKeyHistory h = new SourceKeyHistory();
         h.setRecordType(SourceKeyRecordType.LENS);
         h.setRecordId(193L);
-        h.setOldKey("lens:elmarit-r-35mm-f2-8-1964@leica-r");
+        h.setOldKey("lens:probe-35mm@leica-r");
         h.setNewKey("lens:elmarit-r-35mm-f2-8-1964/v1@leica-r#1-cam");
         h.setPhase("B3");
         em.persist(h);
@@ -58,7 +62,7 @@ class LensSourcesTest {
         assertNull(back.getAuthor());
         SourceKeyHistory hb = em.createQuery(
                 "select h from SourceKeyHistory h where h.oldKey = :k", SourceKeyHistory.class)
-                .setParameter("k", "lens:elmarit-r-35mm-f2-8-1964@leica-r").getSingleResult();
+                .setParameter("k", "lens:probe-35mm@leica-r").getSingleResult();
         assertEquals(SourceKeyRecordType.LENS, hb.getRecordType());
         assertEquals(193L, hb.getRecordId());
         assertEquals("B3", hb.getPhase());

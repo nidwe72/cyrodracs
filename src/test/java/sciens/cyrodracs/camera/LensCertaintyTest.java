@@ -54,12 +54,13 @@ class LensCertaintyTest {
 
     @Test
     void theMappedCountsMatchTheSpec() {
-        assertEquals(10255, count("select count(*) from camera_lens where mount_certainty = 'SURE'"), "CERTAIN before");
-        assertEquals(375, count("select count(*) from camera_lens where mount_certainty = 'PROBABLE'"), "PARTLY before");
-        assertEquals(0, count("select count(*) from camera_lens where mount_certainty = 'GUESSED'"),
-                "the 72 UNCLEAR lenses had no mount and are on the Unknown mount since V0024");
-        assertEquals(666, count("select count(*) from camera_lens where mount_certainty = 'UNKNOWN'"), "empty before (IU)");
-        assertEquals(666, count("select count(*) from camera_lens where mount_certainty = 'UNKNOWN' and mount_id = 53"));
+        // since B3 (V0051) the export's mount certainty (A2a had mapped SURE 10,255, PROBABLE 375, UNKNOWN 666)
+        assertEquals(12342, count("select count(*) from camera_lens where mount_certainty = 'SURE'"), "SURE");
+        assertEquals(906, count("select count(*) from camera_lens where mount_certainty = 'PROBABLE'"), "PROBABLE");
+        assertEquals(0, count("select count(*) from camera_lens where mount_certainty = 'GUESSED'"));
+        assertEquals(801, count("select count(*) from camera_lens where mount_certainty = 'UNKNOWN'"),
+                "the 666 of A2a (IU) and 135 new lenses on the Unknown mount");
+        assertEquals(801, count("select count(*) from camera_lens where mount_certainty = 'UNKNOWN' and mount_id = 53"));
         assertEquals(0, count("select count(*) from camera_lens where mount_certainty is null"));
     }
 

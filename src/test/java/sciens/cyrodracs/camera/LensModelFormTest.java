@@ -65,7 +65,7 @@ class LensModelFormTest {
     @Test
     void theFormElementsAreInMockUpOrder() {
         assertEquals(List.of("producer", "company", "soldUnder", "name", "kind", "summary", "description", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing",
-                "datingCertainty", "datingReason", "elements", "groups", "design", "format", "imageCircleMm", "note", "milestone",
+                "datingCertainty", "datingReason", "elements", "groups", "design", "format", "imageCircleMm", "converterFactor", "note", "milestone",
                 "milestoneReason", "versions", "lenses", "names", "builders", "relations", "marketPrices"), List.copyOf(form().getElements().keySet()));
     }
 
@@ -202,6 +202,7 @@ class LensModelFormTest {
             case "design" -> row.getDesign();
             case "note" -> row.getNote();
             case "milestone" -> row.getMilestone();
+            case "converterFactor" -> row.getConverterFactor();
             default -> throw new IllegalStateException("no value for " + e.bindingPath());
         };
         return v instanceof String str && str.isBlank() ? null : v;
