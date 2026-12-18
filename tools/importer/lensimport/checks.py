@@ -16,9 +16,10 @@ from . import fieldmap
 from .export import LISTS, CERTAINTY, PRICES, YearError, parse_dating, parse_year, relation_target, relation_years
 from .review import (Review, SKIPPED, UNMATCHED, CONFLICT, EXPORT_CONFLICT, MODEL_WIDE, HAND_EDIT, MISSING,
                      EXPORTER_SKIPPED, FIELD, INFO)
-from .store import Db, PHASE_COLUMNS, history_lookup, key_kind, write_market_price, write_source
+from .store import (Db, DATING_COLUMNS, PHASE_COLUMNS, create_model, history_lookup, key_kind,
+                    lens_producer_of_company, write_market_price, write_model_dating, write_source)
 
-WRITERS = {'B0', 'B5'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B5'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 VERSION_RE = re.compile(r'^(lens:[^/@]+)/v(\d+)$')
@@ -30,6 +31,28 @@ NUMBER_FIELDS = ('weight_g', 'diameter_mm', 'length_mm', 'min_focus_m', 'max_mag
 
 def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _same_dating(row, d):
+    return all(_db_value(row[c]) == _db_value(d[c]) for c in DATING_COLUMNS)
+
+
+def _db_value(v):
+    return int(v) if isinstance(v, bool) else v
+
+
+def _count_changes(changes, row, d):
+    """What B1 changes on a photracs model (for the INFO line of the review)."""
+    if any(row[c] != d[c] for c in ('from_earliest', 'from_latest', 'to_earliest', 'to_latest')):
+        changes['years changed'] += 1
+    if d['from_circa'] and not row['from_circa']:
+        changes['circa set'] += 1
+    if d['to_ongoing'] and not row['to_ongoing']:
+        changes['ongoing set'] += 1
+    if row['dating_certainty'] != d['dating_certainty']:
+        changes[f'certainty {row["dating_certainty"]} -> {d["dating_certainty"]}'] += 1
+    if row['dating_reason'] != d['dating_reason']:
+        changes['reason set or changed'] += 1
 
 
 class Importer:
@@ -117,17 +140,19 @@ class Importer:
         return True
 
     def _hand_edits(self, phase, part, key, kind, rid):
+        """The phase's columns of the row changed since the baseline (listed); [] when none or no baseline."""
         if self.baseline is None or rid is None:
-            return
+            return []
         cols = PHASE_COLUMNS.get(phase, {}).get(kind)
         if not cols:
-            return
+            return []
         table = {'model': 'camera_lens_model', 'mount': 'camera_lens_mount', 'version': 'camera_lens_version',
                  'lens': 'camera_lens', 'company': 'photo_equipment_company'}[kind]
         changed = self.baseline.changed(table, rid, cols)
         if changed:
             self.review.note(phase, part, HAND_EDIT, key,
                              f'{table} {rid}: {", ".join(changed)} changed since the end of track A: not overwritten')
+        return changed
 
     def _numbers(self, phase, part, key, rec):
         for f in NUMBER_FIELDS:
@@ -207,8 +232,17 @@ class Importer:
     # B1: model dating, new and split models --------------------------------------
 
     def phase_B1(self, write):
+        """Model dating (MDT, YI, LN, IA) and the new models (`new: true`) and
+        split models (`split_from`) of lens_model_dating.yaml. A photracs
+        model gets the export's eight dating fields (the values of track A
+        are replaced, IA) unless a hand edit since the end of track A is
+        found (then listed, not overwritten); a new model is created with
+        name, kind and producer (the company's lens-producer role, created
+        when the company has none) and its version `<model key>/v1` with
+        empty dating (VY; its lenses come in B3)."""
         f = 'lens_model_dating.yaml'
         seen = set()
+        changes = defaultdict(int)
 
         def check(r, _):
             key = r.get('key')
@@ -218,9 +252,10 @@ class Importer:
             d = parse_dating(r)
             rid = self.db.id(key)
             if rid is not None:
-                if r.get('new'):
+                if r.get('new') and not _same_dating(self.db.row('camera_lens_model', rid), d):
                     self.review.note('B1', f, CONFLICT, key, 'marked new: true, but photracs has the model')
-                self._hand_edits('B1', f, key, 'model', rid)
+                if self._hand_edits('B1', f, key, 'model', rid):
+                    return 'hand edit since the end of track A: not overwritten (IA)'
                 self._dating_conflict(f, key, rid, d)
                 return None
             if r.get('split_from'):
@@ -231,17 +266,45 @@ class Importer:
             for need in ('name', 'producer', 'kind'):
                 if not r.get(need):
                     return f'new model without {need}'
-            if not self.known(r['producer']):
-                return f'producer {r["producer"]} matches nothing'
+            if len(r['name']) > 255:
+                return f'name longer than 255 characters ({len(r["name"])})'
+            if key_kind(r['producer']) != 'company' or not self.db.has(r['producer']):
+                return f'producer {r["producer"]} is not a photracs company (B6 brings new companies)'
             if r['kind'] not in LISTS['model_kind']:
                 return f'kind {r["kind"]!r} not in the lens type list'
             return None
 
-        self._each('B1', f, 'record', check)
+        def store(phase, part, r):
+            key = r['key']
+            d = parse_dating(r)
+            rid = self.db.id(key)
+            if rid is not None:
+                row = self.db.row('camera_lens_model', rid)
+                if _same_dating(row, d):
+                    self.review.skip(phase, part, key, 'already in photracs, the same')
+                    return
+                _count_changes(changes, row, d)
+                write_model_dating(self.conn, rid, d)
+                self.review.stored(phase, part)
+                return
+            company = self.db.id(r['producer'])
+            producer, created = lens_producer_of_company(self.conn, company)
+            if created:
+                self.review.note(phase, part, INFO, r['producer'],
+                                 f'lens-producer role {producer} created for company {company} (new models need it)')
+            mid, vid = create_model(self.conn, key, r['name'], r['kind'], producer, d)
+            self.db.ids['model'][key] = mid
+            self.db.ids['version'][f'{key}/v1'] = vid
+            changes['new models'] += 1
+            self.review.stored(phase, part)
+
+        self._each('B1', f, 'record', check, store if write else None)
         db_models = self.db.models_of_makers(self.makers)
         for key in sorted(set(db_models) - seen):
             self.review.note('B1', f, MISSING, key, f'photracs model {db_models[key]["id"]} '
                                                     f'"{db_models[key]["name"]}" has no dating record')
+        if changes:
+            self.review.note('B1', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
 
     def _dating_conflict(self, part, key, rid, d):
         """photracs' own from range (A2b, from year_min / year_max) against the
@@ -249,6 +312,9 @@ class Importer:
         row = self.db.row('camera_lens_model', rid)
         pe, pl = row['from_earliest'], row['from_latest']
         ee, el = d['from_earliest'], d['from_latest']
+        if pe is not None and pl is None and el is not None:
+            self.review.note('B1', part, INFO, key, f'photracs knows only a lower bound {pe} (from earliest), the '
+                                                    f'export gives from {ee}–{el}; reason: "{d["dating_reason"]}"')
         if None in (pe, pl, ee, el):
             return
         if el < pe or ee > pl:

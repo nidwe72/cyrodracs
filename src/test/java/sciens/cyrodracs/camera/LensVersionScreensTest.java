@@ -103,7 +103,7 @@ class LensVersionScreensTest {
         assertEquals(List.of("name", "fromEarliest", "toLatest", "datingCertainty", "note"), keys(versions));
         DataFormElement lensTable = e.get("lenses");
         assertEquals(List.of("Version", "Mount", "Generation", "From", "To", "Certainty"), headers(lensTable));
-        assertEquals(List.of("version", "mount", "generation", "fromYear", "toYear", "mountCertainty"), keys(lensTable));
+        assertEquals(List.of("version", "mount", "generation", "fromEarliest", "toLatest", "mountCertainty"), keys(lensTable)); // lens dating since B1 (V0043)
         // a read-only overview since A3c-2 (V0035, IL): through version.model, no row form, so no "+"
         assertEquals("version.model", lensTable.getParentReference());
         assertNull(lensTable.getDataFormRef());
@@ -129,7 +129,7 @@ class LensVersionScreensTest {
         assertEquals("lensForm", lenses.getDataFormRef());
         assertTrue(lenses.isAllowAdd());
         assertEquals(List.of("Mount", "Generation", "Focal from", "Focal to", "From", "To", "Certainty"), headers(lenses));
-        assertEquals(List.of("mount", "generation", "focalMin", "focalMax", "fromYear", "toYear", "mountCertainty"),
+        assertEquals(List.of("mount", "generation", "focalMin", "focalMax", "fromEarliest", "toLatest", "mountCertainty"), // B1 (V0043)
                 keys(lenses));
         assertTrue(store.getIssues().stream().noneMatch(i -> i.toString().contains("lensVersionForm")
                 || i.toString().contains("lensModelForm")), store.getIssues().toString());

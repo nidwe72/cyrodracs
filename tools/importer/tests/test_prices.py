@@ -82,15 +82,18 @@ class SnapshotTest(unittest.TestCase):
             empty_prices(conn)
             data, _ = load_prices(SNAPSHOT_PRICES)
             review = Importer({PRICES: data}, conn).run(['B5'], ['B5'])
-            self.assertEqual(review.counts[('B5', PRICES)], {'in': 3877, 'stored': 3766, 'skipped': 111})
+            # V0040 stored 3,766 and skipped 111 (110 models not in photracs); since B1 (V0042) photracs has
+            # 109 of those 110 models (new models of the full export), so on today's snapshot 109 more are stored
+            self.assertEqual(review.counts[('B5', PRICES)], {'in': 3877, 'stored': 3875, 'skipped': 2})
             skipped = review.of('B5', SKIPPED)
-            self.assertEqual(sum(1 for i in skipped if i[4] == 'model not in photracs'), 110)
+            self.assertEqual([i[3] for i in skipped if i[4] == 'model not in photracs'],
+                             ['lens:handevision-handevision-ibelux-40mm-f0.85-2013'])
             self.assertEqual([i[3] for i in skipped if i[4] != 'model not in photracs'],
                              ['lens:mc-rf-rokkor-1600mm-f11-1974'])
             one = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
-            self.assertEqual(one('SELECT count(*) FROM camera_lens_market_price'), 3766)
-            self.assertEqual(one('SELECT count(*) FROM source'), 3765)
-            self.assertEqual(one('SELECT count(*) FROM camera_lens_market_price WHERE version_text IS NOT NULL'), 272)
+            self.assertEqual(one('SELECT count(*) FROM camera_lens_market_price'), 3875)
+            self.assertEqual(one('SELECT count(*) FROM source'), 3874)
+            self.assertEqual(one('SELECT count(*) FROM camera_lens_market_price WHERE version_text IS NOT NULL'), 278)
             # the shared page: two models, one source
             self.assertEqual(one("""SELECT count(*) FROM camera_lens_market_price p JOIN source s ON s.id = p.source_id
                                     WHERE s.link = 'https://thelensdb.com/lenses/kaleinar-5n-100mm-f28-mc'"""), 2)
@@ -101,7 +104,7 @@ class SnapshotTest(unittest.TestCase):
             # one import per area (UR): a second run stores nothing
             again = Importer({PRICES: data}, conn).run(['B5'], ['B5'])
             self.assertEqual(again.counts[('B5', PRICES)], {'in': 3877, 'stored': 0, 'skipped': 3877})
-            self.assertEqual(one('SELECT count(*) FROM camera_lens_market_price'), 3766)
+            self.assertEqual(one('SELECT count(*) FROM camera_lens_market_price'), 3875)
 
 
 class WriterTest(unittest.TestCase):
@@ -146,7 +149,7 @@ class WriterTest(unittest.TestCase):
             with open(os.path.join(SNAPSHOT_PRICES, 'SHA256SUMS'), 'rb') as f:
                 digest = hashlib.sha256(f.read()).hexdigest()
             self.assertIn(f'174 files, sha256 of their SHA256SUMS {digest[:16]}', out.getvalue())
-            self.assertIn('in  3877 = stored/would store  3766 + skipped  111  ok', out.getvalue())
+            self.assertIn('in  3877 = stored/would store  3875 + skipped    2  ok', out.getvalue())  # since B1
             self.assertNotIn('warning', out.getvalue())
             self.assertEqual(conn.execute('SELECT count(*) FROM camera_lens_market_price').fetchone()[0], 0)
             other = write_prices(os.path.join(d, 'elsewhere'), {'leitz.yaml': {}})

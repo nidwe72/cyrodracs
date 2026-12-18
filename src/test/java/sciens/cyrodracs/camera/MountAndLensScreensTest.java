@@ -154,9 +154,10 @@ class MountAndLensScreensTest {
     void theLensFormHasAMandatoryMountAndApplicationArea() {
         Map<String, DataFormElement> e = form("lensForm").getElements();
         assertEquals(List.of("model", "company", "version", "mount", "generation", "focalKind", "focalFrom", "focalTo",
-                "apertureFrom", "apertureTo", "applicationArea", "fromYear", "toYear", "mountCertainty", "shutterOptions"),
+                "apertureFrom", "apertureTo", "applicationArea", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing", "datingCertainty", "datingReason",
+                "mountCertainty", "shutterOptions"),
                 List.copyOf(e.keySet()), "version and generation since A3a-2 (V0031), company and focal since A3b-2 (V0033), "
-                        + "the option table since A4b (V0037)");
+                        + "the option table since A4b (V0037), the dating block since B1 (V0043)");
         assertTrue(e.get("mount").isMandatory(), "else a lens without mount slips past the unique index (gap 10)");
         DataFormElement area = e.get("applicationArea");
         assertEquals(DataFormElementType.SELECT, area.getType());
@@ -164,8 +165,8 @@ class MountAndLensScreensTest {
         assertTrue(area.canWrite());
         assertEquals(names(ApplicationArea.values()), area.getOptions());
         assertEquals(List.of("CAMERA", "ENLARGER", "CINE", "PROJECTION"), area.getOptions());
-        assertEquals("lensFromYearValid", e.get("fromYear").getValidityRule().getExpressionRef(), "moved with its rule");
-        assertEquals("lensToYearValid", e.get("toYear").getValidityRule().getExpressionRef(), "moved with its rule");
+        assertEquals("lensFromEarliestValid", e.get("fromEarliest").getValidityRule().getExpressionRef(), "B1 (V0043)");
+        assertEquals("lensToLatestValid", e.get("toLatest").getValidityRule().getExpressionRef(), "B1 (V0043)");
         assertEquals(DataFormElementType.SELECT, e.get("mountCertainty").getType(), "moved, still a dropdown");
     }
 

@@ -22,6 +22,7 @@ balance stops the run with nothing written. Matching is by source key
 (KS); an area is a phase (IA): each phase takes only its own fields
 (lensimport/fieldmap.py). Rows photracs changed since the baseline are not
 overwritten but listed (IA). Writers so far: B0 (sources.yaml -> source),
+B1 (lens_model_dating.yaml -> model dating, new models with their version /v1),
 B5 (lens prices -> camera_lens_market_price with one source per page).
 The pilot import runs only on a copy of the database (PL).
 """

@@ -50,11 +50,40 @@ public class CameraLens {
     @Column(name = "name_addition")
     private String nameAddition;
 
-    @Column(name = "from_year")
-    private Integer fromYear;
+    /*
+     * Dating (decision MDT): the same eight fields as on the model and the
+     * version, the years of the lens on its mount (VF, YL). They replace the
+     * always empty from_year / to_year (V0043, lens model update B1, IB);
+     * empty until the export's lens rows bring them (B3, UL).
+     */
 
-    @Column(name = "to_year")
-    private Integer toYear;
+    @Column(name = "from_earliest")
+    private Integer fromEarliest;
+
+    @Column(name = "from_latest")
+    private Integer fromLatest;
+
+    /** Required, false by default. */
+    @Column(name = "from_circa", nullable = false)
+    private Boolean fromCirca = false;
+
+    @Column(name = "to_earliest")
+    private Integer toEarliest;
+
+    @Column(name = "to_latest")
+    private Integer toLatest;
+
+    /** Required, false by default. */
+    @Column(name = "to_ongoing", nullable = false)
+    private Boolean toOngoing = false;
+
+    /** Required, UNKNOWN by default (ND2). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dating_certainty", nullable = false)
+    private Certainty datingCertainty = Certainty.UNKNOWN;
+
+    @Column(name = "dating_reason")
+    private String datingReason;
 
     /** How sure the sources are about the lens on this mount; required, UNKNOWN by default (V0026, ND2). */
     @Enumerated(EnumType.STRING)
@@ -112,11 +141,29 @@ public class CameraLens {
     public String getNameAddition() { return nameAddition; }
     public void setNameAddition(String nameAddition) { this.nameAddition = nameAddition; }
 
-    public Integer getFromYear() { return fromYear; }
-    public void setFromYear(Integer fromYear) { this.fromYear = fromYear; }
+    public Integer getFromEarliest() { return fromEarliest; }
+    public void setFromEarliest(Integer fromEarliest) { this.fromEarliest = fromEarliest; }
 
-    public Integer getToYear() { return toYear; }
-    public void setToYear(Integer toYear) { this.toYear = toYear; }
+    public Integer getFromLatest() { return fromLatest; }
+    public void setFromLatest(Integer fromLatest) { this.fromLatest = fromLatest; }
+
+    public Boolean getFromCirca() { return fromCirca; }
+    public void setFromCirca(Boolean fromCirca) { this.fromCirca = fromCirca; }
+
+    public Integer getToEarliest() { return toEarliest; }
+    public void setToEarliest(Integer toEarliest) { this.toEarliest = toEarliest; }
+
+    public Integer getToLatest() { return toLatest; }
+    public void setToLatest(Integer toLatest) { this.toLatest = toLatest; }
+
+    public Boolean getToOngoing() { return toOngoing; }
+    public void setToOngoing(Boolean toOngoing) { this.toOngoing = toOngoing; }
+
+    public Certainty getDatingCertainty() { return datingCertainty; }
+    public void setDatingCertainty(Certainty datingCertainty) { this.datingCertainty = datingCertainty; }
+
+    public String getDatingReason() { return datingReason; }
+    public void setDatingReason(String datingReason) { this.datingReason = datingReason; }
 
     public Certainty getMountCertainty() { return mountCertainty; }
     public void setMountCertainty(Certainty mountCertainty) { this.mountCertainty = mountCertainty; }

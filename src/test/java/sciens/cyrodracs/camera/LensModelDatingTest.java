@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * lenses.md L18.12, L18.18, L18.19; decisions DC, DF, YI, UM2, MDT, IB; R1
  * answer Q1): the eight dating fields on the model, filled from the old
  * year / year_to / doubtful (dropped in A2d, V0029) and the source's year
- * ranges.
+ * ranges; since B1 (V0042) the export's dating (lens_model_dating.yaml) with
+ * circa, ongoing, reason and certainty, and the 210 new models.
  */
 @SpringBootTest
 class LensModelDatingTest {
@@ -40,23 +41,26 @@ class LensModelDatingTest {
                 got.put((String) r[0], ((Number) r[1]).longValue());
             }
         });
-        assertEquals(Map.of("SURE", 2661L, "PROBABLE", 3401L, "GUESSED", 1691L, "UNKNOWN", 36L), got,
-                "DF / UM2 / YI: not doubtful, doubtful with a year, with a range, without any year");
+        // A2b (V0027) gave SURE 2,661, PROBABLE 3,401, GUESSED 1,691, UNKNOWN 36; B1 (V0042) replaced them by the
+        // export's dating (IA), including the 210 new models
+        assertEquals(Map.of("SURE", 2585L, "PROBABLE", 3311L, "GUESSED", 2067L, "UNKNOWN", 36L), got,
+                "lens_model_dating.yaml of the full export (B1)");
         assertEquals(0, count("dating_certainty is null"), "every model has a dating certainty");
     }
 
     @Test
-    void exactYearsAreEarliestEqualsLatest() {
-        // year, year_to and doubtful are gone since V0029 (A2d): the exact years
-        // are the SURE / PROBABLE models, the year ranges the GUESSED ones
-        assertEquals(6062, count("dating_certainty in ('SURE', 'PROBABLE') and from_earliest = from_latest"));
-        assertEquals(0, count("dating_certainty in ('SURE', 'PROBABLE') and (from_earliest is null or from_earliest <> from_latest)"));
-        assertEquals(1639, count("to_earliest is not null and to_earliest = to_latest"), "the old year_to");
+    void theExportDatingOfB1() {
+        // B1 (V0042): the export's from / to in its three forms (G9): exact year, range, ongoing
+        assertEquals(7999, count("1 = 1"));
+        assertEquals(6281, count("from_earliest = from_latest"), "exact from years");
+        assertEquals(1682, count("from_earliest < from_latest"), "from ranges");
+        assertEquals(0, count("(from_earliest is null) <> (from_latest is null)"));
+        assertEquals(1665, count("to_earliest is not null and to_earliest = to_latest"), "exact to years");
         assertEquals(0, count("(to_earliest is null) <> (to_latest is null)"));
-        assertEquals(1691, count("dating_certainty = 'GUESSED' and from_earliest is not null"), "the source's year ranges (YI)");
-        assertEquals(36, count("from_earliest is null and to_latest is null"));
-        assertEquals(0, count("from_circa <> 0 or to_ongoing <> 0 or dating_reason is not null"),
-                "circa, ongoing and reason come with the export (B1)");
+        assertEquals(36, count("from_earliest is null and to_latest is null"), "the UNKNOWN models");
+        assertEquals(320, count("from_circa <> 0"));
+        assertEquals(636, count("to_ongoing <> 0"));
+        assertEquals(7999, count("dating_reason is not null"), "every model has a reason (LN)");
     }
 
     @Test
@@ -91,7 +95,7 @@ class LensModelDatingTest {
         assertEquals(1996, m.getToLatest());
         assertFalse(m.getToOngoing());
         assertEquals(Certainty.SURE, m.getDatingCertainty());
-        assertNull(m.getDatingReason());
+        assertEquals("Introduction and end years after Wikipedia's Leica R lens table.", m.getDatingReason(), "B1 (V0042)");
     }
 
     @Test

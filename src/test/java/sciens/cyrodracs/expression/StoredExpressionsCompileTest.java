@@ -68,12 +68,13 @@ class StoredExpressionsCompileTest {
         // +10 in A3a-2 (V0031): two filters, the version rule, five version and two generation year rules;
         // -1 in A3c-2 (V0035): the rule lensVersionOfModel (the lens has no model of its own);
         // +7 in A4b (V0037): the visibility snippet lensHasShutterMount and six shutter year rules;
-        // +3 in B5 (V0041): the market price rules low, high and date
-        assertEquals(47, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
+        // +3 in B5 (V0041): the market price rules low, high and date;
+        // +3 in B1 (V0043): the lens year rules fromYear / toYear (2) replaced by the five MDT rules
+        assertEquals(50, counted.getOrDefault("app INJECTABLE_CLASS", 0) + counted.getOrDefault("app INJECTABLE_SNIPPET", 0),
                 "app expressions: " + counted);
         assertEquals(10, counted.getOrDefault("test INJECTABLE_CLASS", 0) + counted.getOrDefault("test INJECTABLE_SNIPPET", 0),
                 "test-config expressions: " + counted);
-        assertEquals(44, counted.get("app INJECTABLE_CLASS"), counted.toString());
+        assertEquals(47, counted.get("app INJECTABLE_CLASS"), counted.toString());
         assertEquals(3, counted.get("app INJECTABLE_SNIPPET"), counted.toString());
     }
 

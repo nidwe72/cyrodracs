@@ -20,18 +20,21 @@ KEY_TABLES = {
 RECORD_TYPES = {'lens': ('LENS', 'camera_lens'), 'version': ('VERSION', 'camera_lens_version'),
                 'model': ('MODEL', 'camera_lens_model')}
 
+# The eight dating fields of decision MDT (L18.12), the same on model, version and lens.
+DATING_COLUMNS = ('from_earliest', 'from_latest', 'from_circa', 'to_earliest', 'to_latest', 'to_ongoing',
+                  'dating_certainty', 'dating_reason')
+
 # Columns a phase writes on rows photracs already has: compared with the
 # baseline before they are written (IA: a hand edit is listed, never
 # overwritten).
 PHASE_COLUMNS = {
-    'B1': {'model': ['from_earliest', 'from_latest', 'from_circa', 'to_earliest', 'to_latest', 'to_ongoing',
-                     'dating_certainty', 'dating_reason']},
+    'B1': {'model': list(DATING_COLUMNS)},
     'B2': {'mount': ['name', 'kind', 'flange_mm', 'from_year', 'to_year', 'producer_id']},
     'B3': {'version': ['name', 'note', 'from_earliest', 'from_latest', 'from_circa', 'to_earliest', 'to_latest',
                        'to_ongoing', 'dating_certainty', 'dating_reason'],
            'lens': ['mount_id', 'generation_id', 'version_id', 'application_area', 'mount_certainty', 'focal_kind',
-                    'focal_min', 'focal_max', 'largest_aperture_wide', 'largest_aperture_tele', 'name_addition',
-                    'from_year', 'to_year']},
+                    'focal_min', 'focal_max', 'largest_aperture_wide', 'largest_aperture_tele', 'name_addition']
+                   + list(DATING_COLUMNS)},
     'B6': {'company': ['name', 'full_name', 'founded_year', 'closed_year']},
     'B7': {'model': ['name', 'kind', 'note', 'milestone']},
 }
@@ -209,6 +212,38 @@ def write_source(conn, rec):
         return 'stored', rid
     diff = [c for c, v in zip(SOURCE_COLUMNS, vals) if row[c] != v]
     return ('same', row['id']) if not diff else ('conflict', diff)
+
+
+# --- B1 writer: lens_model_dating.yaml -> model dating, new models ---------
+
+def write_model_dating(conn, rid, d):
+    """The eight dating fields of MDT on a photracs model (phase B1)."""
+    conn.execute(f'UPDATE camera_lens_model SET {", ".join(c + " = ?" for c in DATING_COLUMNS)} WHERE id = ?',
+                 tuple(d[c] for c in DATING_COLUMNS) + (rid,))
+
+
+def lens_producer_of_company(conn, company_id):
+    """(lens-producer role id, created): the company's role, the oldest when it
+    has several; a role with empty years is created when it has none (B1: a
+    new model needs one; B6 brings the companies themselves)."""
+    row = conn.execute('SELECT id FROM camera_lens_producer WHERE company_id = ? ORDER BY id LIMIT 1',
+                       (company_id,)).fetchone()
+    if row is not None:
+        return row[0], False
+    rid = conn.execute('INSERT INTO camera_lens_producer (company_id) VALUES (?)', (company_id,)).lastrowid
+    return rid, True
+
+
+def create_model(conn, key, name, kind, producer_id, d):
+    """A new model with its dating and its one version `<key>/v1` (empty dating,
+    VY; the export's versions and lenses come in B3). Returns (model id,
+    version id)."""
+    mid = conn.execute(f"""INSERT INTO camera_lens_model (name, kind, producer_id, source_key, milestone,
+                               {", ".join(DATING_COLUMNS)}) VALUES (?, ?, ?, ?, 0, {", ".join("?" * len(DATING_COLUMNS))})""",
+                       (name, kind, producer_id, key) + tuple(d[c] for c in DATING_COLUMNS)).lastrowid
+    vid = conn.execute('INSERT INTO camera_lens_version (model_id, source_key) VALUES (?, ?)',
+                       (mid, f'{key}/v1')).lastrowid
+    return mid, vid
 
 
 # --- B5 writer: knowhowAi lens-prices -> camera_lens_market_price ---------

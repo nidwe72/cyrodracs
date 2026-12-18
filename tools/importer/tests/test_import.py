@@ -125,7 +125,8 @@ class ImporterTest(unittest.TestCase):
             self.assertEqual(review.balanced(), [])
             c = review.counts
             self.assertEqual(c[('B0', 'sources.yaml')], {'in': 2, 'stored': 1, 'skipped': 1})
-            self.assertEqual(c[('B1', 'lens_model_dating.yaml')], {'in': 2, 'stored': 1, 'skipped': 1})
+            # the hand-edited model is listed and skipped, not overwritten (IA; B1 writer since V0042)
+            self.assertEqual(c[('B1', 'lens_model_dating.yaml')], {'in': 2, 'stored': 0, 'skipped': 2})
             self.assertEqual(c[('B3', 'lens.yaml')], {'in': 2, 'stored': 1, 'skipped': 1})
             self.assertEqual(c[('B3', 'lens.yaml lenses')], {'in': 3, 'stored': 1, 'skipped': 2})
             # two versions of the model in the export: the model-wide weight fits none (UF)
@@ -135,11 +136,46 @@ class ImporterTest(unittest.TestCase):
             self.assertIn('not a source kind', texts[('B0', SKIPPED, 'url:https://b')])
             self.assertIn('not marked new', texts[('B1', SKIPPED, 'lens:nowhere-1999')])
             self.assertIn('dating_reason', texts[('B1', HAND_EDIT, MODEL)])
+            self.assertIn('hand edit', texts[('B1', SKIPPED, MODEL)])
             self.assertIn('flange_mm', texts[('B2', CONFLICT, 'mount:leica-r')])
             self.assertIn('from 1979 after to 1970', texts[('B3', SKIPPED, f'{MODEL}/v3')])
             self.assertIn('already replaced', texts[('B3', SKIPPED, f'{MODEL}/v1@leica-r#2-cam')])
             self.assertIn('in neither mounts.yaml nor photracs', texts[('B3', SKIPPED, f'{MODEL}/v1@leica-r#9-cam')])
             self.assertEqual(conn.execute('SELECT count(*) FROM source').fetchone()[0], B5_SOURCES + 1)
+
+    def test_the_b1_writer_dates_models_and_creates_new_ones(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            new = 'lens:leitz-test-new-50mm-f2-2001'
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {'lens_model_dating.yaml': [
+                {'key': MODEL, 'from': {'earliest': 1963, 'latest': 1964, 'circa': True}, 'to': 'ongoing',
+                 'dating_reason': 'test reason', 'dating_certainty': 'PROBABLE'},
+                {'key': new, 'new': True, 'name': 'Test 50 mm f/2', 'producer': 'maker:fujifilm', 'kind': 'NORMAL',
+                 'from': 2001, 'dating_reason': 'new', 'dating_certainty': 'SURE'},
+                {'key': 'lens:leitz-test-other-2002', 'new': True, 'name': 'X', 'producer': 'maker:nobody',
+                 'kind': 'NORMAL'},
+            ]}))
+            producers = conn.execute('SELECT count(*) FROM camera_lens_producer').fetchone()[0]
+            review = Importer(files, conn).run(['B1'], ['B1'])
+            self.assertEqual(review.counts[('B1', 'lens_model_dating.yaml')], {'in': 3, 'stored': 2, 'skipped': 1})
+            texts = {(i[2], i[3]): i[4] for i in review.items}
+            self.assertIn('not a photracs company', texts[(SKIPPED, 'lens:leitz-test-other-2002')])
+            row = conn.execute("""SELECT from_earliest, from_latest, from_circa, to_earliest, to_latest, to_ongoing,
+                                         dating_certainty, dating_reason FROM camera_lens_model WHERE source_key = ?""",
+                               (MODEL,)).fetchone()
+            self.assertEqual(tuple(row), (1963, 1964, 1, None, None, 1, 'PROBABLE', 'test reason'))
+            m = conn.execute("""SELECT m.id, m.name, m.kind, m.milestone, m.from_earliest, m.from_latest, c.source_key
+                                FROM camera_lens_model m JOIN camera_lens_producer p ON p.id = m.producer_id
+                                JOIN photo_equipment_company c ON c.id = p.company_id WHERE m.source_key = ?""",
+                             (new,)).fetchone()
+            self.assertEqual(tuple(m)[1:], ('Test 50 mm f/2', 'NORMAL', 0, 2001, 2001, 'maker:fujifilm'))
+            self.assertEqual(tuple(conn.execute('SELECT source_key, dating_certainty FROM camera_lens_version WHERE model_id = ?',
+                                                (m[0],)).fetchone()), (new + '/v1', 'UNKNOWN'))
+            # the company's existing lens-producer role is used (Fujifilm got one in B1, V0042)
+            self.assertEqual(conn.execute('SELECT count(*) FROM camera_lens_producer').fetchone()[0], producers)
+            # one import per area (UR): a second run stores nothing
+            again = Importer(files, conn).run(['B1'], ['B1'])
+            self.assertEqual(again.counts[('B1', 'lens_model_dating.yaml')], {'in': 3, 'stored': 0, 'skipped': 3})
 
     def test_a_model_wide_value_fills_the_only_version(self):
         with TempDir() as d:

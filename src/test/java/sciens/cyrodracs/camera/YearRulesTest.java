@@ -53,7 +53,8 @@ class YearRulesTest {
             "cameraRoleForm.fromYear", "cameraRoleForm.toYear",
             "companyForm.closedYear", "companyForm.foundedYear",
             "companyNameForm.fromYear", "companyNameForm.toYear",
-            "lensForm.fromYear", "lensForm.toYear",
+            "lensForm.fromEarliest", "lensForm.fromLatest", // B1 (V0043)
+            "lensForm.toEarliest", "lensForm.toLatest",
             "lensGenerationForm.fromYear", "lensGenerationForm.toYear", // A3a-2 (V0031)
             "lensModelForm.fromEarliest", "lensModelForm.fromLatest",
             "lensModelForm.toEarliest", "lensModelForm.toLatest",
@@ -142,10 +143,10 @@ class YearRulesTest {
                 Map.entry("cameraRoleForm", 2 * 13),
                 Map.entry("companyForm", 2 * 326),
                 Map.entry("companyNameForm", 2 * 582),
-                Map.entry("lensForm", 2 * 11296),
-                Map.entry("lensModelForm", 4 * 7789),
-                Map.entry("lensProducerForm", 2 * 321),
-                Map.entry("lensVersionForm", 4 * 7789),
+                Map.entry("lensForm", 4 * 11296), // the four dating years since B1 (V0043)
+                Map.entry("lensModelForm", 4 * 7999), // + 210 new models (B1, V0042)
+                Map.entry("lensProducerForm", 2 * 322),
+                Map.entry("lensVersionForm", 4 * 7999),
                 Map.entry("lensGenerationForm", 2 * 125),
                 Map.entry("lensShutterForm", 2 * 1),
                 Map.entry("lensShutterOptionForm", 2 * 625),
@@ -198,8 +199,10 @@ class YearRulesTest {
         assertEquals(Map.of("toYear", "Must not be before fromYear."),
                 check("lensProducerForm", producer, "fromYear", 1990, "toYear", 1980));
         long lens = anyId("CameraLens", "x.id is not null");
-        assertEquals(Map.of("toYear", "Must not be before fromYear."),
-                check("lensForm", lens, "fromYear", 1990, "toYear", 1980));
+        assertEquals(Map.of("toLatest", "Must not be before fromEarliest."),
+                check("lensForm", lens, "fromEarliest", 1990, "toLatest", 1980));
+        assertEquals(Map.of("fromLatest", "Must not be before fromEarliest."),
+                check("lensForm", lens, "fromEarliest", 1990, "fromLatest", 1980));
         long mount = anyId("CameraLensMount", "x.fromYear is not null");
         assertEquals(Map.of("toYear", "Must not be before fromYear."),
                 check("cameraLensMount", mount, "fromYear", 1990, "toYear", 1980));

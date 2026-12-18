@@ -36,10 +36,10 @@ class LensDataTest {
     void theCountsMatchTheSpec() {
         assertEquals(326, count("select count(c) from PhotoEquipmentCompany c"), "325 + the company \"unknown\" (V0036, USP)");
         assertEquals(582, count("select count(n) from CompanyName n"), "581 + the name of the company \"unknown\" (V0036)");
-        assertEquals(321, count("select count(p) from CameraLensProducer p"));
+        assertEquals(322, count("select count(p) from CameraLensProducer p"), "+ Fujifilm's lens-producer role (B1, V0042)");
         assertEquals(125, count("select count(m) from CameraLensMount m"), "4 existing + 125 new, minus X-Mount, Cine, Enlarger, Projection (V0024)");
         assertEquals(125, count("select count(m) from CameraLensMount m where m.sourceKey is not null"), "every mount (V0024)");
-        assertEquals(7789, count("select count(m) from CameraLensModel m"));
+        assertEquals(7999, count("select count(m) from CameraLensModel m"), "+ the 210 new models of B1 (V0042)");
         assertEquals(11296, count("select count(l) from CameraLens l"), "minus the 15 Rollei duplicates (V0024)");
         assertEquals(0, count("select count(l) from CameraLens l where l.mount is null"), "all on the Unknown mount (V0024)");
         assertEquals(0, count("select count(p) from CameraProducer p where p.company is null"));
@@ -86,13 +86,15 @@ class LensDataTest {
     }
 
     @Test
-    void noFujiLensYet() {
-        assertEquals(0, count("select count(m) from CameraLensModel m where m.producer.company.sourceKey = 'maker:fujifilm'"));
+    void fujiModelsSinceB1ButNoFujiMountYet() {
+        // B1 (V0042): 178 of the 210 new models are Fujifilm's, with the company's new lens-producer role;
+        // their lenses come in B3, the Fuji mounts in B2
+        assertEquals(178, count("select count(m) from CameraLensModel m where m.producer.company.sourceKey = 'maker:fujifilm'"));
         assertEquals(0, count("select count(m) from CameraLensMount m where m.sourceKey in "
                 + "('mount:fujica-x', 'mount:fujifilm-x', 'mount:fujifilm-gfx', 'mount:fuji-gx680', 'mount:fujica-g690')"));
         assertEquals(1, count("select count(c) from PhotoEquipmentCompany c where c.sourceKey = 'maker:fujifilm'"),
                 "the company exists for the camera producer Fuji");
-        assertEquals(0, count("select count(p) from CameraLensProducer p where p.company.sourceKey = 'maker:fujifilm'"));
+        assertEquals(1, count("select count(p) from CameraLensProducer p where p.company.sourceKey = 'maker:fujifilm'"));
     }
 
     @Test

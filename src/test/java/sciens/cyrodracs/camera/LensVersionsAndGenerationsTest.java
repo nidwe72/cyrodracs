@@ -61,8 +61,11 @@ class LensVersionsAndGenerationsTest {
         assertEquals(0, count("select count(*) from camera_lens where version_id is null or generation_id is null"));
         assertEquals(0, count("select count(*) from camera_lens l left join camera_lens_version v on v.id = l.version_id"
                 + " where v.id is null")); // the model only through the version since A3c-2 (V0035)
-        assertEquals(0, count("select count(*) from camera_lens_model m where not exists (select 1 from camera_lens l"
+        // the 210 new models of B1 (V0042, ids above 7789) have no lens until B3
+        assertEquals(210, count("select count(*) from camera_lens_model m where not exists (select 1 from camera_lens l"
                 + " join camera_lens_version v on v.id = l.version_id where v.model_id = m.id)"));
+        assertEquals(0, count("select count(*) from camera_lens_model m where m.id <= 7789 and not exists (select 1"
+                + " from camera_lens l join camera_lens_version v on v.id = l.version_id where v.model_id = m.id)"));
         assertEquals(0, count("select count(*) from camera_lens l left join camera_lens_mount_generation g"
                 + " on g.id = l.generation_id where g.mount_id is not l.mount_id"));
         assertEquals(0, count("select count(*) from camera_lens where name_addition is not null"));

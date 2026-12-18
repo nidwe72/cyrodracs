@@ -85,7 +85,7 @@ class ValidityRuleTest {
         undo.add(() -> tx.executeWithoutResult(s -> {
             CameraLens l = lenses.findById(id).orElseThrow();
             l.setFocalKind(before.getFocalKind());
-            l.setFromYear(before.getFromYear());
+            l.setFromEarliest(before.getFromEarliest());
             l.setFocalMin(before.getFocalMin());
             l.setFocalMax(before.getFocalMax());
             l.setLargestApertureTele(before.getLargestApertureTele());
@@ -201,7 +201,7 @@ class ValidityRuleTest {
     void theFormEvaluationKeepsWorkingWithAWrongNumber() {
         // The record the expressions see leaves the year empty; the focal kind still counts
         Map<String, ElementState> states = evaluation.evaluate(LENS_FORM, 1L, null,
-                Map.of("fromYear", "19.5", "focalKind", "VARIOFOCAL"));
+                Map.of("fromEarliest", "19.5", "focalKind", "VARIOFOCAL"));
         assertTrue(states.get("e2eVFocalTo").isVisible());
         CameraLensModel built = tx.execute(s -> editorEntityBuilder.buildFromFormState(CameraLensModel.class, null,
                 Map.of("fromEarliest", "19.5", "name", "x", "producer", "not a number")));
@@ -249,7 +249,7 @@ class ValidityRuleTest {
         CameraLens after = lenses.findById(2L).orElseThrow();
         assertEquals(5.6, before.getLargestApertureTele());
         assertEquals(before.getLargestApertureTele(), after.getLargestApertureTele());
-        assertEquals(2011, after.getFromYear());
+        assertEquals(2011, after.getFromEarliest());
     }
 
     // ── Rules that cannot decide ─────────────────────────────────────

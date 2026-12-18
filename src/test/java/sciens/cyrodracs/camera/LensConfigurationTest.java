@@ -105,7 +105,7 @@ class LensConfigurationTest {
     @Test
     void theModelListPagesFiltersOnTheProducersCompanyAndSorts() {
         ViewDataService.PagedResult page = viewData.getDataPaged("lensModels", 0, 20);
-        assertEquals(7789, page.totalCount());
+        assertEquals(7999, page.totalCount()); // + the 210 new models of B1 (V0042)
         assertEquals(20, page.items().size());
         // ordered by the provider: producer's company name, then model name
         assertEquals("7Artisans", page.items().get(0).get("producer.company.name"), page.items().get(0).toString());
@@ -141,7 +141,7 @@ class LensConfigurationTest {
                 store.getAppConfig().getDataForms().get("lensForm").getElements().get("model").getType());
         Map<String, ElementState> version = evaluation.evaluate("lensVersionForm", null, null, Map.of());
         assertTrue(version.get("model").isSearchable());
-        assertEquals(7789L, version.get("model").getTotalCount());
+        assertEquals(7999L, version.get("model").getTotalCount()); // B1 (V0042)
 
         var telastan = selects.candidatesFor("lensVersionForm", "model", null, Map.of(), "telastan", null);
         assertEquals(4, telastan.getTotalCount());
@@ -196,7 +196,7 @@ class LensConfigurationTest {
         DataFormData data = new DataFormData();
         data.setDataFormCode("lensForm");
         long barrel = mountId("mount:barrel");
-        data.setValues(new LinkedHashMap<>(Map.of("version", forged, "mount", barrel, "fromYear", 2025,
+        data.setValues(new LinkedHashMap<>(Map.of("version", forged, "mount", barrel, "fromEarliest", 2025,
                 "generation", generationOf(barrel),
                 "focalKind", "UNKNOWN"))); // focal kind: mandatory on the lens form since A3b-2 (V0033)
         data.setParent(new ParentLink("lensVersionForm", "lenses", version));
@@ -207,7 +207,7 @@ class LensConfigurationTest {
             assertEquals(version, lens.getVersion().getId());
             assertEquals(model, lens.getVersion().getModel().getId());
             assertEquals("Barrel", lens.getMount().getName());
-            assertEquals(2025, lens.getFromYear());
+            assertEquals(2025, lens.getFromEarliest());
         });
         // the model's read-only overview (parent reference version.model) shows it too
         assertEquals(4, grids.getGridData("lensModelForm", "lenses", model, Map.of(), 0, 50).totalCount());
