@@ -20,14 +20,20 @@ public class DataFormEvaluationService {
     private final EditorEntityBuilder editorEntityBuilder;
     private final EntityManager entityManager;
     private final ColumnRenderer columnRenderer;
+    private final GridSurfaceResolver gridSurfaces;
+    private final FilterExecutor filterExecutor;
 
     public DataFormEvaluationService(AppConfigStore appConfigStore,
                                      ExpressionResolver expressionResolver,
                                      EntitySelectService entitySelectService,
                                      EditorEntityBuilder editorEntityBuilder,
                                      EntityManager entityManager,
-                                     ColumnRenderer columnRenderer) {
+                                     ColumnRenderer columnRenderer,
+                                     GridSurfaceResolver gridSurfaces,
+                                     FilterExecutor filterExecutor) {
         this.columnRenderer = columnRenderer;
+        this.gridSurfaces = gridSurfaces;
+        this.filterExecutor = filterExecutor;
         this.appConfigStore = appConfigStore;
         this.expressionResolver = expressionResolver;
         this.entitySelectService = entitySelectService;
@@ -104,7 +110,7 @@ public class DataFormEvaluationService {
             // Visibility
             if (el.getVisibilityRule() != null && el.getVisibilityRule().getExpressionRef() != null) {
                 Boolean visible = expressionResolver.resolveBoolean(
-                        el.getVisibilityRule().getExpressionRef(), ctx);
+                        el.getVisibilityRule().getExpressionRef(), visibilityContext(ctx, dataFormCode, el, entityId));
                 state.setVisible(visible != null && visible);
             }
 
@@ -164,6 +170,28 @@ public class DataFormEvaluationService {
             result.put(el.getCode(), state);
         }
         return result;
+    }
+
+    /**
+     * The context of a visibility rule: for a GRID also its stored row count
+     * ({@link sciens.cyrodracs.expression.InjectionContext#getGridRowCount()}),
+     * counted here because expressions run without the database (BG1).
+     */
+    private ExpressionContext visibilityContext(ExpressionContext ctx, String dataFormCode,
+                                                DataFormElement el, Long entityId) {
+        if (el.getType() != DataFormElementType.GRID) return ctx;
+        long rows;
+        try {
+            GridSurfaceResolver.GridSurface surface = gridSurfaces.resolveRows(dataFormCode, el.getCode(), entityId);
+            rows = surface.noRows() ? 0
+                    : filterExecutor.countMatching(surface.provider(), surface.entityClass(), ctx);
+        } catch (RuntimeException e) {
+            return ctx; // a table that cannot be read: the rule gets no count (null)
+        }
+        ExpressionContext gridCtx = new ExpressionContext();
+        ctx.getAll().forEach(gridCtx::put);
+        gridCtx.put(ExpressionContext.GRID_ROW_COUNT, rows);
+        return gridCtx;
     }
 
     private static boolean isLocked(DataFormElement el, ElementState state, Set<String> lockedElements) {

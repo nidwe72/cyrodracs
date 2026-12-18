@@ -9,11 +9,14 @@ public class InjectionContextImpl implements InjectionContext {
     private final Map<String, String> formState;
     private final Map<String, String> routeParams;
     private final Map<String, String> sessionData;
+    private final Long gridRowCount;
 
     public InjectionContextImpl(Object editorEntity,
                                  Map<String, String> formState,
                                  Map<String, String> routeParams,
-                                 Map<String, String> sessionData) {
+                                 Map<String, String> sessionData,
+                                 Long gridRowCount) {
+        this.gridRowCount = gridRowCount;
         this.editorEntity = editorEntity;
         this.formState = formState != null ? Collections.unmodifiableMap(formState) : Map.of();
         this.routeParams = routeParams != null ? Collections.unmodifiableMap(routeParams) : Map.of();
@@ -30,6 +33,9 @@ public class InjectionContextImpl implements InjectionContext {
     public Object getEditorEntity() {
         return editorEntity;
     }
+
+    @Override
+    public Long getGridRowCount() { return gridRowCount; }
 
     @Override
     public Map<String, String> getFormState() { return formState; }

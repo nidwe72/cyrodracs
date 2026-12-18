@@ -197,7 +197,8 @@ public class InjectableExecutor {
         Map<String, String> formState = (Map<String, String>) rawContext.get("formState");
         Map<String, String> routeParams = (Map<String, String>) rawContext.get("routeParams");
         Map<String, String> sessionData = (Map<String, String>) rawContext.get("sessionData");
-        return new InjectionContextImpl(editorEntity, formState, routeParams, sessionData);
+        Long gridRowCount = (Long) rawContext.get(ExpressionContext.GRID_ROW_COUNT);
+        return new InjectionContextImpl(editorEntity, formState, routeParams, sessionData, gridRowCount);
     }
 
     private void executeWithTimeout(Expression expr, IInjectable injectable) {

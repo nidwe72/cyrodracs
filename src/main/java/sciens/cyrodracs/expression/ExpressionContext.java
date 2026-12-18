@@ -9,6 +9,9 @@ import java.util.Map;
  * Built per-request from ContextProviders.
  */
 public class ExpressionContext {
+    /** Key of the row count of a GRID whose visibility rule runs (see {@link InjectionContext#getGridRowCount()}). */
+    public static final String GRID_ROW_COUNT = "gridRowCount";
+
     private final Map<String, Object> contexts = new LinkedHashMap<>();
 
     public void put(String name, Object contextObject) { contexts.put(name, contextObject); }

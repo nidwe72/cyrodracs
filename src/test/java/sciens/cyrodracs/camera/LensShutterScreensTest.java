@@ -175,7 +175,9 @@ class LensShutterScreensTest {
         assertTrue(toShutter.get("shutterOptions").isVisible());
         Map<String, ElementState> toM42 = evaluation.evaluate("lensForm", SHUTTER_LENS, "mount",
                 Map.of("mount", String.valueOf(m42)));
-        assertFalse(toM42.get("shutterOptions").isVisible());
+        assertTrue(toM42.get("shutterOptions").isVisible(), "BG1: its stored option keeps the table visible");
+        assertFalse(evaluation.evaluate("lensForm", M42_LENS, "mount", Map.of("mount", String.valueOf(m42)))
+                .get("shutterOptions").isVisible(), "no option, not on Shutter: hidden");
         assertFalse(evaluation.evaluate("lensForm", null, "mount", Map.of()).get("shutterOptions").isVisible(),
                 "no mount, no table");
     }
@@ -201,6 +203,67 @@ class LensShutterScreensTest {
         });
         assertEquals(826, count[0], "625 + 201 since B3 (V0051, SO); B4 (V0053) adds options, no lens");
         assertEquals(List.of(), hidden, "lenses with options whose table is hidden");
+    }
+
+    // ── BG1: a saved lens moved off the Shutter mount (review F1) ──
+
+    /**
+     * BG1 (lenses.md L18.33, fix A): a saved lens with an option, moved off
+     * the Shutter mount, still shows its option table while it has rows,
+     * so the option can be removed and the lens deleted. Before the fix the
+     * table was hidden (a hidden GRID is not written on save) and the
+     * delete was refused by the reference guard.
+     */
+    @Test
+    void aLensMovedOffTheShutterMountShowsItsOptionsUntilTheyAreGone() {
+        long shutter = mounts.findBySourceKey("mount:shutter").orElseThrow().getId();
+        long m42 = mounts.findBySourceKey("mount:m42").orElseThrow().getId();
+        long version = tx.execute(s -> em.find(CameraLens.class, SHUTTER_LENS).getVersion().getId());
+        long[] lens = {save("lensForm", null, null, new LinkedHashMap<>(Map.of("version", version, "mount", shutter,
+                "generation", generationOf(shutter), "applicationArea", "ENLARGER", "focalKind", "UNKNOWN")))};
+        undo.add(() -> tx.executeWithoutResult(s -> {
+            em.createQuery("delete from CameraLensShutterOption o where o.lens.id = :l")
+                    .setParameter("l", lens[0]).executeUpdate();
+            CameraLens l = em.find(CameraLens.class, lens[0]);
+            if (l != null) em.remove(l);
+        }));
+        assertTrue(evaluation.evaluate("lensForm", lens[0], null, Map.of()).get("shutterOptions").isVisible());
+        long option = save("lensShutterOptionForm", null, new ParentLink("lensForm", "shutterOptions", lens[0]),
+                new LinkedHashMap<>(Map.of("size", unknownSize(), "certainty", "UNKNOWN")));
+
+        // the mount changes in the form: the table stays, its row is still there
+        assertTrue(evaluation.evaluate("lensForm", lens[0], "mount", Map.of("mount", String.valueOf(m42)))
+                .get("shutterOptions").isVisible(), "changing the mount keeps the table with its option");
+        save("lensForm", lens[0], null, new LinkedHashMap<>(Map.of("mount", m42, "generation", generationOf(m42))));
+        assertEquals(Long.valueOf(m42), tx.execute(s -> em.find(CameraLens.class, lens[0]).getMount().getId()));
+        assertTrue(evaluation.evaluate("lensForm", lens[0], null, Map.of()).get("shutterOptions").isVisible(),
+                "the saved lens off the Shutter mount shows its leftover option");
+        assertEquals(1, grids.getGridData("lensForm", "shutterOptions", lens[0], Map.of(), 0, 50).totalCount());
+
+        // the delete is refused while the option is there
+        String refused = assertThrows(IllegalStateException.class, () -> views.delete("lenses", lens[0])).getMessage();
+        assertTrue(refused.contains("CameraLensShutterOption"), refused);
+
+        // removing the row hides the table and frees the lens
+        grids.deleteGridEntity("lensForm", "shutterOptions", option);
+        assertFalse(evaluation.evaluate("lensForm", lens[0], null, Map.of()).get("shutterOptions").isVisible(),
+                "no rows and not on Shutter: hidden again");
+        views.delete("lenses", lens[0]);
+        assertNull(tx.execute(s -> em.find(CameraLens.class, lens[0])));
+    }
+
+    private long generationOf(long mount) {
+        return tx.execute(s -> em.createQuery("select g.id from CameraLensMountGeneration g where g.mount.id = :m"
+                + " order by g.id", Long.class).setParameter("m", mount).setMaxResults(1).getSingleResult());
+    }
+
+    private long save(String form, Long id, ParentLink parent, Map<String, Object> values) {
+        DataFormData d = new DataFormData();
+        d.setDataFormCode(form);
+        d.setEntityId(id);
+        d.setParent(parent);
+        d.setValues(values);
+        return saveService.save(d).getEntityId();
     }
 
     // ── tables and lists ──────────────────────────────────────────
