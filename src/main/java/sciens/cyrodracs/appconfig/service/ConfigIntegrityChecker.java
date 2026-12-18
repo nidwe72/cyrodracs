@@ -34,8 +34,12 @@ public class ConfigIntegrityChecker {
     private final AppConfigTypeRepository typeRepo;
     private final EntityManager entityManager;
 
+    private final EntityTypeRegistry entityTypes;
+
     public ConfigIntegrityChecker(AppConfigObjectRepository objectRepo, AppConfigTypeRepository typeRepo,
-                                  EntityManager entityManager) {
+                                  EntityManager entityManager,
+                                  EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.objectRepo = objectRepo;
         this.typeRepo = typeRepo;
         this.entityManager = entityManager;
@@ -112,7 +116,7 @@ public class ConfigIntegrityChecker {
                 issues.add(ConfigIssue.hint("FORM_WITHOUT_EDITABLE_FIELD", form.getId(),
                         "Form '" + form.getCode() + "' has no editable field; it can only show values"));
             }
-            Class<?> entity = form.getEntity() == null ? null : classOf(form.getEntity().getFqcn());
+            Class<?> entity = form.getEntity() == null ? null : classOf(form.getEntity());
             for (DataFormElement el : form.getElements().values()) {
                 String where = "Form '" + form.getCode() + "', element '" + el.getCode() + "'";
                 ref(issues, el.getId(), where, "entity provider", el.getEntityProviderRef(), config.getEntityProviders());
@@ -167,7 +171,7 @@ public class ConfigIntegrityChecker {
                 } else {
                     ref(issues, el.getDataFormRefNodeId(), where, "row form", el.getDataFormRef(), config.getDataForms());
                     checkGridRowForm(issues, where, el, config);
-                    GridSurfaceResolver.GridSurface surface = GridSurfaceResolver.resolveOrNull(config, form, el);
+                    GridSurfaceResolver.GridSurface surface = GridSurfaceResolver.resolveOrNull(config, form, el, entityTypes);
                     Class<?> rows = surface == null ? null : surface.entityClass();
                     checkParentReference(issues, where, el, rows, entity, config);
                     for (TableColumn col : el.getTableColumns()) {
@@ -182,7 +186,7 @@ public class ConfigIntegrityChecker {
             String where = "Provider '" + provider.getCode() + "'";
             ref(issues, provider.getId(), where, "filter expression", provider.getFilterInjectableRef(),
                     config.getExpressions());
-            Class<?> entity = provider.getEntityType() == null ? null : classOf(provider.getEntityType().getFqcn());
+            Class<?> entity = provider.getEntityType() == null ? null : classOf(provider.getEntityType());
             checkFilter(issues, where, provider.getFilter(), entity, config);
             for (SortField sort : provider.getSortFields()) {
                 path(issues, sort.getId(), where + ", sort field", entity, sort.getField());
@@ -218,7 +222,7 @@ public class ConfigIntegrityChecker {
                         + "', which filters by expression; list views ignore expression filters"));
             }
             Class<?> rows = provider == null || provider.getEntityType() == null ? null
-                    : classOf(provider.getEntityType().getFqcn());
+                    : classOf(provider.getEntityType());
             for (TableColumn col : view.getTableColumns()) {
                 path(issues, col.getId(), where + ", column '" + col.getCode() + "': key", rows, col.getKey());
                 ref(issues, col.getId(), where + ", column '" + col.getCode() + "'", "entity renderer",
@@ -262,7 +266,7 @@ public class ConfigIntegrityChecker {
                 : config.getEntityRenderers().get(el.getEntityRendererRef());
         if (provider == null || renderer == null || provider.getEntityType() == null
                 || !renderer.getSearchFields().isEmpty()) return;
-        Class<?> entity = classOf(provider.getEntityType().getFqcn());
+        Class<?> entity = classOf(provider.getEntityType());
         if (entity == null) return;
         Long count = entityManager.createQuery("select count(e) from " + entity.getName() + " e", Long.class)
                 .getSingleResult();
@@ -420,12 +424,10 @@ public class ConfigIntegrityChecker {
         }
     }
 
-    private static Class<?> classOf(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            return null;
-        }
+    /** The entity class of an entity type, or null when the registry does not know it. */
+    private Class<?> classOf(DataFormEntityType entityType) {
+        if (entityType == null || !entityTypes.contains(entityType.name())) return null;
+        return entityTypes.classOf(entityType.name());
     }
 
     /**

@@ -21,6 +21,7 @@ import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.ResolvedDotPathValue;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,10 +46,14 @@ public class PendingDotPathResolverService {
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
 
+    private final EntityTypeRegistry entityTypes;
+
     public PendingDotPathResolverService(AppConfigStore appConfigStore,
                                          EntityManager entityManager,
                                          FilterExecutor filterExecutor,
-                                         GridSurfaceResolver gridSurfaces) {
+                                         GridSurfaceResolver gridSurfaces,
+                                         EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -60,7 +65,7 @@ public class PendingDotPathResolverService {
      *
      * <p>Two overloads:</p>
      * <ul>
-     *   <li>This one — caller supplies {@code rowEntityType} FQCN directly
+     *   <li>This one — caller supplies the {@code rowEntityType} name directly
      *       (used by tests and direct callers).</li>
      *   <li>{@link #resolve(String, String, List, List)} — caller supplies
      *       {@code (dataFormCode, elementCode)} for the GRID; service looks
@@ -68,8 +73,9 @@ public class PendingDotPathResolverService {
      *       {@code entityProviderRef}. Used by the GraphQL controller.</li>
      * </ul>
      *
-     * @param rowEntityType FQCN of the GRID's row entity (e.g.
-     *                      {@code sciens.cyrodracs.camera.CameraLensMount2CameraProducer})
+     * @param rowEntityType entity type name of the GRID's row entity, as the
+     *                      {@link EntityTypeRegistry} knows it (e.g.
+     *                      {@code CAMERA_LENS_MOUNT_2_CAMERA_PRODUCER})
      * @param directValues  one entry per (pendingRowIndex, fieldName) — the
      *                      direct field IDs the frontend captured at child-editor
      *                      save time
@@ -88,7 +94,7 @@ public class PendingDotPathResolverService {
             return List.of();
         }
 
-        Class<?> sourceEntityClass = resolveClass(rowEntityType);
+        Class<?> sourceEntityClass = entityTypes.classOf(rowEntityType);
         Metamodel metamodel = entityManager.getMetamodel();
         AppConfig config = appConfigStore.getAppConfig();
 
@@ -136,7 +142,7 @@ public class PendingDotPathResolverService {
     /**
      * Scope-based overload — resolves the GRID's row entity type from
      * the AppConfig DataFormElement's {@code entityProviderRef}, then
-     * delegates to the FQCN-based overload.
+     * delegates to the overload by entity type name.
      */
     @Transactional(readOnly = true)
     public List<ResolvedDotPathValue> resolve(String dataFormCode,
@@ -148,7 +154,7 @@ public class PendingDotPathResolverService {
         }
         // One place decides a GRID's rows (GridSurfaceResolver, G9a)
         EntityProvider provider = gridSurfaces.resolve(dataFormCode, elementCode).provider();
-        return resolve(provider.getEntityType().getFqcn(), directValues, dotPathColumns);
+        return resolve(provider.getEntityType().name(), directValues, dotPathColumns);
     }
 
     /** Holder for a leaf entity + its id resolved from a direct id + remainder. */
@@ -228,12 +234,6 @@ public class PendingDotPathResolverService {
         }
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try { return Class.forName(fqcn); }
-        catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn, e);
-        }
-    }
 
     /** Input record — one per (pendingRowIndex, fieldName) tuple. */
     public record DirectFieldValue(int pendingRowIndex, String fieldName, Long id) {}

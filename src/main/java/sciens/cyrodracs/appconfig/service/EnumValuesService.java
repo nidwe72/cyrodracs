@@ -21,6 +21,8 @@ import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.ViewNode;
 import sciens.cyrodracs.appconfig.ViewNodeType;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.expression.ExpressionContext;
 
 import java.lang.reflect.Field;
@@ -63,10 +65,14 @@ public class EnumValuesService {
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
 
+    private final EntityTypeRegistry entityTypes;
+
     public EnumValuesService(AppConfigStore appConfigStore,
                              EntityManager entityManager,
                              FilterExecutor filterExecutor,
-                             GridSurfaceResolver gridSurfaces) {
+                             GridSurfaceResolver gridSurfaces,
+                             EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -105,7 +111,7 @@ public class EnumValuesService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Column '" + columnKey + "' not found on the table"));
 
-        Class<?> rowEntityClass = resolveClass(surface.provider.getEntityType().getFqcn());
+        Class<?> rowEntityClass = resolveClass(surface.provider.getEntityType());
 
         // Resolve the leaf field via reflection — also lets us check the
         // @Enumerated annotation. JPA metamodel doesn't expose @Enumerated
@@ -275,16 +281,14 @@ public class EnumValuesService {
 
         DataForm form = config.getDataForms().get(dataFormCode);
         if (form == null || form.getEntity() == null) return context;
-        Class<?> editorEntityClass = resolveClass(form.getEntity().getFqcn());
+        Class<?> editorEntityClass = resolveClass(form.getEntity());
         Object editorEntity = entityManager.find(editorEntityClass, editorEntityId);
         context.put("editor", editorEntity);
         return context;
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try { return Class.forName(fqcn); }
-        catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn, e);
-        }
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
+    private Class<?> resolveClass(DataFormEntityType entityType) {
+        return entityTypes.classOf(entityType.name());
     }
 }

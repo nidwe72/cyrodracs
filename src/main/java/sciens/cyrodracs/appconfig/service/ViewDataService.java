@@ -14,6 +14,8 @@ import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.ViewNode;
 import sciens.cyrodracs.appconfig.ViewNodeType;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.DataFormEntityType;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,9 +31,13 @@ public class ViewDataService {
     private final ColumnRenderer columnRenderer;
     private final ReferenceGuard referenceGuard;
 
+    private final EntityTypeRegistry entityTypes;
+
     public ViewDataService(AppConfigStore appConfigStore, EntityManager entityManager,
                            FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
-                           ReferenceGuard referenceGuard) {
+                           ReferenceGuard referenceGuard,
+                           EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -68,7 +74,7 @@ public class ViewDataService {
             throw new IllegalStateException("EntityProvider '" + node.getEntityProviderRef() + "' not found or has no entityType");
         }
 
-        Class<?> entityClass = resolveClass(provider.getEntityType().getFqcn());
+        Class<?> entityClass = resolveClass(provider.getEntityType());
         int offset = page * pageSize;
         // List views use only the provider's fixed conditions (no form, no expressions)
         EntityProvider listProvider = new EntityProvider();
@@ -77,7 +83,7 @@ public class ViewDataService {
         listProvider.setSortFields(provider.getSortFields());
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
                 listProvider, entityClass, offset, pageSize, userFilter,
-                FilterExecutor.sortByShownText(userSort, node.getTableColumns(), config.getEntityRenderers()));
+                filterExecutor.sortByShownText(userSort, node.getTableColumns(), config.getEntityRenderers()));
 
         // Pre-compile renderers for columns that have them
         Map<String, Template> columnRenderers = new LinkedHashMap<>();
@@ -128,7 +134,7 @@ public class ViewDataService {
             throw new IllegalStateException("EntityProvider not found for ViewNode '" + viewNodeCode + "'");
         }
 
-        Class<?> entityClass = resolveClass(provider.getEntityType().getFqcn());
+        Class<?> entityClass = resolveClass(provider.getEntityType());
         Object entity = entityManager.find(entityClass, entityId);
         if (entity == null) {
             throw new IllegalArgumentException("Entity not found: " + entityClass.getSimpleName() + " id=" + entityId);
@@ -166,11 +172,8 @@ public class ViewDataService {
         return null;
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn, e);
-        }
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
+    private Class<?> resolveClass(DataFormEntityType entityType) {
+        return entityTypes.classOf(entityType.name());
     }
 }

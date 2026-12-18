@@ -18,6 +18,8 @@ import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 
 import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.expression.EditorEntityBuilder;
 import sciens.cyrodracs.expression.ExpressionContext;
 
@@ -35,8 +37,12 @@ public class EntitySelectService {
     private final FilterExecutor filterExecutor;
     private final EditorEntityBuilder editorEntityBuilder;
 
+    private final EntityTypeRegistry entityTypes;
+
     public EntitySelectService(AppConfigStore appConfigStore, EntityManager entityManager,
-                               FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder) {
+                               FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder,
+                               EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -96,7 +102,7 @@ public class EntitySelectService {
             throw new IllegalStateException("EntityRenderer '" + rendererCode + "' has no template");
         }
 
-        Class<?> entityClass = resolveClass(provider.getEntityType().getFqcn());
+        Class<?> entityClass = resolveClass(provider.getEntityType());
         FilterNode search = searchFilter(renderer, term);
 
         FilterExecutor.PagedResult paged;
@@ -107,7 +113,7 @@ public class EntitySelectService {
             }
             // A form without entity (a demo form) has no editor record
             Class<?> editorEntityClass = dataForm.getEntity() == null ? null
-                    : resolveClass(dataForm.getEntity().getFqcn());
+                    : resolveClass(dataForm.getEntity());
             Object editorEntity = null;
             if (editorEntityClass == null) {
                 // nothing to build
@@ -195,7 +201,7 @@ public class EntitySelectService {
         if (renderer == null || renderer.getTemplate() == null || renderer.getTemplate().isEmpty()) {
             throw new IllegalArgumentException("EntityRenderer not found or without template: " + rendererCode);
         }
-        Class<?> entityClass = resolveClass(provider.getEntityType().getFqcn());
+        Class<?> entityClass = resolveClass(provider.getEntityType());
         Object entity = entityManager.find(entityClass, id);
         if (entity == null) return java.util.Optional.empty();
         return java.util.Optional.of(Mustache.compiler().compile(renderer.getTemplate())
@@ -254,11 +260,8 @@ public class EntitySelectService {
         }
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn, e);
-        }
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
+    private Class<?> resolveClass(DataFormEntityType entityType) {
+        return entityTypes.classOf(entityType.name());
     }
 }

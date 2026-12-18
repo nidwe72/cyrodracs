@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ListFilterAndSortTest {
 
     @Autowired ViewDataService viewData;
+    @Autowired FilterExecutor filterExecutor;
 
     @Test
     void percentAndUnderscoreArePlainText() {
@@ -67,7 +68,7 @@ class ListFilterAndSortTest {
         plain.setField("name");
         plain.setDirection(SortDirection.ASC);
 
-        List<SortField> result = FilterExecutor.sortByShownText(List.of(user, plain),
+        List<SortField> result = filterExecutor.sortByShownText(List.of(user, plain),
                 List.of(producer, name), Map.of("r", renderer));
         assertEquals("producer.name", result.get(0).getField());
         assertEquals(SortDirection.DESC, result.get(0).getDirection());

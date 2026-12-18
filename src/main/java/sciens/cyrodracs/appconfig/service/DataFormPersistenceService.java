@@ -20,6 +20,7 @@ import sciens.cyrodracs.appconfig.FilterOperator;
 import sciens.cyrodracs.appconfig.ParentLink;
 import sciens.cyrodracs.appconfig.PendingChild;
 import sciens.cyrodracs.appconfig.ValidityResult;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.value.InvalidValueException;
 import sciens.cyrodracs.expression.ValidityOutcome;
 import sciens.cyrodracs.expression.ExpressionContext;
@@ -53,9 +54,13 @@ public class DataFormPersistenceService {
     private final GridSurfaceResolver gridSurfaces;
     private final GridRowCounter gridRowCounter;
 
+    private final EntityTypeRegistry entityTypes;
+
     public DataFormPersistenceService(AppConfigStore appConfigStore, EntityManager entityManager,
                                       FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
-                                      GridSurfaceResolver gridSurfaces, GridRowCounter gridRowCounter) {
+                                      GridSurfaceResolver gridSurfaces, GridRowCounter gridRowCounter,
+                                      EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.gridSurfaces = gridSurfaces;
         this.gridRowCounter = gridRowCounter;
         this.appConfigStore = appConfigStore;
@@ -480,11 +485,7 @@ public class DataFormPersistenceService {
         if (form.getEntity() == null) {
             throw new IllegalStateException("DataForm '" + form.getCode() + "' has no entity type configured");
         }
-        try {
-            return Class.forName(form.getEntity().getFqcn());
-        } catch (ClassNotFoundException e) {
-            throw new RuntimeException("Entity class not found: " + form.getEntity().getFqcn(), e);
-        }
+        return entityTypes.classOf(form.getEntity().name());
     }
 
     private void applyValues(Object entity, DataForm form, Map<String, Object> values) {
@@ -621,12 +622,8 @@ public class DataFormPersistenceService {
             context.put("editor", entity);
             context.put("formState", formState(values));
 
-            Class<?> providerEntityClass;
-            try {
-                providerEntityClass = Class.forName(provider.getEntityType().getFqcn());
-            } catch (ClassNotFoundException e) {
-                continue;
-            }
+            if (!entityTypes.contains(provider.getEntityType().name())) continue;
+            Class<?> providerEntityClass = entityTypes.classOf(provider.getEntityType().name());
 
             FilterNode isSelected = new FilterNode();
             isSelected.setType(FilterNodeType.COMPARISON);

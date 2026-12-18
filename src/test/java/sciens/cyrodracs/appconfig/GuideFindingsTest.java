@@ -42,6 +42,7 @@ class GuideFindingsTest {
     @Autowired DataFormEvaluationService evaluation;
     @Autowired ExecutionGraphQlService graphQl;
     @Autowired TransactionTemplate tx;
+    @Autowired FilterExecutor filterExecutor;
 
     private final List<Runnable> undo = new ArrayList<>();
 
@@ -142,7 +143,7 @@ class GuideFindingsTest {
         renderer.setEntityType(DataFormEntityType.CAMERA_LENS_MOUNT);
         renderer.setTemplate("{{name}} ({{producer.company.name}}){{#name}}{{noSuch}}{{/name}}{{name}}");
         assertEquals(List.of("name", "producer.company.name"),
-                FilterExecutor.shownTextSortFields(renderer).stream().map(SortField::getField).toList());
+                filterExecutor.shownTextSortFields(renderer).stream().map(SortField::getField).toList());
     }
 
     @Test

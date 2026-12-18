@@ -34,6 +34,8 @@ import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.ViewNode;
 import sciens.cyrodracs.appconfig.ViewNodeType;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.expression.ExpressionContext;
 
 import java.util.ArrayList;
@@ -74,10 +76,14 @@ public class PickerCandidatesService {
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
 
+    private final EntityTypeRegistry entityTypes;
+
     public PickerCandidatesService(AppConfigStore appConfigStore,
                                    EntityManager entityManager,
                                    FilterExecutor filterExecutor,
-                                   GridSurfaceResolver gridSurfaces) {
+                                   GridSurfaceResolver gridSurfaces,
+                                   EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -166,7 +172,7 @@ public class PickerCandidatesService {
         // only for ENTITY_REF columns (CF1.2). The frontend reads the column's
         // filterType from columnFilterMetadata and MUST NOT issue a picker request
         // for any other type. A failure here signals a client-side defect.
-        Class<?> sourceEntityClass = resolveClass(surface.provider.getEntityType().getFqcn());
+        Class<?> sourceEntityClass = resolveClass(surface.provider.getEntityType());
         Metamodel metamodel = entityManager.getMetamodel();
         Class<?> targetEntityClass = resolveTargetEntity(sourceEntityClass, columnKey, metamodel);
 
@@ -443,7 +449,7 @@ public class PickerCandidatesService {
 
         DataForm form = config.getDataForms().get(dataFormCode);
         if (form == null || form.getEntity() == null) return context;
-        Class<?> editorEntityClass = resolveClass(form.getEntity().getFqcn());
+        Class<?> editorEntityClass = resolveClass(form.getEntity());
         Object editorEntity = entityManager.find(editorEntityClass, editorEntityId);
         context.put("editor", editorEntity);
         return context;
@@ -598,11 +604,8 @@ public class PickerCandidatesService {
         return null;
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn, e);
-        }
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
+    private Class<?> resolveClass(DataFormEntityType entityType) {
+        return entityTypes.classOf(entityType.name());
     }
 }

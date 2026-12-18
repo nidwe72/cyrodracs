@@ -7,6 +7,7 @@ import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormElement;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.camera.CameraLensMount2CameraProducer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,6 +18,7 @@ class GridSurfaceResolverTest {
 
     @Autowired GridSurfaceResolver resolver;
     @Autowired AppConfigStore store;
+    @Autowired EntityTypeRegistry entityTypes;
 
     @Test
     void theProducersMountTableShowsMappingsThroughItsProvider() {
@@ -43,10 +45,10 @@ class GridSurfaceResolverTest {
         AppConfig config = store.getAppConfig();
         DataForm form = config.getDataForms().get("cameraProducer");
         DataFormElement grid = form.getElements().get("lensMountMappings");
-        assertNotNull(GridSurfaceResolver.resolveOrNull(config, form, grid));
+        assertNotNull(GridSurfaceResolver.resolveOrNull(config, form, grid, entityTypes));
 
         DataFormElement noProvider = new DataFormElement();
         noProvider.setCode("withoutProvider");
-        assertNull(GridSurfaceResolver.resolveOrNull(config, form, noProvider));
+        assertNull(GridSurfaceResolver.resolveOrNull(config, form, noProvider, entityTypes));
     }
 }

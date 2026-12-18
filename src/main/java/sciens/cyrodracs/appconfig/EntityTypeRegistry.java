@@ -23,8 +23,8 @@ import java.util.TreeMap;
  * storage, users) are not entity types.
  *
  * <p>Until phase S2c the enum {@link DataFormEntityType} lists the same
- * types; {@code EntityTypeRegistryTest} keeps both identical. Nothing uses
- * the registry yet (S2a2 switches the framework code to it).
+ * types; {@code EntityTypeRegistryTest} keeps both identical. Since S2a2 the
+ * framework code finds entity classes only here, never by class name.
  */
 @Component
 public class EntityTypeRegistry {
@@ -100,6 +100,11 @@ public class EntityTypeRegistry {
 
     public boolean contains(String name) {
         return name != null && classByName.containsKey(name);
+    }
+
+    /** True when the class is one of the entity types. */
+    public boolean isEntityType(Class<?> type) {
+        return type != null && nameByClass.containsKey(type);
     }
 
     /** The entity class of a name; fails for an unknown name. */

@@ -27,8 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 class PendingDotPathResolverServiceTest {
 
-    private static final String ROW_ENTITY_TYPE =
-            "sciens.cyrodracs.camera.CameraLensMount2CameraProducer";
+    private static final String ROW_ENTITY_TYPE = "CAMERA_LENS_MOUNT_2_CAMERA_PRODUCER";
 
     @Autowired PendingDotPathResolverService service;
     @Autowired AppConfigStore appConfigStore;

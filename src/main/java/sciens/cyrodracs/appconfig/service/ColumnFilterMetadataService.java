@@ -19,6 +19,8 @@ import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.ViewNode;
 import sciens.cyrodracs.appconfig.ViewNodeType;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.DataFormEntityType;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -45,8 +47,12 @@ public class ColumnFilterMetadataService {
     private final AppConfigStore appConfigStore;
     private final EntityManager entityManager;
 
+    private final EntityTypeRegistry entityTypes;
+
     public ColumnFilterMetadataService(AppConfigStore appConfigStore, EntityManager entityManager,
-                                       GridSurfaceResolver gridSurfaces) {
+                                       GridSurfaceResolver gridSurfaces,
+                                       EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -73,7 +79,7 @@ public class ColumnFilterMetadataService {
                 ? resolveFromViewNode(config, viewNodeCode)
                 : resolveFromGrid(config, dataFormCode, elementCode);
 
-        Class<?> entityClass = resolveClass(resolved.provider.getEntityType().getFqcn());
+        Class<?> entityClass = resolveClass(resolved.provider.getEntityType());
         Metamodel metamodel = entityManager.getMetamodel();
 
         List<ColumnFilterMeta> metas = new ArrayList<>();
@@ -227,11 +233,8 @@ public class ColumnFilterMetadataService {
         return null;
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn, e);
-        }
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
+    private Class<?> resolveClass(DataFormEntityType entityType) {
+        return entityTypes.classOf(entityType.name());
     }
 }

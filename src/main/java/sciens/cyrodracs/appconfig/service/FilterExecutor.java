@@ -10,6 +10,7 @@ import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.SortDirection;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.expression.ExpressionContext;
 import sciens.cyrodracs.expression.ExpressionResolver;
 
@@ -31,7 +32,11 @@ public class FilterExecutor {
     private final EntityManager entityManager;
     private ExpressionResolver expressionResolver;
 
-    public FilterExecutor(EntityManager entityManager) {
+    private final EntityTypeRegistry entityTypes;
+
+    public FilterExecutor(EntityManager entityManager,
+                          EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.entityManager = entityManager;
     }
 
@@ -339,8 +344,8 @@ public class FilterExecutor {
      * renderer's directions. Other sort fields stay as they are; a column
      * without renderer sort fields still sorts by the related record's id.
      */
-    public static List<SortField> sortByShownText(List<SortField> userSort, List<TableColumn> columns,
-                                                  java.util.Map<String, EntityRenderer> renderers) {
+    public List<SortField> sortByShownText(List<SortField> userSort, List<TableColumn> columns,
+                                           java.util.Map<String, EntityRenderer> renderers) {
         if (userSort == null || userSort.isEmpty()) return userSort;
         List<SortField> result = new ArrayList<>();
         for (SortField sort : userSort) {
@@ -377,7 +382,7 @@ public class FilterExecutor {
      * appear ({@code {{name}} ({{producer.company.name}})} → name, producer.company.name;
      * section tags such as {@code {{#x}}} are skipped), ascending.
      */
-    public static List<SortField> shownTextSortFields(EntityRenderer renderer) {
+    public List<SortField> shownTextSortFields(EntityRenderer renderer) {
         if (renderer.getSortFields() != null && !renderer.getSortFields().isEmpty()) {
             return renderer.getSortFields();
         }
@@ -385,13 +390,9 @@ public class FilterExecutor {
         if (renderer.getTemplate() == null) return fields;
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         java.util.regex.Matcher m = TEMPLATE_VARIABLE.matcher(renderer.getTemplate());
-        Class<?> entity = null;
-        try {
-            if (renderer.getEntityType() != null) entity = Class.forName(renderer.getEntityType().getFqcn());
-        } catch (ClassNotFoundException ignored) {
-            // no fallback without a known entity class
-        }
-        if (entity == null) return fields;
+        // no fallback without a known entity class
+        if (renderer.getEntityType() == null || !entityTypes.contains(renderer.getEntityType().name())) return fields;
+        Class<?> entity = entityTypes.classOf(renderer.getEntityType().name());
         while (m.find()) {
             if (!seen.add(m.group(1)) || !isAttributePath(entity, m.group(1))) continue;
             SortField f = new SortField();

@@ -7,6 +7,8 @@ import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.EntityProvider;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.FilterOperator;
@@ -29,9 +31,11 @@ import sciens.cyrodracs.appconfig.FilterOperator;
 public class GridSurfaceResolver {
 
     private final AppConfigStore appConfigStore;
+    private final EntityTypeRegistry entityTypes;
 
-    public GridSurfaceResolver(AppConfigStore appConfigStore) {
+    public GridSurfaceResolver(AppConfigStore appConfigStore, EntityTypeRegistry entityTypes) {
         this.appConfigStore = appConfigStore;
+        this.entityTypes = entityTypes;
     }
 
     /**
@@ -106,11 +110,7 @@ public class GridSurfaceResolver {
             throw new IllegalStateException("GRID element '" + elementCode
                     + "' has neither entityProviderRef nor a dataFormRef with an entity");
         }
-        String fqcn = provider.getEntityType().getFqcn();
-        Class<?> entityClass = classOrNull(fqcn);
-        if (entityClass == null) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn);
-        }
+        Class<?> entityClass = entityTypes.classOf(provider.getEntityType().name());
         return new GridSurface(form, element, entityClass, provider, false);
     }
 
@@ -118,12 +118,14 @@ public class GridSurfaceResolver {
      * The surface of a GRID element, or null when the configuration does not
      * say which entities it shows (for the config check, which reports that
      * case itself instead of failing). Static: the config check runs while
-     * the configuration is being loaded and must not depend on the store.
+     * the configuration is being loaded and must not depend on the store;
+     * the caller passes the entity-type registry.
      */
-    public static GridSurface resolveOrNull(AppConfig config, DataForm form, DataFormElement element) {
+    public static GridSurface resolveOrNull(AppConfig config, DataForm form, DataFormElement element,
+                                            EntityTypeRegistry entityTypes) {
         EntityProvider provider = effectiveProvider(config, element);
         if (provider == null) return null;
-        Class<?> entityClass = classOrNull(provider.getEntityType().getFqcn());
+        Class<?> entityClass = classOrNull(entityTypes, provider.getEntityType());
         if (entityClass == null) return null;
         return new GridSurface(form, element, entityClass, provider, false);
     }
@@ -147,11 +149,7 @@ public class GridSurfaceResolver {
         return plain;
     }
 
-    private static Class<?> classOrNull(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            return null;
-        }
+    private static Class<?> classOrNull(EntityTypeRegistry entityTypes, DataFormEntityType entityType) {
+        return entityTypes.contains(entityType.name()) ? entityTypes.classOf(entityType.name()) : null;
     }
 }

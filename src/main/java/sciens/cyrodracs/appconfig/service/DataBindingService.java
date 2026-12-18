@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import sciens.cyrodracs.appconfig.BindingCompletion;
 import sciens.cyrodracs.appconfig.BindingProposalResponse;
 import sciens.cyrodracs.appconfig.DataFormEntityType;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -40,7 +41,11 @@ public class DataBindingService {
             Map.entry(LocalTime.class, "TIME_PICKER")
     );
 
-    public DataBindingService(EntityManager entityManager) {
+    private final EntityTypeRegistry entityTypes;
+
+    public DataBindingService(EntityManager entityManager,
+                              EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.entityManager = entityManager;
     }
 
@@ -83,25 +88,16 @@ public class DataBindingService {
     }
 
     /**
-     * Finds the DataFormEntityType enum name whose FQCN matches the given class.
-     * Returns null if no match found.
+     * The entity type name of a class, from the {@link EntityTypeRegistry};
+     * null when the class is not an entity type.
      */
     private String resolveEntityTypeName(Class<?> javaType) {
-        String fqcn = javaType.getName();
-        for (DataFormEntityType et : DataFormEntityType.values()) {
-            if (et.getFqcn().equals(fqcn)) {
-                return et.name();
-            }
-        }
-        return null;
+        return entityTypes.isEntityType(javaType) ? entityTypes.nameOf(javaType) : null;
     }
 
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
     private Class<?> resolveClass(DataFormEntityType entityType) {
-        try {
-            return Class.forName(entityType.getFqcn());
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + entityType.getFqcn(), e);
-        }
+        return entityTypes.classOf(entityType.name());
     }
 
     /**

@@ -22,13 +22,17 @@ public class DataFormEvaluationService {
     private final ColumnRenderer columnRenderer;
     private final GridRowCounter gridRowCounter;
 
+    private final EntityTypeRegistry entityTypes;
+
     public DataFormEvaluationService(AppConfigStore appConfigStore,
                                      ExpressionResolver expressionResolver,
                                      EntitySelectService entitySelectService,
                                      EditorEntityBuilder editorEntityBuilder,
                                      EntityManager entityManager,
                                      ColumnRenderer columnRenderer,
-                                     GridRowCounter gridRowCounter) {
+                                     GridRowCounter gridRowCounter,
+                                     EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.columnRenderer = columnRenderer;
         this.gridRowCounter = gridRowCounter;
         this.appConfigStore = appConfigStore;
@@ -83,7 +87,7 @@ public class DataFormEvaluationService {
         // Build editor entity from formState (same as EntitySelectService)
         Object editorEntity = null;
         if (form.getEntity() != null) {
-            Class<?> editorEntityClass = resolveClass(form.getEntity().getFqcn());
+            Class<?> editorEntityClass = resolveClass(form.getEntity());
             if (formState != null && !formState.isEmpty()) {
                 editorEntity = editorEntityBuilder.buildFromFormState(
                         editorEntityClass, entityId, formState);
@@ -116,7 +120,7 @@ public class DataFormEvaluationService {
             // the form values make it
             if (el.getEditabilityRule() != null && el.getEditabilityRule().getExpressionRef() != null) {
                 if (storedEditor == null && entityId != null && form.getEntity() != null) {
-                    storedEditor = entityManager.find(resolveClass(form.getEntity().getFqcn()), entityId);
+                    storedEditor = entityManager.find(resolveClass(form.getEntity()), entityId);
                     storedCtx.put("editor", storedEditor);
                 }
                 Boolean editable = expressionResolver.resolveBoolean(
@@ -193,7 +197,7 @@ public class DataFormEvaluationService {
             try { return Long.valueOf(sent.trim()); } catch (NumberFormatException e) { return null; }
         }
         if (entityId == null || form.getEntity() == null) return null;
-        Object stored = entityManager.find(resolveClass(form.getEntity().getFqcn()), entityId);
+        Object stored = entityManager.find(resolveClass(form.getEntity()), entityId);
         if (stored == null) return null;
         Object related = columnRenderer.resolveValue(stored, el.bindingPath());
         if (related == null) return null;
@@ -249,11 +253,8 @@ public class DataFormEvaluationService {
         return result;
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Entity class not found: " + fqcn, e);
-        }
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
+    private Class<?> resolveClass(DataFormEntityType entityType) {
+        return entityTypes.classOf(entityType.name());
     }
 }

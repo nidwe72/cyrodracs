@@ -25,10 +25,14 @@ public class GridDataService {
     private final ColumnRenderer columnRenderer;
     private final ReferenceGuard referenceGuard;
 
+    private final EntityTypeRegistry entityTypes;
+
     public GridDataService(AppConfigStore appConfigStore, EntityManager entityManager,
                            FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder,
                            ColumnRenderer columnRenderer, ReferenceGuard referenceGuard,
-                           GridSurfaceResolver gridSurfaces) {
+                           GridSurfaceResolver gridSurfaces,
+                           EntityTypeRegistry entityTypes) {
+        this.entityTypes = entityTypes;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -76,7 +80,7 @@ public class GridDataService {
         EntityProvider provider = surface.provider();
 
         // Build transient editor entity from form state
-        Class<?> editorEntityClass = resolveClass(dataForm.getEntity().getFqcn());
+        Class<?> editorEntityClass = resolveClass(dataForm.getEntity());
         Object editorEntity = null;
         if (entityId != null && formState != null && !formState.isEmpty()) {
             editorEntity = editorEntityBuilder.buildFromFormState(editorEntityClass, entityId, formState);
@@ -94,7 +98,7 @@ public class GridDataService {
         int offset = page * pageSize;
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
                 provider, gridEntityClass, offset, pageSize, context, userFilter,
-                FilterExecutor.sortByShownText(userSort, element.getTableColumns(), config.getEntityRenderers()));
+                filterExecutor.sortByShownText(userSort, element.getTableColumns(), config.getEntityRenderers()));
 
         // Baseline count for the row-count badge (gridElement.md G1.6.9).
         // When userFilter is null, baseline equals totalCount (no second query
@@ -149,8 +153,8 @@ public class GridDataService {
         entityManager.remove(entity);
     }
 
-    private Class<?> resolveClass(String fqcn) {
-        try { return Class.forName(fqcn); }
-        catch (ClassNotFoundException e) { throw new IllegalArgumentException("Entity class not found: " + fqcn, e); }
+    /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
+    private Class<?> resolveClass(DataFormEntityType entityType) {
+        return entityTypes.classOf(entityType.name());
     }
 }
