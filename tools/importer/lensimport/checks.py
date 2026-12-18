@@ -28,7 +28,7 @@ from .store import (COLUMN_DEFAULTS, FILTER_TABLE, FOCUS_DRIVE_TABLE, HOOD_TABLE
                     write_model_relation, write_source, create_company, has_table, model_builder_exists,
                     short_company_name, write_brand, write_brand_ownership, write_company_relation,
                     write_model_builder, SHUTTER_OPTION_TABLE, SHUTTER_PRODUCER_TABLE, SHUTTER_SIZE_TABLE,
-                    SHUTTER_TABLE, UNKNOWN_SHUTTER_SIZE)
+                    SHUTTER_TABLE, UNKNOWN_SHUTTER_SIZE, DIRECTED_RELATION_KINDS, place_company_relation)
 
 WRITERS = {'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
@@ -1193,6 +1193,9 @@ class Importer:
         record certainty and `sources` are not stored (no field; B12)."""
         f, bf, mf = 'companies.yaml', 'brands.yaml', 'lens_model.yaml'
         changes = defaultdict(int)
+        # export v2 (B6b): `relation_direction` says the record holding a relation is the acting party
+        v2 = bool((self.files.get(f) or {}).get('relation_direction'))
+        touched = set()
         export_new = {r['key']: r for r in self.records(f) if r.get('new') and key_kind(r.get('key')) == 'company'}
         export_brands = {r['key'] for r in self.records(bf) if key_kind(r.get('key')) == 'brand'}
         created = set()
@@ -1318,8 +1321,18 @@ class Importer:
             for rel in r.get('relations') or []:
                 start, end = relation_years(rel)
                 other = ensure_company(relation_target(rel))
-                state = write_company_relation(self.conn, cid, other, rel['kind'], start, end,
-                                               rel.get('certainty') or 'UNKNOWN', rel.get('note'))
+                if v2:
+                    state, rid = place_company_relation(self.conn, cid, other, rel['kind'], start, end,
+                                                        rel.get('certainty') or 'UNKNOWN', rel.get('note'),
+                                                        rel['kind'] in DIRECTED_RELATION_KINDS)
+                    touched.add(rid)
+                    if state in ('direction set', 'turned round'):
+                        wrote = True
+                        changes[f'relation {state}' + ('' if rel['kind'] in DIRECTED_RELATION_KINDS
+                                                       else ' (no direction)')] += 1
+                else:
+                    state = write_company_relation(self.conn, cid, other, rel['kind'], start, end,
+                                                   rel.get('certainty') or 'UNKNOWN', rel.get('note'))
                 if state == 'stored':
                     wrote = True
                     changes[f'relation {rel["kind"]}'] += 1
@@ -1355,6 +1368,8 @@ class Importer:
                 return f'key {key!r} is not brand:'
             if not r.get('name') or len(r['name']) > 255:
                 return 'brand without a name, or a name longer than 255 characters'
+            if r.get('note') and len(r['note']) > 1000:
+                return 'brand note longer than 1000 characters'
             for o in r.get('ownerships') or []:
                 if not company_ok(o.get('company')):
                     self._ref('B6', bf, key, 'ownership company', o.get('company'))
@@ -1372,7 +1387,7 @@ class Importer:
             return None
 
         def store_brand(phase, part, r):
-            bid, state = write_brand(self.conn, r['key'], r['name'])
+            bid, state = write_brand(self.conn, r['key'], r['name'], r.get('note'))
             if state == 'conflict':
                 self.review.skip(phase, part, r['key'], 'already in photracs with another name: not overwritten')
                 return
@@ -1486,7 +1501,12 @@ class Importer:
                     raise ValueError(f'B6 cannot write: table {table} is missing (apply the B6 schema first)')
             if self.db.ids.get('brand') is None:
                 self.db.ids['brand'] = {}
+        if write and v2 and 'directed' not in [r[1] for r in self.conn.execute(
+                f'PRAGMA table_info({COMPANY_RELATION_TABLE})')]:
+            raise ValueError('B6 cannot write the export v2: company_relation has no column directed (B6b)')
         self._each('B6', f, 'record', company, store_company if write else None)
+        if write and v2:
+            self._relations_not_in_v2(f, touched, changes)
         self._each('B6', bf, 'record', brand, store_brand if write else None)
         self._each('B6', mf, 'record', producer, store_model if write else None)
         for sk in (self.files.get(f) or {}).get('skipped') or []:
@@ -1499,6 +1519,43 @@ class Importer:
                                                             'enter by hand)')
         if changes:
             self.review.note('B6', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
+
+    def _relations_not_in_v2(self, f, touched, changes):
+        """B6b: a photracs relation the export v2 does not hold. When the v2 holds
+        the same relation the other way round (kind and start year equal), the
+        two were one relation stored from both sides in v1 ("identical
+        duplicates were dropped"): the row is removed and its note, when it
+        differs, appended to the note of the one kept. Any other is listed and
+        kept (never deleted)."""
+        for rid, cid, oid, kind, start, note in self.conn.execute(
+                f"""SELECT id, company_id, other_company_id, kind, from_year, note FROM {COMPANY_RELATION_TABLE}
+                    ORDER BY id""").fetchall():
+            if rid in touched:
+                continue
+            twin = self.conn.execute(f"""SELECT id, note FROM {COMPANY_RELATION_TABLE} WHERE company_id = ?
+                                         AND other_company_id = ? AND kind = ? AND from_year IS ?""",
+                                     (oid, cid, kind, start)).fetchone()
+            ck = self.conn.execute('SELECT source_key FROM photo_equipment_company WHERE id = ?', (cid,)).fetchone()[0]
+            ok = self.conn.execute('SELECT source_key FROM photo_equipment_company WHERE id = ?', (oid,)).fetchone()[0]
+            if twin is not None and twin[0] in touched:
+                kept = twin[1] or ''
+                if note and note not in kept:
+                    merged = f'{kept} · {note}' if kept else note
+                    if len(merged) > 1000:
+                        self.review.note('B6', f, CONFLICT, f'{ck} -> {ok}',
+                                         f'relation {rid} {kind} {start}: the other side {twin[0]} holds it, but the '
+                                         f'two notes do not fit into one: kept')
+                        continue
+                    self.conn.execute(f'UPDATE {COMPANY_RELATION_TABLE} SET note = ? WHERE id = ?', (merged, twin[0]))
+                    changes['relation note of a removed duplicate appended'] += 1
+                self.conn.execute(f'DELETE FROM {COMPANY_RELATION_TABLE} WHERE id = ?', (rid,))
+                changes['relation stored from both sides in v1: duplicate removed'] += 1
+                self.review.note('B6', f, INFO, f'{ck} -> {ok}',
+                                 f'relation {rid} {kind} {start} is relation {twin[0]} seen from the other side '
+                                 f'(export v2 dropped the duplicate): removed, its note kept on {twin[0]}')
+            else:
+                self.review.note('B6', f, MISSING, f'{ck} -> {ok}',
+                                 f'relation {rid} {kind} {start} is not in the export v2: kept, direction not set')
 
     def _full_name(self, key):
         cid = self.db.id(key)

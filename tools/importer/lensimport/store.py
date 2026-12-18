@@ -439,12 +439,46 @@ def write_company_relation(conn, company_id, other_id, kind, from_year, to_year,
     return 'stored'
 
 
-def write_brand(conn, key, name):
-    """(brand id, 'stored' | 'same' | 'conflict')."""
+# B6b: the direction of a company relation (export v2, `relation_direction`): the record holding a
+# relation is the acting party; these kinds are directed, MERGER and PARTNER are not (L18.33, RD2).
+DIRECTED_RELATION_KINDS = ('TAKEOVER', 'SPIN_OFF', 'CONTRACT', 'DISTRIBUTION', 'RENAME')
+
+
+def place_company_relation(conn, company_id, other_id, kind, from_year, to_year, certainty, note, directed):
+    """B6b: one relation of the export v2 with its direction. The same relation
+    stored the same way round gets `directed`; stored the other way round
+    (B6 kept the v1 holder, decision of the B6 note) it is turned round
+    (company and other company swapped, id kept) and gets `directed`; else it
+    is added. Returns (state, id): 'same' | 'direction set' | 'turned round' |
+    'stored'."""
+    row = conn.execute(f"""SELECT id, directed FROM {COMPANY_RELATION_TABLE} WHERE company_id = ?
+                           AND other_company_id = ? AND kind = ? AND from_year IS ?""",
+                       (company_id, other_id, kind, from_year)).fetchone()
+    if row is not None:
+        if bool(row[1]) == bool(directed):
+            return 'same', row[0]
+        conn.execute(f'UPDATE {COMPANY_RELATION_TABLE} SET directed = ? WHERE id = ?', (int(bool(directed)), row[0]))
+        return 'direction set', row[0]
+    row = conn.execute(f"""SELECT id FROM {COMPANY_RELATION_TABLE} WHERE company_id = ? AND other_company_id = ?
+                           AND kind = ? AND from_year IS ?""", (other_id, company_id, kind, from_year)).fetchone()
+    if row is not None:
+        conn.execute(f"""UPDATE {COMPANY_RELATION_TABLE} SET company_id = ?, other_company_id = ?, directed = ?
+                         WHERE id = ?""", (company_id, other_id, int(bool(directed)), row[0]))
+        return 'turned round', row[0]
+    rid = conn.execute(f"""INSERT INTO {COMPANY_RELATION_TABLE} (company_id, other_company_id, kind, from_year,
+                           to_year, certainty, note, directed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (company_id, other_id, kind, from_year, to_year, certainty, note,
+                        int(bool(directed)))).lastrowid
+    return 'stored', rid
+
+
+def write_brand(conn, key, name, note=None):
+    """(brand id, 'stored' | 'same' | 'conflict'); the note (export v2) only on a new brand."""
     row = conn.execute(f'SELECT id, name FROM {BRAND_TABLE} WHERE source_key = ?', (key,)).fetchone()
     if row is not None:
         return row[0], 'same' if row[1] == name else 'conflict'
-    return conn.execute(f'INSERT INTO {BRAND_TABLE} (name, source_key) VALUES (?, ?)', (name, key)).lastrowid, 'stored'
+    return conn.execute(f'INSERT INTO {BRAND_TABLE} (name, note, source_key) VALUES (?, ?, ?)',
+                        (name, note, key)).lastrowid, 'stored'
 
 
 def write_brand_ownership(conn, brand_id, company_id, kind, from_year, to_year, certainty, note):

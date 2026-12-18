@@ -73,8 +73,8 @@ class LensCompaniesAndBrandsTest {
 
     @Test
     void theNewCompaniesArrivedWithTheirNameHistory() {
-        assertEquals(449, count("select count(c) from PhotoEquipmentCompany c"));
-        assertEquals(861, count("select count(n) from CompanyName n"));
+        assertEquals(454, count("select count(c) from PhotoEquipmentCompany c"), "+ 5 of the export v2 (B6b, V0054)");
+        assertEquals(867, count("select count(n) from CompanyName n"));
         assertEquals(0, count("select count(c) from PhotoEquipmentCompany c where c.sourceKey is null and c.id > 326"));
         tx.executeWithoutResult(s -> {
             PhotoEquipmentCompany adox = em.find(PhotoEquipmentCompany.class, id("PhotoEquipmentCompany", "maker:adox"));
@@ -92,17 +92,20 @@ class LensCompaniesAndBrandsTest {
 
     @Test
     void theCompanyRelationsAndTheRareKindsArrived() {
-        assertEquals(312, count("select count(r) from CompanyRelation r"));
-        assertEquals(134, count("select count(r) from CompanyRelation r where r.kind = sciens.cyrodracs.camera.CompanyRelationKind.CONTRACT"));
-        assertEquals(61, count("select count(r) from CompanyRelation r where r.kind = sciens.cyrodracs.camera.CompanyRelationKind.TAKEOVER"));
+        // B6b (V0054, export v2): + 6 rebadging CONTRACTs, - 5 relations v1 held from both sides
+        assertEquals(313, count("select count(r) from CompanyRelation r"));
+        assertEquals(138, count("select count(r) from CompanyRelation r where r.kind = sciens.cyrodracs.camera.CompanyRelationKind.CONTRACT"));
+        assertEquals(58, count("select count(r) from CompanyRelation r where r.kind = sciens.cyrodracs.camera.CompanyRelationKind.TAKEOVER"));
         assertEquals(11, count("select count(r) from CompanyRelation r where r.kind = sciens.cyrodracs.camera.CompanyRelationKind.SPIN_OFF"));
         assertEquals(0, count("select count(r) from CompanyRelation r where r.company = r.otherCompany"));
         assertEquals(43, count("select count(c) from PhotoEquipmentCompany c where c.note is not null"));
         tx.executeWithoutResult(s -> {
-            CompanyRelation hanimex = em.createQuery("select r from CompanyRelation r where r.company.sourceKey = :k "
-                    + "and r.otherCompany.sourceKey = 'maker:hanimex'", CompanyRelation.class)
+            // turned round by the export v2 (B6b, V0054): the buyer acts
+            CompanyRelation hanimex = em.createQuery("select r from CompanyRelation r where r.otherCompany.sourceKey = :k "
+                    + "and r.company.sourceKey = 'maker:hanimex'", CompanyRelation.class)
                     .setParameter("k", VIVITAR).getSingleResult();
             assertEquals(CompanyRelationKind.TAKEOVER, hanimex.getKind());
+            assertTrue(hanimex.getDirected());
             assertEquals(1985, hanimex.getFromYear());
             assertEquals(Certainty.PROBABLE, hanimex.getCertainty());
             assertEquals("Hanimex Group buys Vivitar", hanimex.getNote());
@@ -113,9 +116,46 @@ class LensCompaniesAndBrandsTest {
     }
 
     @Test
-    void voigtlaenderIsTheOneBrandAndTheTradeBrandsStayCompanies() {
-        assertEquals(1, count("select count(b) from Brand b"));
-        assertEquals(3, count("select count(o) from BrandOwnership o"));
+    void theRelationsHaveTheirDirection() {
+        // B6b (V0054, export v2): the company acts on the other company for these kinds, none for MERGER / PARTNER
+        assertEquals(223, count("select count(r) from CompanyRelation r where r.directed = true"));
+        assertEquals(0, count("select count(r) from CompanyRelation r where r.directed = true and r.kind in "
+                + "(sciens.cyrodracs.camera.CompanyRelationKind.MERGER, sciens.cyrodracs.camera.CompanyRelationKind.PARTNER)"));
+        assertEquals(0, count("select count(r) from CompanyRelation r where r.directed = false and r.kind not in "
+                + "(sciens.cyrodracs.camera.CompanyRelationKind.MERGER, sciens.cyrodracs.camera.CompanyRelationKind.PARTNER)"));
+        // the rebadging relations, client -> builder
+        assertEquals(1, count("select count(r) from CompanyRelation r where r.company.sourceKey = 'maker:wittnauer' "
+                + "and r.otherCompany.sourceKey = 'maker:braun' and r.directed = true"));
+        assertEquals(2, count("select count(r) from CompanyRelation r where r.company.sourceKey = 'maker:kmart' "
+                + "and r.otherCompany.sourceKey in ('maker:ricoh', 'maker:petri') and r.directed = true"));
+        // v1 held Rollei / Voigtländer from both sides: one relation, Rollei takes over Voigtländer
+        assertEquals(1, count("select count(r) from CompanyRelation r where r.kind = "
+                + "sciens.cyrodracs.camera.CompanyRelationKind.TAKEOVER and r.fromYear = 1972 and "
+                + "'maker:voigtlaender' in (r.company.sourceKey, r.otherCompany.sourceKey)"));
+        assertEquals(1, count("select count(c) from PhotoEquipmentCompany c where c.sourceKey = 'maker:emil-busch'"),
+                "no record in the export v2, kept");
+    }
+
+    @Test
+    void theFiveBrandsWithTheirOwnersAndLicensees() {
+        assertEquals(5, count("select count(b) from Brand b"), "Voigtländer (B6) + Contax, Kodak, Miranda, Rollei (B6b)");
+        assertEquals(10, count("select count(o) from BrandOwnership o"));
+        tx.executeWithoutResult(s -> {
+            Brand contax = em.find(Brand.class, id("Brand", "brand:contax"));
+            List<BrandOwnership> owners = em.createQuery("select o from BrandOwnership o where o.brand = :b "
+                    + "order by o.id", BrandOwnership.class).setParameter("b", contax).getResultList();
+            assertEquals(List.of("maker:carl-zeiss-oberkochen", "maker:yashica"),
+                    owners.stream().map(o -> o.getCompany().getSourceKey()).toList());
+            assertEquals(List.of(BrandOwnershipKind.OWNER, BrandOwnershipKind.LICENCE),
+                    owners.stream().map(BrandOwnership::getKind).toList());
+            assertEquals(1983, owners.get(1).getToYear());
+            Brand miranda = em.find(Brand.class, id("Brand", "brand:miranda"));
+            assertTrue(miranda.getNote().contains("Cosina"), miranda.getNote());
+        });
+    }
+
+    @Test
+    void voigtlaenderIsABrandAndTheTradeBrandsStayCompanies() {
         assertEquals(0, count("select count(m) from CameraLensModel m where m.soldUnder is not null"));
         tx.executeWithoutResult(s -> {
             Brand b = em.find(Brand.class, id("Brand", "brand:voigtlaender"));
@@ -166,11 +206,13 @@ class LensCompaniesAndBrandsTest {
         assertEquals("companyRelationForm", e.get("relations").getDataFormRef());
         assertEquals("companyRelationForm", e.get("relationsTo").getDataFormRef());
         assertEquals("brandOwnershipForm", e.get("brandOwnerships").getDataFormRef());
-        assertEquals(List.of("Kind", "Other company", "From", "To", "Certainty", "Note"), headers(e.get("relations")));
-        assertEquals(List.of("Kind", "Company", "From", "To", "Certainty", "Note"), headers(e.get("relationsTo")));
+        assertEquals(List.of("Kind", "Other company", "Directed", "From", "To", "Certainty", "Note"),
+                headers(e.get("relations")), "Directed since B6b (V0055)");
+        assertEquals(List.of("Kind", "Company", "Directed", "From", "To", "Certainty", "Note"), headers(e.get("relationsTo")));
         assertEquals(List.of("Brand", "Kind", "From", "To", "Certainty", "Note"), headers(e.get("brandOwnerships")));
-        assertEquals(List.of("company", "kind", "otherCompany", "fromYear", "toYear", "certainty", "note"),
+        assertEquals(List.of("company", "kind", "otherCompany", "directed", "fromYear", "toYear", "certainty", "note"),
                 List.copyOf(form("companyRelationForm").getElements().keySet()));
+        assertEquals(DataFormElementType.CHECKBOX, form("companyRelationForm").getElements().get("directed").getType());
         long vivitar = id("PhotoEquipmentCompany", VIVITAR);
         assertEquals(5, grids.getGridData("companyForm", "relations", vivitar, Map.of(), 0, 50).totalCount());
         assertEquals(2, grids.getGridData("companyForm", "relationsTo", vivitar, Map.of(), 0, 50).totalCount());
@@ -181,8 +223,8 @@ class LensCompaniesAndBrandsTest {
     @Test
     void theBrandsListAndFormShowTheOwnerships() {
         ViewDataService.PagedResult page = viewData.getDataPaged("brands", 0, 50);
-        assertEquals(1, page.totalCount());
-        assertEquals("Voigtländer", page.items().get(0).get("name"));
+        assertEquals(5, page.totalCount(), "Voigtländer + the four of B6b (V0054)");
+        assertTrue(page.items().stream().anyMatch(r -> "Voigtländer".equals(r.get("name"))));
         Map<String, DataFormElement> e = form("brandForm").getElements();
         assertEquals(List.of("name", "note", "ownerships"), List.copyOf(e.keySet()));
         assertEquals("brand", e.get("ownerships").getParentReference());
@@ -216,12 +258,15 @@ class LensCompaniesAndBrandsTest {
 
         DataFormData rel = new DataFormData();
         rel.setDataFormCode("companyRelationForm");
-        rel.setValues(new LinkedHashMap<>(Map.of("kind", "PARTNER", "otherCompany", cosina, "fromYear", 1980,
-                "certainty", "GUESSED", "note", "test")));
+        rel.setValues(new LinkedHashMap<>(Map.of("kind", "CONTRACT", "otherCompany", cosina, "directed", true,
+                "fromYear", 1980, "certainty", "GUESSED", "note", "test")));
         rel.setParent(new ParentLink("companyForm", "relations", vivitar));
         long relId = saveService.save(rel).getEntityId();
         undo.add(() -> tx.executeWithoutResult(s -> em.remove(em.find(CompanyRelation.class, relId))));
-        tx.executeWithoutResult(s -> assertEquals(vivitar, em.find(CompanyRelation.class, relId).getCompany().getId()));
+        tx.executeWithoutResult(s -> {
+            assertEquals(vivitar, em.find(CompanyRelation.class, relId).getCompany().getId());
+            assertTrue(em.find(CompanyRelation.class, relId).getDirected(), "the direction is saved (B6b)");
+        });
         assertEquals(6, grids.getGridData("companyForm", "relations", vivitar, Map.of(), 0, 50).totalCount());
 
         DataFormData self = new DataFormData();

@@ -152,10 +152,10 @@ class YearRulesTest {
                 Map.entry("lensModelNameForm", 2 * 1147), // B7 (V0048): 579 names, + 568 order codes (B3, V0051)
                 Map.entry("lensNoteForm", 2 * 1214), // B3 (V0051 / V0052)
                 Map.entry("lensPriceForm", 62),
-                Map.entry("companyForm", 2 * 449), // + 123 new companies (B6, V0049)
-                Map.entry("companyNameForm", 2 * 861),
-                Map.entry("companyRelationForm", 2 * 312), // B6 (V0049 / V0050)
-                Map.entry("brandOwnershipForm", 2 * 3),
+                Map.entry("companyForm", 2 * 454), // + 123 new companies (B6, V0049), + 5 (B6b, V0054)
+                Map.entry("companyNameForm", 2 * 867),
+                Map.entry("companyRelationForm", 2 * 313), // B6 (V0049 / V0050), B6b (V0054)
+                Map.entry("brandOwnershipForm", 2 * 10),
                 Map.entry("lensModelBuilderForm", 2 * 321),
                 Map.entry("lensForm", 4 * 14049), // the four dating years since B1 (V0043); lenses of B3 (V0051)
                 Map.entry("lensModelForm", 4 * 7999), // + 210 new models (B1, V0042)

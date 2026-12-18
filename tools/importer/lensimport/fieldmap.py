@@ -65,7 +65,7 @@ FIELDS = {
     ('adapters.yaml', 'record'): _level('B2', 'name', 'system', 'mount', 'from', 'to', 'note'),
 
     ('companies.yaml', 'record'): _level('B6', 'name', 'names', 'from', 'to', 'new', 'relations', 'notes', 'note'),
-    ('brands.yaml', 'record'): _level('B6', 'name', 'ownerships'),
+    ('brands.yaml', 'record'): _level('B6', 'name', 'ownerships', 'note'),
 
     ('constructions.yaml', 'record'): _level(
         'B8', 'element_count', 'group_count', 'type', 'type_certainty', 'features', 'designer', 'patents', 'models',
@@ -102,6 +102,7 @@ TOP_LISTS = {
     ('lines.yaml', 'system_lines'): 'B10',
     ('construction_types.yaml', 'bauart_lines'): 'B8',
     ('constructions.yaml', 'refuted_links'): 'B8',
+    ('companies.yaml', 'relation_direction'): 'B6',  # export v2 (B6b): the holder of a relation acts
 }
 # Every file may carry `skipped`: the exporter's list of left-out source
 # records; it goes on the review list of the file's main phase.

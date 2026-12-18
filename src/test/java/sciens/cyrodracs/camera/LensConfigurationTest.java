@@ -121,7 +121,7 @@ class LensConfigurationTest {
     @Test
     void theCompanyListIsSortedByName() {
         ViewDataService.PagedResult page = viewData.getDataPaged("companies", 0, 500);
-        assertEquals(449, page.totalCount(), "325 + the company \"unknown\" (V0036, USP) + 123 new companies (B6, V0049)");
+        assertEquals(454, page.totalCount(), "+ 5 (B6b, V0054); 325 + the company \"unknown\" (V0036, USP) + 123 new companies (B6, V0049)");
         List<String> names = page.items().stream().map(r -> (String) r.get("name")).toList();
         assertEquals(names.stream().sorted().toList(), names, "SQLite sorts by the binary text");
         assertTrue(names.contains("Leitz") && names.contains("Zeiss Ikon"), names.toString());

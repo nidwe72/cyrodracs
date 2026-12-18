@@ -525,6 +525,52 @@ class ImporterTest(unittest.TestCase):
             self.assertEqual(again.counts[('B4', 'shutters.yaml')], {'in': 2, 'stored': 0, 'skipped': 2})
             self.assertEqual(again.counts[('B4', 'lens.yaml lenses')], {'in': 4, 'stored': 0, 'skipped': 4})
 
+    def test_the_b6_writer_with_the_export_v2_sets_the_direction(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            if 'directed' not in [r[1] for r in conn.execute('PRAGMA table_info(company_relation)')]:
+                conn.execute('ALTER TABLE company_relation ADD COLUMN directed boolean not null default 0')
+            cid = {k: conn.execute('SELECT id FROM photo_equipment_company WHERE source_key = ?', (k,)).fetchone()[0]
+                   for k in ('maker:agfa', 'maker:chinon', 'maker:leitz', 'maker:nikon', 'maker:canon', 'maker:sony')}
+            conn.execute('DELETE FROM company_relation')
+            conn.execute('DELETE FROM brand_ownership')
+            conn.execute('DELETE FROM brand')
+            rel = 'INSERT INTO company_relation (company_id, other_company_id, kind, from_year, certainty, note) VALUES (?, ?, ?, ?, ?, ?)'
+            conn.execute(rel, (cid['maker:chinon'], cid['maker:agfa'], 'TAKEOVER', 1980, 'PROBABLE', 'turned'))
+            conn.execute(rel, (cid['maker:leitz'], cid['maker:nikon'], 'CONTRACT', 1970, 'PROBABLE', 'kept'))
+            conn.execute(rel, (cid['maker:nikon'], cid['maker:leitz'], 'CONTRACT', 1970, 'PROBABLE', 'other side'))
+            conn.execute(rel, (cid['maker:canon'], cid['maker:sony'], 'MERGER', 2000, 'PROBABLE', 'a'))
+            conn.execute(rel, (cid['maker:sony'], cid['maker:canon'], 'MERGER', 2000, 'PROBABLE', 'b'))
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {
+                'companies.yaml': {'relation_direction': 'record = acting party', 'records': [
+                    {'key': 'maker:agfa', 'relations': [
+                        {'to': 'maker:chinon', 'kind': 'TAKEOVER', 'from_year': 1980, 'certainty': 'PROBABLE'}]},
+                    {'key': 'maker:leitz', 'relations': [
+                        {'to': 'maker:nikon', 'kind': 'CONTRACT', 'from_year': 1970, 'certainty': 'PROBABLE'},
+                        {'to': 'maker:canon', 'kind': 'CONTRACT', 'from_year': 1990, 'certainty': 'GUESSED'}]},
+                    {'key': 'maker:canon', 'relations': [{'to': 'maker:sony', 'kind': 'MERGER', 'from_year': 2000}]},
+                    {'key': 'maker:sony', 'relations': [{'to': 'maker:canon', 'kind': 'MERGER', 'from_year': 2000}]}]},
+                'brands.yaml': [{'key': 'brand:test', 'name': 'Test', 'note': 'a label',
+                                 'ownerships': [{'company': 'maker:leitz', 'kind': 'OWNER', 'from': 1950}]}],
+            }))
+            review = Importer(files, conn).run(['B6'], ['B6'])
+            self.assertEqual(review.counts[('B6', 'companies.yaml')], {'in': 4, 'stored': 2, 'skipped': 2})
+            rows = sorted(tuple(r) for r in conn.execute("""SELECT a.source_key, b.source_key, r.kind, r.directed,
+                r.note FROM company_relation r JOIN photo_equipment_company a ON a.id = r.company_id
+                JOIN photo_equipment_company b ON b.id = r.other_company_id"""))
+            self.assertEqual(rows, [
+                ('maker:agfa', 'maker:chinon', 'TAKEOVER', 1, 'turned'),           # turned round, id kept
+                ('maker:canon', 'maker:sony', 'MERGER', 0, 'a'),                   # no direction, both sides kept
+                ('maker:leitz', 'maker:canon', 'CONTRACT', 1, None),               # new
+                ('maker:leitz', 'maker:nikon', 'CONTRACT', 1, 'kept · other side'),  # duplicate removed, note kept
+                ('maker:sony', 'maker:canon', 'MERGER', 0, 'b')])
+            self.assertEqual(tuple(conn.execute("SELECT name, note FROM brand WHERE source_key = 'brand:test'").fetchone()),
+                             ('Test', 'a label'))
+            # one import per area (UR): a second run stores nothing
+            again = Importer(files, conn).run(['B6'], ['B6'])
+            self.assertEqual(again.counts[('B6', 'companies.yaml')], {'in': 4, 'stored': 0, 'skipped': 4})
+            self.assertEqual(again.counts[('B6', 'brands.yaml')], {'in': 1, 'stored': 0, 'skipped': 1})
+
     def test_only_built_writers_can_write(self):
         with TempDir() as d:
             files, _ = load_dir(small_export(os.path.join(d, 'x')))

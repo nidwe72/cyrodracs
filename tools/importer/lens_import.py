@@ -30,6 +30,9 @@ new, with mechanism, focus drive and notes; converter factors),
 B4 (shutters.yaml, lens.yaml -> shutters, sizes, shutter-producer roles; the
 shutter options replace the one UNKNOWN option of A4a / B3),
 B5 (lens prices -> camera_lens_market_price with one source per page),
+B6 (companies.yaml, brands.yaml, lens_model.yaml -> companies, relations, brands,
+builders; with the export v2's `relation_direction` the relations get their
+direction and are turned round where photracs held them the other way, B6b),
 B7 (lens_model.yaml -> model summary, description, note, milestone, name
 list and model relations).
 The pilot import runs only on a copy of the database (PL).
