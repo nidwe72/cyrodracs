@@ -57,7 +57,9 @@ public enum DataFormEntityType {
     CAMERA_LENS_ZOOM_GAP("sciens.cyrodracs.camera.CameraLensZoomGap"),
     // Lens lines (lenses.md L18.11, phase B10)
     CAMERA_LENS_LINE("sciens.cyrodracs.camera.CameraLensLine"),
-    CAMERA_LENS_LINE_MEMBER("sciens.cyrodracs.camera.CameraLensLineMember");
+    CAMERA_LENS_LINE_MEMBER("sciens.cyrodracs.camera.CameraLensLineMember"),
+    // Old source keys (separation decisions SK and EK, phase S2a1: so the editor can store it before S2c)
+    SOURCE_KEY_HISTORY("sciens.cyrodracs.camera.SourceKeyHistory");
 
     private final String fqcn;
 
