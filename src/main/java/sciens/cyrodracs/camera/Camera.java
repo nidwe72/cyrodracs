@@ -1,6 +1,7 @@
 package sciens.cyrodracs.camera;
 
 import jakarta.persistence.*;
+import sciens.cyrodracs.appconfig.value.YearMonthConverter;
 import java.time.YearMonth;
 
 @Entity

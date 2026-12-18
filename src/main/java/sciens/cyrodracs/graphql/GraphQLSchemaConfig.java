@@ -9,7 +9,6 @@ import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 
 import sciens.cyrodracs.appconfig.*;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
-import sciens.cyrodracs.camera.*;
 import sciens.cyrodracs.expression.CompileCheckService;
 import sciens.cyrodracs.expression.ExpressionTypeResolver;
 
@@ -51,12 +50,7 @@ public class GraphQLSchemaConfig {
         gen.addType(PendingChild.class);
         gen.addType(ParentLink.class);
         gen.addType(AppConfigTypeEntity.class);
-
-        // Camera JPA entities
-        gen.addType(Camera.class);
-        gen.addType(CameraProducer.class);
-        gen.addType(CameraLensMount.class);
-        gen.addType(CameraLensMount2CameraProducer.class);
+        gen.addType(AppInfo.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -88,6 +82,7 @@ public class GraphQLSchemaConfig {
 
     private static final String QUERY_SDL = """
             type Query {
+                appInfo: AppInfo!
                 appConfig: AppConfig
                 configIssues: [ConfigIssue]
                 appConfigTypes: [AppConfigTypeEntity]
@@ -105,9 +100,6 @@ public class GraphQLSchemaConfig {
                 entityRefPickerCandidates(input: PickerCandidatesInput!): PickerCandidatesPagedResult!
                 resolveDotPathValues(input: ResolveDotPathValuesInput!): [ResolvedDotPathValue!]!
                 enumValuesForColumn(input: EnumValuesInput!): EnumValuesResult!
-                cameras: [Camera]
-                cameraProducers: [CameraProducer]
-                cameraLensMounts: [CameraLensMount]
                 compileCheckExpression(input: CompileCheckInput!): CompileCheckResultView
             }
             """;

@@ -1,10 +1,12 @@
 package sciens.cyrodracs.graphql.controller;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.AppConfigStore;
+import sciens.cyrodracs.appconfig.AppInfo;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 
@@ -16,10 +18,19 @@ public class AppConfigQueryController {
 
     private final AppConfigStore store;
     private final AppConfigTypeRepository typeRepo;
+    private final String appName;
 
-    public AppConfigQueryController(AppConfigStore store, AppConfigTypeRepository typeRepo) {
+    public AppConfigQueryController(AppConfigStore store, AppConfigTypeRepository typeRepo,
+                                    @Value("${cyrodracs.app.name:cyrodracs}") String appName) {
         this.store = store;
         this.typeRepo = typeRepo;
+        this.appName = appName;
+    }
+
+    /** The application's name (setting cyrodracs.app.name); the web app shows it as its title. */
+    @QueryMapping
+    public AppInfo appInfo() {
+        return new AppInfo(appName);
     }
 
     @QueryMapping

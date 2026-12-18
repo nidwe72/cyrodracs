@@ -1,4 +1,4 @@
-package sciens.cyrodracs.camera;
+package sciens.cyrodracs.appconfig.value;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
