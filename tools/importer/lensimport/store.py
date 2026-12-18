@@ -5,6 +5,8 @@ and the writers of the phases built so far (B0: sources).
 import sqlite3
 from datetime import datetime, timezone
 
+from .export import name_years
+
 # key kind -> (table, key column)
 KEY_TABLES = {
     'company': ('photo_equipment_company', 'source_key'),
@@ -335,3 +337,45 @@ def fill_mount(conn, rid, values):
 def create_generation(conn, mount_id, key, name, from_year, to_year, note):
     return conn.execute("""INSERT INTO camera_lens_mount_generation (mount_id, name, from_year, to_year, note, source_key)
                            VALUES (?, ?, ?, ?, ?, ?)""", (mount_id, name, from_year, to_year, note, key)).lastrowid
+
+
+# --- B7 writer: lens_model.yaml -> model texts, names, model relations ------
+
+# model columns B7 fills (export field -> column)
+MODEL_TEXT_FIELDS = (('summary', 'summary'), ('description', 'description'), ('milestone_reason', 'milestone_reason'))
+NOTE_SEPARATOR = ' · '
+NAME_TABLE, RELATION_TABLE = 'camera_lens_model_name', 'camera_lens_model_relation'
+
+
+def set_model_columns(conn, rid, values):
+    """Set columns of an existing model (B7: only the ones passed in)."""
+    if values:
+        conn.execute(f'UPDATE camera_lens_model SET {", ".join(c + " = ?" for c in values)} WHERE id = ?',
+                     tuple(values.values()) + (rid,))
+
+
+def write_model_name(conn, model_id, n):
+    """One entry of the model's name list (ND): stored unless the model has
+    the same name with the same kind. Returns 'stored' | 'same'."""
+    row = conn.execute(f'SELECT id FROM {NAME_TABLE} WHERE model_id = ? AND name = ? AND kind = ?',
+                       (model_id, n['name'], n['kind'])).fetchone()
+    if row is not None:
+        return 'same'
+    from_year, to_year, note = name_years(n)
+    conn.execute(f'INSERT INTO {NAME_TABLE} (model_id, name, kind, from_year, to_year, note) VALUES (?, ?, ?, ?, ?, ?)',
+                 (model_id, n['name'], n['kind'], from_year, to_year, note))
+    return 'stored'
+
+
+def write_model_relation(conn, from_id, kind, to_model_id, to_company_id, certainty, note):
+    """One model relation (SG, WM, MV; L18.11): "from" is the copy, licensee,
+    rebadge or successor, "to" the original model or only its company.
+    Stored unless the same kind to the same target exists. Returns 'stored' | 'same'."""
+    row = conn.execute(f"""SELECT id FROM {RELATION_TABLE} WHERE from_model_id = ? AND kind = ?
+                           AND to_model_id IS ? AND to_company_id IS ?""",
+                       (from_id, kind, to_model_id, to_company_id)).fetchone()
+    if row is not None:
+        return 'same'
+    conn.execute(f"""INSERT INTO {RELATION_TABLE} (from_model_id, kind, to_model_id, to_company_id, certainty, note)
+                     VALUES (?, ?, ?, ?, ?, ?)""", (from_id, kind, to_model_id, to_company_id, certainty, note))
+    return 'stored'

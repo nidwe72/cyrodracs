@@ -221,6 +221,60 @@ class ImporterTest(unittest.TestCase):
             again = Importer(files, conn).run(['B2'], ['B2'])
             self.assertEqual([c['stored'] for (p, _), c in again.counts.items() if p == 'B2'], [0, 0, 0])
 
+    def test_the_b7_writer_stores_texts_names_and_relations_and_never_renames(self):
+        with TempDir() as d:
+            conn = connect(snapshot_copy(d))
+            other = 'lens:summicron-r-50mm-f2-1964'
+            for key in (MODEL, other):
+                conn.execute("""UPDATE camera_lens_model SET summary = NULL, description = NULL, milestone_reason = NULL,
+                                note = NULL, milestone = 0 WHERE source_key = ?""", (key,))
+                conn.execute('DELETE FROM camera_lens_model_name WHERE model_id = (SELECT id FROM camera_lens_model '
+                             'WHERE source_key = ?)', (key,))
+                conn.execute('DELETE FROM camera_lens_model_relation WHERE from_model_id = (SELECT id FROM '
+                             'camera_lens_model WHERE source_key = ?)', (key,))
+            conn.execute("UPDATE camera_lens_model SET note = 'Focal: 35' WHERE source_key = ?", (MODEL,))
+            files, _ = load_dir(write_export(os.path.join(d, 'x'), {'lens_model.yaml': [
+                {'key': MODEL, 'name': 'Elmarit-R 35 mm f/2,8', 'kind': 'WIDE', 'summary': 'A test line.',
+                 'description': 'A test intro.', 'note': 'An English note.', 'milestone': True,
+                 'milestone_reason': 'first', 'certainty': 'SURE',
+                 'names': [{'name': 'Elmarit-R 1:2,8/35', 'kind': 'ENGRAVED', 'from': 1964, 'to': 1979},
+                           {'name': 'Elmarit 35', 'kind': 'CATALOGUE',
+                            'from': {'earliest': 1970, 'latest': 1972, 'circa': True}}],
+                 'relations': [{'kind': 'SUCCESSOR', 'to_model': other, 'certainty': 'PROBABLE', 'note': 'n'},
+                               {'kind': 'LICENSED', 'to_maker': 'maker:leitz'},
+                               {'kind': 'UNCLEAR', 'to_model': other, 'to_maker': 'maker:leitz'}]},
+                {'key': other, 'name': 'Summicron-R 50 mm f/2 (renamed)', 'kind': 'NORMAL', 'summary': 'Other.'},
+                {'key': 'lens:apo-summicron-r-90mm-f2-2002', 'name': 'x', 'kind': 'TELE',
+                 'relations': [{'kind': 'LICENSED', 'to_maker': 'maker:nobody'}]},
+            ]}))
+            review = Importer(files, conn).run(['B7'], ['B7'])
+            self.assertEqual(review.counts[('B7', 'lens_model.yaml')], {'in': 3, 'stored': 2, 'skipped': 1})
+            texts = {(i[2], i[3]): i[4] for i in review.items}
+            self.assertIn('maker:nobody', texts[(SKIPPED, 'lens:apo-summicron-r-90mm-f2-2002')])
+            self.assertIn('not overwritten (ND)', texts[(CONFLICT, other)])
+            m = conn.execute("""SELECT id, summary, description, note, milestone, milestone_reason FROM camera_lens_model
+                                WHERE source_key = ?""", (MODEL,)).fetchone()
+            self.assertEqual(tuple(m)[1:], ('A test line.', 'A test intro.', 'Focal: 35 · An English note.', 1, 'first'))
+            self.assertEqual(conn.execute('SELECT name FROM camera_lens_model WHERE source_key = ?', (other,))
+                             .fetchone()[0], 'Summicron-R 50 mm f/2')
+            self.assertEqual([tuple(r) for r in conn.execute("""SELECT name, kind, from_year, to_year, note
+                FROM camera_lens_model_name WHERE model_id = ? ORDER BY id""", (m[0],))],
+                             [('Elmarit-R 1:2,8/35', 'ENGRAVED', 1964, 1979, None),
+                              ('Elmarit 35', 'CATALOGUE', 1970, None, 'from c. 1970–1972')])
+            rels = [tuple(r) for r in conn.execute("""SELECT r.kind, t.source_key, c.source_key, r.certainty, r.note
+                FROM camera_lens_model_relation r LEFT JOIN camera_lens_model t ON t.id = r.to_model_id
+                LEFT JOIN photo_equipment_company c ON c.id = r.to_company_id WHERE r.from_model_id = ? ORDER BY r.id""",
+                                                    (m[0],))]
+            # the company of a relation to a model is not repeated when it is the model's producer
+            self.assertEqual(rels, [('SUCCESSOR', other, None, 'PROBABLE', 'n'),
+                                    ('LICENSED', None, 'maker:leitz', 'UNKNOWN', None),
+                                    ('UNCLEAR', other, None, 'UNKNOWN', None)])
+            # one import per area (UR): a second run stores nothing
+            again = Importer(files, conn).run(['B7'], ['B7'])
+            self.assertEqual(again.counts[('B7', 'lens_model.yaml')], {'in': 3, 'stored': 0, 'skipped': 3})
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_lens_model_relation WHERE from_model_id = ?',
+                                          (m[0],)).fetchone()[0], 3)
+
     def test_a_model_wide_value_fills_the_only_version(self):
         with TempDir() as d:
             db = snapshot_copy(d)

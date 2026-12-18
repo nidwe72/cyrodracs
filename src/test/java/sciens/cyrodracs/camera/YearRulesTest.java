@@ -59,6 +59,7 @@ class YearRulesTest {
             "lensGenerationForm.fromYear", "lensGenerationForm.toYear", // A3a-2 (V0031)
             "lensModelForm.fromEarliest", "lensModelForm.fromLatest",
             "lensModelForm.toEarliest", "lensModelForm.toLatest",
+            "lensModelNameForm.fromYear", "lensModelNameForm.toYear", // B7 (V0048)
             "lensProducerForm.fromYear", "lensProducerForm.toYear",
             "lensShutterForm.fromYear", "lensShutterForm.toYear", // A4b (V0037)
             "lensShutterOptionForm.fromYear", "lensShutterOptionForm.toYear", // A4b (V0037)
@@ -143,6 +144,7 @@ class YearRulesTest {
                 Map.entry("cameraProducer", 2 * 15), // + the roles of Agfa and Voigtländer (B2, V0045)
                 Map.entry("cameraRoleForm", 2 * 15),
                 Map.entry("lensAdapterForm", 0), // B2 (V0046): no adapter stored yet
+                Map.entry("lensModelNameForm", 1158), // B7 (V0048): 579 names x 2 year rules
                 Map.entry("companyForm", 2 * 326),
                 Map.entry("companyNameForm", 2 * 582),
                 Map.entry("lensForm", 4 * 11296), // the four dating years since B1 (V0043)

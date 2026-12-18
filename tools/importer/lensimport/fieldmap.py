@@ -87,6 +87,15 @@ FIELDS = {
         'built_sources', 'shutter', 'fitted_with', 'wish_reason', 'note'),
 }
 
+# Fields named only in the exporter's `conflicts` entries (G6), not as a
+# record field: (file, field) -> the phase whose review list gets them. The
+# model's element and group counts are B8's (bare constructions, EG); before
+# B7 they fell back to the file's main phase B7.
+CONFLICT_FIELDS = {
+    ('lens_model.yaml', 'element_count'): 'B8',
+    ('lens_model.yaml', 'group_count'): 'B8',
+}
+
 # Extra top-level lists: (file, list) -> phase that reads them.
 TOP_LISTS = {
     ('collection.yaml', 'serial_tables'): 'B13',

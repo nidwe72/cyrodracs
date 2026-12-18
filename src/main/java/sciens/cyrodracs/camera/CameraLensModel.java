@@ -102,12 +102,26 @@ public class CameraLensModel {
     @Column(name = "image_circle_mm")
     private Double imageCircleMm;
 
+    /** One English line about the model, without the facts kept as fields (decisions DS, DS2; B7). */
+    @Column(name = "summary")
+    private String summary;
+
+    /** The English page intro, a long text (decisions DS, DS2; B7). */
+    @Column(name = "description", length = 4000)
+    private String description;
+
     @Column(name = "milestone")
     private Boolean milestone;
 
+    /** Why the model is a milestone (decision MD; B7). */
+    @Column(name = "milestone_reason", length = 1000)
+    private String milestoneReason;
+
     /**
      * Free text; also what the old focal/aperture texts said beyond the
-     * numbers, as "Focal: … · Aperture: …" (V0018).
+     * numbers, as "Focal: … · Aperture: …" (V0018); since B7 (V0047) also
+     * the English rest of the source notes (LN), after " · " where the
+     * focal text was there.
      */
     @Column(name = "note", length = 1000)
     private String note;
@@ -165,6 +179,15 @@ public class CameraLensModel {
 
     public String getDesign() { return design; }
     public void setDesign(String design) { this.design = design; }
+
+    public String getSummary() { return summary; }
+    public void setSummary(String summary) { this.summary = summary; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+
+    public String getMilestoneReason() { return milestoneReason; }
+    public void setMilestoneReason(String milestoneReason) { this.milestoneReason = milestoneReason; }
 
     public Boolean getMilestone() { return milestone; }
     public void setMilestone(Boolean milestone) { this.milestone = milestone; }

@@ -187,6 +187,24 @@ def parse_dating(rec, from_field='from', to_field='to'):
             'dating_certainty': cert, 'dating_reason': reason}
 
 
+def name_years(n):
+    """(from_year, to_year, note) of a name-list entry (B7, ND). A name's
+    years are plain years; a `from` given as a range or circa (G9; 6 names of
+    the full export) keeps its earliest year and says the rest in the note,
+    e.g. "from c. 1976" or "from 1987–1989"."""
+    fe, fl, fc, _ = parse_year(n.get('from'), 'name from')
+    te, tl, tc, ongoing = parse_year(n.get('to'), 'name to')
+    if te != tl or tc:
+        raise YearError(f'name to {n.get("to")!r}: only a plain year is stored')
+    note = None
+    if fe is not None and (fe != fl or fc):
+        span = str(fe) if fl in (None, fe) else f'{fe}–{fl}'
+        note = f'from {"c. " if fc else ""}{span}'
+    if fe is not None and te is not None and fe > te:
+        raise YearError(f'from {fe} after to {te}')
+    return fe, te, note
+
+
 def relation_years(rel):
     """Years of a company relation (companies.yaml). The pilot wrote the
     start year as `from` (and `to` is the target maker); from the full run

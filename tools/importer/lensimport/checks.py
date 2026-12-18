@@ -13,14 +13,16 @@ import re
 from collections import defaultdict
 
 from . import fieldmap
-from .export import LISTS, CERTAINTY, PRICES, YearError, parse_dating, parse_year, relation_target, relation_years
+from .export import LISTS, CERTAINTY, name_years, PRICES, YearError, parse_dating, parse_year, relation_target, relation_years
 from .review import (Review, SKIPPED, UNMATCHED, CONFLICT, EXPORT_CONFLICT, MODEL_WIDE, HAND_EDIT, MISSING,
                      EXPORTER_SKIPPED, FIELD, INFO)
-from .store import (Db, DATING_COLUMNS, MOUNT_FIELDS, PHASE_COLUMNS, camera_producer_of_company, create_generation,
-                    create_model, create_mount, fill_mount, history_lookup, key_kind, lens_producer_of_company,
-                    write_image_format, write_market_price, write_model_dating, write_source)
+from .store import (Db, DATING_COLUMNS, MODEL_TEXT_FIELDS, MOUNT_FIELDS, NAME_TABLE, NOTE_SEPARATOR, PHASE_COLUMNS,
+                    RELATION_TABLE, camera_producer_of_company, create_generation, create_model, create_mount,
+                    fill_mount, history_lookup, key_kind, lens_producer_of_company, set_model_columns,
+                    write_image_format, write_market_price, write_model_dating, write_model_name,
+                    write_model_relation, write_source)
 
-WRITERS = {'B0', 'B1', 'B2', 'B5'}                    # phases whose writer is built (the others: plan only)
+WRITERS = {'B0', 'B1', 'B2', 'B5', 'B7'}                    # phases whose writer is built (the others: plan only)
 OLD_LENS_PSEUDO = ('@none', '@interchangeable', '@cine', '@enlarger', '@projection', '@unknown')
 AREA_SUFFIX = {'CINE': '+cine', 'ENLARGER': '+enlarger', 'PROJECTION': '+projection'}
 VERSION_RE = re.compile(r'^(lens:[^/@]+)/v(\d+)$')
@@ -193,7 +195,8 @@ class Importer:
                     if fieldmap.phase_of(name, lvl, field) is None:
                         unknown[(lvl, field)] += 1
                 for c in rec.get('conflicts') or []:
-                    ph = fieldmap.phase_of(name, lvl, c.get('field')) or main
+                    ph = (fieldmap.phase_of(name, lvl, c.get('field'))
+                          or fieldmap.CONFLICT_FIELDS.get((name, c.get('field'))) or main)
                     if ph in (fieldmap.KEY, fieldmap.REVIEW, fieldmap.SNAPSHOT):
                         ph = main
                     self.review.note(ph, name, EXPORT_CONFLICT, rec.get('key') or (parent or {}).get('key'),
@@ -786,9 +789,98 @@ class Importer:
     # B7: names, texts, model relations ------------------------------------------------
 
     def phase_B7(self, write):
+        """Names, model texts and model relations of lens_model.yaml (ND, SF,
+        DS, DS2, MV, LN). On a photracs model (the new ones of B1 included):
+        `summary`, `description` and `milestone_reason` fill empty columns;
+        the export `note` (the rest of the source notes, LN) fills an empty
+        note or is appended to photracs' own note after " · "; `milestone:
+        true` sets the flag. The model's name and kind are never overwritten
+        (ND): a differing one is listed. `names` go into the name list,
+        `relations` become model relations (from = this model, to = the
+        model, or only the company when the export names no model; a
+        company equal to the model's producer is not repeated). A model
+        whose B7 columns changed since the end of track A (or, for a new
+        model of B1, since B1 made it) is listed and skipped (IA). Record
+        `certainty` and the relation `sources` are not stored (no field; B12)."""
         f = 'lens_model.yaml'
         seen = set()
         db_models = self.db.models_of_makers(self.makers)
+        dating = {r['key']: r for r in self.records('lens_model_dating.yaml')}
+        changes = defaultdict(int)
+
+        def col(row, c):
+            return row[c] if row is not None and c in row.keys() else None
+
+        def table_ready(table):
+            return self.conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                                     (table,)).fetchone() is not None
+
+        def plan(r, rid, note_review):
+            """(model columns to set, names to add, relations to add) for a record."""
+            row = self.db.row('camera_lens_model', rid) if rid is not None else None
+            cols = {}
+            for field, c in MODEL_TEXT_FIELDS:
+                v = r.get(field)
+                if not v:
+                    continue
+                cur = col(row, c)
+                if cur in (None, ''):
+                    cols[c] = v
+                elif cur != v and note_review:
+                    self.review.note('B7', f, CONFLICT, r['key'], f'{field} differs from photracs\' own: not overwritten')
+            v = r.get('note')
+            if v:
+                cur = col(row, 'note')
+                if cur in (None, ''):
+                    cols['note'] = v
+                elif v not in cur:
+                    joined = cur + NOTE_SEPARATOR + v
+                    if len(joined) > 1000:
+                        if note_review:
+                            self.review.note('B7', f, CONFLICT, r['key'], 'note: photracs\' note and the export note '
+                                                                          'together exceed 1000 characters: not added')
+                    else:
+                        cols['note'] = joined
+            if r.get('milestone') is True and not col(row, 'milestone'):
+                cols['milestone'] = 1
+            names = []
+            for n in r.get('names') or []:
+                if rid is not None and table_ready(NAME_TABLE) and self.conn.execute(
+                        f'SELECT 1 FROM {NAME_TABLE} WHERE model_id = ? AND name = ? AND kind = ?',
+                        (rid, n['name'], n['kind'])).fetchone():
+                    continue
+                names.append(n)
+            rels = []
+            for rel in r.get('relations') or []:
+                to_model = self.db.id(rel['to_model']) if rel.get('to_model') else None
+                to_company = self.db.id(rel['to_maker']) if rel.get('to_maker') else None
+                if to_model is not None and to_company is not None:
+                    producer = self.conn.execute("""SELECT p.company_id FROM camera_lens_model m
+                        JOIN camera_lens_producer p ON p.id = m.producer_id WHERE m.id = ?""", (to_model,)).fetchone()
+                    if producer is not None and producer[0] == to_company:
+                        to_company = None
+                if rid is not None and table_ready(RELATION_TABLE) and self.conn.execute(
+                        f"""SELECT 1 FROM {RELATION_TABLE} WHERE from_model_id = ? AND kind = ?
+                            AND to_model_id IS ? AND to_company_id IS ?""",
+                        (rid, rel['kind'], to_model, to_company)).fetchone():
+                    continue
+                rels.append((rel, to_model, to_company))
+            return cols, names, rels
+
+        def hand_edited(key, rid):
+            """IA: an old model against the baseline; a new model of B1 against what B1 wrote."""
+            if rid is None:
+                return False
+            if key in self.new_models and key in dating:
+                row = self.db.row('camera_lens_model', rid)
+                d = dating[key]
+                diff = [c for c, want in (('name', d.get('name')), ('kind', d.get('kind')), ('note', None),
+                                          ('milestone', 0)) if row[c] != want]
+                if diff:
+                    self.review.note('B7', f, HAND_EDIT, key, f'camera_lens_model {rid}: {", ".join(diff)} changed '
+                                                              f'since B1 created it: not overwritten')
+                return bool(diff)
+            return bool(self._hand_edits('B7', f, key, 'model', rid))
 
         def model(r, _):
             key = r.get('key')
@@ -803,25 +895,89 @@ class Importer:
             if rid is not None:
                 row = self.db.row('camera_lens_model', rid)
                 if r.get('name') and r['name'] != row['name']:
-                    self.review.note('B7', f, CONFLICT, key, f'name "{r["name"]}" in the export, "{row["name"]}" in photracs')
+                    self.review.note('B7', f, CONFLICT, key, f'name "{r["name"]}" in the export, "{row["name"]}" in '
+                                                             f'photracs: not overwritten (ND)')
                 if r.get('kind') and row['kind'] and r['kind'] != row['kind']:
-                    self.review.note('B7', f, CONFLICT, key, f'kind {r["kind"]} in the export, {row["kind"]} in photracs')
-                self._hand_edits('B7', f, key, 'model', rid)
+                    self.review.note('B7', f, CONFLICT, key, f'kind {r["kind"]} in the export, {row["kind"]} in '
+                                                             f'photracs: not overwritten')
+            for field, limit in (('summary', 255), ('description', 4000), ('milestone_reason', 1000), ('note', 1000)):
+                if r.get(field) and len(r[field]) > limit:
+                    return f'{field} longer than {limit} characters ({len(r[field])})'
             for n in r.get('names') or []:
-                self._value('B7', f, key, 'names.kind', n.get('kind'), 'name_kind')
+                if not self._value('B7', f, key, 'names.kind', n.get('kind'), 'name_kind') or not n.get('kind'):
+                    return f'name {n.get("name")!r} without a valid kind'
+                if not n.get('name') or len(n['name']) > 255:
+                    return f'name {n.get("name")!r} empty or longer than 255 characters'
+                try:
+                    name_years(n)
+                except YearError as e:
+                    return f'name {n["name"]!r}: {e}'
             for rel in r.get('relations') or []:
-                self._value('B7', f, key, 'relation kind', rel.get('kind'), 'model_relation')
+                if not self._value('B7', f, key, 'relation kind', rel.get('kind'), 'model_relation') \
+                        or not rel.get('kind'):
+                    return f'relation without a valid kind: {rel}'
                 if not (rel.get('to_model') or rel.get('to_maker')):
-                    self.review.note('B7', f, FIELD, key, f'relation without to_model / to_maker: {rel}')
-                self._ref('B7', f, key, 'relation to_model', rel.get('to_model'))
-                self._ref('B7', f, key, 'relation to_maker', rel.get('to_maker'))
+                    return f'relation without to_model / to_maker: {rel}'
+                if not self._ref('B7', f, key, 'relation to_model', rel.get('to_model')):
+                    return f'relation to_model {rel["to_model"]} matches nothing'
+                if not self._ref('B7', f, key, 'relation to_maker', rel.get('to_maker')):
+                    return f'relation to_maker {rel["to_maker"]} matches nothing'
+                if rel.get('to_maker') and not self.db.has(rel['to_maker']):
+                    return f'relation to_maker {rel["to_maker"]} is not a photracs company (B6 brings new companies)'
+                if rel.get('to_model') == key:
+                    return 'relation to the model itself'
+                if rel.get('certainty') is not None and rel['certainty'] not in CERTAINTY:
+                    return f'relation certainty {rel["certainty"]!r} not in the list'
+                if rel.get('note') and len(rel['note']) > 1000:
+                    return 'relation note longer than 1000 characters'
             if r.get('summary') and len(r['summary']) > 160:
                 self.review.note('B7', f, INFO, key, f'summary of {len(r["summary"])} characters (about 120 asked)')
+            cols, names, rels = plan(r, rid, True)
+            if not (cols or names or rels):
+                return 'already in photracs, the same'
+            if hand_edited(key, rid):
+                return 'hand edit: not overwritten (IA)'
             return None
 
-        self._each('B7', f, 'record', model)
+        def store(phase, part, r):
+            key = r['key']
+            rid = self.db.id(key)
+            if rid is None:
+                self.review.skip(phase, part, key, 'model not in photracs (B1 creates the new models first)')
+                return
+            cols, names, rels = plan(r, rid, False)
+            missing = [rel['to_model'] for rel, tm, _ in rels if rel.get('to_model') and tm is None]
+            if missing:
+                self.review.skip(phase, part, key, f'relation to_model {missing[0]} not in photracs yet')
+                return
+            row = self.db.row('camera_lens_model', rid)
+            if 'note' in cols:
+                changes['note appended to photracs\' note' if row['note'] else 'note set'] += 1
+            for c in cols:
+                if c != 'note':
+                    changes[f'{c} set'] += 1
+            set_model_columns(self.conn, rid, cols)
+            for n in names:
+                write_model_name(self.conn, rid, n)
+                changes[f'name {n["kind"]}'] += 1
+            for rel, to_model, to_company in rels:
+                write_model_relation(self.conn, rid, rel['kind'], to_model, to_company,
+                                     rel.get('certainty') or 'UNKNOWN', rel.get('note'))
+                changes[f'relation {rel["kind"]}'] += 1
+                changes['relation to a model' if to_model is not None else 'relation to only a company'] += 1
+                if rel.get('to_maker') and to_model is not None and to_company is None:
+                    changes['relation company = the model\'s producer, not repeated'] += 1
+                if rel.get('certainty') is None:
+                    changes['relation certainty empty -> UNKNOWN'] += 1
+                if rel.get('sources'):
+                    changes['relation sources left to B12'] += 1
+            self.review.stored(phase, part)
+
+        self._each('B7', f, 'record', model, store if write else None)
         for key in sorted(set(db_models) - seen):
             self.review.note('B7', f, MISSING, key, f'photracs model "{db_models[key]["name"]}" has no record')
+        if changes:
+            self.review.note('B7', f, INFO, 'changes', ', '.join(f'{k} {v}' for k, v in sorted(changes.items())))
 
     # B8: constructions, types, patents ----------------------------------------------------
 

@@ -82,7 +82,7 @@ class LensModelDatingFormTest {
     @Test
     void theDatingBlockFollowsTheChosenMockUp() {
         List<String> codes = List.copyOf(elements().keySet());
-        int kind = codes.indexOf("kind");
+        int kind = codes.indexOf("description"); // summary and description sit between kind and the dating (B7, V0048)
         assertEquals(List.of("fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest", "toOngoing",
                 "datingCertainty", "datingReason", "elements"), codes.subList(kind + 1, kind + 10),
                 "each tick right after its two years, then certainty and reason");

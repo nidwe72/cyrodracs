@@ -23,7 +23,10 @@ balance stops the run with nothing written. Matching is by source key
 (lensimport/fieldmap.py). Rows photracs changed since the baseline are not
 overwritten but listed (IA). Writers so far: B0 (sources.yaml -> source),
 B1 (lens_model_dating.yaml -> model dating, new models with their version /v1),
-B5 (lens prices -> camera_lens_market_price with one source per page).
+B2 (image_formats.yaml, mounts.yaml -> formats, mounts, generations),
+B5 (lens prices -> camera_lens_market_price with one source per page),
+B7 (lens_model.yaml -> model summary, description, note, milestone, name
+list and model relations).
 The pilot import runs only on a copy of the database (PL).
 """
 import argparse
@@ -108,6 +111,9 @@ def main(argv=None):
         return 1
     if 'B5' in write and not has_table(conn, 'camera_lens_market_price'):
         print('lens_import: the database has no table camera_lens_market_price: apply V0040 first', file=sys.stderr)
+        return 1
+    if 'B7' in write and not has_table(conn, 'camera_lens_model_relation'):
+        print('lens_import: the database has no table camera_lens_model_relation: apply V0047 first', file=sys.stderr)
         return 1
     baseline = Baseline(conn, a.baseline) if a.baseline else None
     conn.execute('BEGIN')
