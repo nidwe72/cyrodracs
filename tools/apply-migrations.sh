@@ -11,8 +11,9 @@
 # Runs from any working directory. Scripts: src/main/resources/db/migrations/
 # V<4 digits>__<name>.sql|.py (framework) and the application's
 # A<4 digits>__<name>.sql|.py in --app-folder (no default: without it only
-# the framework scripts count; photracs/tools/apply-migrations.sh passes the
-# photracs folder), one number sequence, applied in number order. The ledger
+# the framework scripts count; the application's wrapper, e.g.
+# photracs/tools/apply-migrations.sh in the photracs repo, passes its own
+# folder), one number sequence, applied in number order. The ledger
 # table db_migration(version, name, sha256, applied_at) is created if missing.
 # An applied script whose file changed since (sha256) stops everything:
 # scripts are never edited after they were applied; write a new one.

@@ -29,7 +29,7 @@
     <properties>
         <java.version>17</java.version>
         <!-- The framework is a plain library jar (separation phase S4c1, R5-R2):
-             the application photracs/ (its own Maven project) is the runnable app. -->
+             the application, the photracs repo (its own Maven project), is the runnable app. -->
         <spring-boot.run.skip>true</spring-boot.run.skip>
     </properties>
     <dependencies>
@@ -104,7 +104,7 @@
             </resource>
         </resources>
         <!-- No spring-boot-maven-plugin: the installed jar is a plain library
-             (./mvnw install), used by photracs/pom.xml. -->
+             (./mvnw install), used by the photracs repo's pom.xml. -->
     </build>
 
 </project>

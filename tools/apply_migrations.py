@@ -11,7 +11,8 @@ Scripts: src/main/resources/db/migrations/V<nnnn>__<name>.sql|.py of this
 repo (framework) and the application's A<nnnn>__<name>.sql|.py in the folder
 given by --app-folder (separation phase S4c0). Without --app-folder only the
 framework scripts count (S4c1: the framework names no application folder;
-photracs runs photracs/tools/apply-migrations.sh, which passes its own).
+the application runs its wrapper, e.g. photracs/tools/apply-migrations.sh in
+the photracs repo, which passes its own).
 One number sequence across both folders, applied in number order. A number
 found twice or a letter that does not match its folder stops everything.
 

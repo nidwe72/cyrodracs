@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
  * {@code ../cyrodracs_docs/build.sh schema} does that. No Spring context and
  * no application needed: the schema is the framework's own. The check that
  * it names no class of the application's model package (S3b) runs in the
- * application project ({@code photracs/}, {@code SchemaFrameworkOnlyTest};
- * separation phase S4c1).
+ * application, the photracs repo ({@code SchemaFrameworkOnlyTest};
+ * separation phases S4c1, E4).
  */
 class SchemaSnapshotTest {
 
