@@ -2,6 +2,7 @@ package sciens.cyrodracs.appconfig.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
@@ -12,17 +13,36 @@ import sciens.cyrodracs.appconfig.web.UpdateNodeRequest;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class AppConfigMutationService {
 
     private final AppConfigObjectRepository objectRepo;
     private final AppConfigTypeRepository typeRepo;
+    private final EntityTypeRegistry entityTypes;
+
+    /** Types whose value is an entity type name, checked against the registry before writing (S2c). */
+    static final Set<String> ENTITY_TYPE_KINDS =
+            Set.of("DataFormEntityType", "EntityProviderEntityType", "EntityRendererEntityType");
 
     public AppConfigMutationService(AppConfigObjectRepository objectRepo,
-                                    AppConfigTypeRepository typeRepo) {
+                                    AppConfigTypeRepository typeRepo,
+                                    EntityTypeRegistry entityTypes) {
         this.objectRepo = objectRepo;
         this.typeRepo = typeRepo;
+        this.entityTypes = entityTypes;
+    }
+
+    /**
+     * An entity type name is text since S2c; a name the registry does not
+     * know is refused here, before it is stored (an empty value is left to
+     * the caller: it means "not set").
+     */
+    private void checkEntityTypeValue(AppConfigTypeEntity type, String enumValue) {
+        if (enumValue != null && type != null && ENTITY_TYPE_KINDS.contains(type.getCode())) {
+            entityTypes.requireKnown(enumValue);
+        }
     }
 
     @Transactional
@@ -30,6 +50,7 @@ public class AppConfigMutationService {
         AppConfigTypeEntity type = typeRepo.findByCode(request.typeCode())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown type code: " + request.typeCode()));
 
+        checkEntityTypeValue(type, request.enumValue());
         AppConfigObjectEntity entity = new AppConfigObjectEntity();
         entity.setType(type);
         entity.setCode(request.code());
@@ -124,6 +145,7 @@ public class AppConfigMutationService {
         if (type.isCollection()) {
             throw new IllegalArgumentException(typeCode + " holds a list; it cannot be set as one value");
         }
+        if (!value.isDelete()) checkEntityTypeValue(type, value.enumValue());
         List<AppConfigObjectEntity> existing = childrenOfType(parent, typeCode);
         if (value.isDelete()) {
             existing.forEach(this::deleteRecursive);
@@ -193,6 +215,7 @@ public class AppConfigMutationService {
         AppConfigObjectEntity entity = objectRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
 
+        checkEntityTypeValue(entity.getType(), request.enumValue());
         String oldCode = entity.getCode();
         String newCode = request.code();
         if (newCode != null && newCode.isBlank() && entity.getEnumValue() == null

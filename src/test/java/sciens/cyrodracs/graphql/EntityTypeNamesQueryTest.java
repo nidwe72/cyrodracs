@@ -6,9 +6,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.graphql.ExecutionGraphQlResponse;
 import org.springframework.graphql.ExecutionGraphQlService;
 import org.springframework.graphql.support.DefaultExecutionGraphQlRequest;
-import sciens.cyrodracs.appconfig.DataFormEntityType;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -16,13 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The query entityTypeNames serves the registry's names for the config editor's entity
- * drop-downs (separation phase S2b, R5-QB): alphabetical, the same names as the enum until
- * S2c deletes it, SOURCE_KEY_HISTORY included (EK).
+ * drop-downs (separation phase S2b, R5-QB): alphabetical, the registry's names (the enum
+ * that listed them until S2c is gone), SOURCE_KEY_HISTORY included (EK).
  */
 @SpringBootTest
 class EntityTypeNamesQueryTest {
 
     @Autowired ExecutionGraphQlService graphQl;
+    @Autowired EntityTypeRegistry registry;
 
     @SuppressWarnings("unchecked")
     private List<String> fetch() {
@@ -42,10 +42,8 @@ class EntityTypeNamesQueryTest {
     }
 
     @Test
-    void namesEqualTheEnum() {
-        List<String> enumNames = Arrays.stream(DataFormEntityType.values())
-                .map(Enum::name).sorted().toList();
-        assertEquals(enumNames, fetch());
+    void namesEqualTheRegistry() {
+        assertEquals(registry.names(), fetch());
     }
 
     @Test

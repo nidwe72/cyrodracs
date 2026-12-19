@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 import sciens.cyrodracs.appconfig.AppConfigStore;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormData;
 import sciens.cyrodracs.appconfig.DataFormElement;
@@ -45,6 +46,7 @@ class LensModelDatingFormTest {
     private static final Set<String> OLD = Set.of("year", "yearTo", "doubtful");
 
     @Autowired AppConfigStore store;
+    @Autowired EntityTypeRegistry entityTypes;
     @Autowired DataFormPersistenceService persistence;
     @Autowired DataFormSaveService saveService;
     @Autowired EntitySelectService selects;
@@ -216,7 +218,7 @@ class LensModelDatingFormTest {
     void noFormListOrCaptionNamesTheModelsOldYearOrDoubtful() {
         List<String> found = new ArrayList<>();
         for (DataForm f : store.getAppConfig().getDataForms().values()) {
-            if (f.getEntity() == null || !CameraLensModel.class.getName().equals(f.getEntity().getFqcn())) continue;
+            if (f.getEntity() == null || !CameraLensModel.class.getName().equals(entityTypes.classOf(f.getEntity()).getName())) continue;
             for (DataFormElement e : f.getElements().values()) {
                 if (OLD.contains(e.bindingPath())) found.add(f.getCode() + "." + e.getCode());
             }

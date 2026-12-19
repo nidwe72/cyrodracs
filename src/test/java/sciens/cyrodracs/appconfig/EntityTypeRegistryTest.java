@@ -5,15 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
-import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The entity-type registry finds exactly the types of the enum
- * DataFormEntityType (separation phase S2a1; golden test until the enum is
- * deleted in S2c).
+ * The entity-type registry (separation phase S2a1). Until S2c it was checked
+ * against the enum DataFormEntityType; since the enum is gone, the names stored
+ * in the configuration are checked at load ({@code EntityTypeNameCheckTest}).
  */
 @SpringBootTest
 class EntityTypeRegistryTest {
@@ -21,10 +20,11 @@ class EntityTypeRegistryTest {
     @Autowired EntityTypeRegistry registry;
 
     @Test
-    void registryNamesEqualTheEnumNames() {
-        List<String> enumNames = Arrays.stream(DataFormEntityType.values()).map(Enum::name).sorted().toList();
-        assertEquals(45, enumNames.size());
-        assertEquals(enumNames, registry.names());
+    void registryHoldsTheAppsEntityTypes() {
+        List<String> names = registry.names();
+        assertEquals(45, names.size(), names.toString());
+        assertTrue(names.contains("CAMERA"), names.toString());
+        assertTrue(names.contains("SOURCE_KEY_HISTORY"), names.toString());
     }
 
     @Test
@@ -34,12 +34,12 @@ class EntityTypeRegistryTest {
     }
 
     @Test
-    void everyEnumConstantMapsToTheSameClass() throws ClassNotFoundException {
-        for (DataFormEntityType type : DataFormEntityType.values()) {
-            Class<?> expected = Class.forName(type.getFqcn());
-            assertEquals(expected, registry.classOf(type.name()), type.name());
-            assertEquals(type.name(), registry.nameOf(expected), type.name());
-            assertTrue(registry.contains(type.name()), type.name());
+    void everyNameMapsToAClassAndBack() {
+        for (String name : registry.names()) {
+            Class<?> type = registry.classOf(name);
+            assertEquals(name, registry.nameOf(type), name);
+            assertTrue(registry.isEntityType(type), name);
+            assertEquals(name, registry.requireKnown(name));
         }
     }
 
@@ -57,7 +57,8 @@ class EntityTypeRegistryTest {
         assertFalse(registry.contains("APP_CONFIG_OBJECT"));
         assertFalse(registry.contains("USER"));
         assertFalse(registry.contains(null));
-        assertThrows(IllegalArgumentException.class, () -> registry.classOf("NO_SUCH_TYPE"));
+        assertThrows(EntityTypeRegistry.UnknownEntityTypeException.class, () -> registry.classOf("NO_SUCH_TYPE"));
+        assertThrows(EntityTypeRegistry.UnknownEntityTypeException.class, () -> registry.requireKnown(null));
         assertThrows(IllegalArgumentException.class,
                 () -> registry.nameOf(sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity.class));
     }

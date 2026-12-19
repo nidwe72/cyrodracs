@@ -47,7 +47,7 @@ class CameraRoleFormTest {
 
         DataForm role = form("cameraRoleForm");
         assertEquals("Camera Role", role.getLabel());
-        assertEquals("CAMERA_PRODUCER", role.getEntity().name());
+        assertEquals("CAMERA_PRODUCER", role.getEntity());
         assertEquals(List.of("company", "fromYear", "toYear"), List.copyOf(role.getElements().keySet()));
         DataFormElement company = role.getElements().get("company");
         assertEquals(DataFormElementType.ENTITY_SELECT, company.getType());

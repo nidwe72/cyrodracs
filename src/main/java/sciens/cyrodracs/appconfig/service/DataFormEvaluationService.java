@@ -254,7 +254,7 @@ public class DataFormEvaluationService {
     }
 
     /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
-    private Class<?> resolveClass(DataFormEntityType entityType) {
-        return entityTypes.classOf(entityType.name());
+    private Class<?> resolveClass(String entityType) {
+        return entityTypes.classOf(entityType);
     }
 }

@@ -22,9 +22,11 @@ import java.util.TreeMap;
  * 2026-12-14). Framework entities outside the package (configuration
  * storage, users) are not entity types.
  *
- * <p>Until phase S2c the enum {@link DataFormEntityType} lists the same
- * types; {@code EntityTypeRegistryTest} keeps both identical. Since S2a2 the
- * framework code finds entity classes only here, never by class name.
+ * <p>Since S2a2 the framework code finds entity classes only here, never by
+ * class name. Since S2c the configuration stores entity type names as text
+ * (the enum that listed them is gone); this registry checks them when the
+ * configuration is loaded ({@code UNKNOWN_ENTITY_TYPE}) and before a name is
+ * written ({@link #requireKnown(String)}).
  */
 @Component
 public class EntityTypeRegistry {
@@ -107,13 +109,19 @@ public class EntityTypeRegistry {
         return type != null && nameByClass.containsKey(type);
     }
 
-    /** The entity class of a name; fails for an unknown name. */
+    /** The entity class of a name; fails with {@link UnknownEntityTypeException} for an unknown name. */
     public Class<?> classOf(String name) {
         Class<?> type = name == null ? null : classByName.get(name);
         if (type == null) {
-            throw new IllegalArgumentException("Unknown entity type: " + name);
+            throw new UnknownEntityTypeException(name, modelPackage);
         }
         return type;
+    }
+
+    /** The name itself; fails with {@link UnknownEntityTypeException} when it is not an entity type. */
+    public String requireKnown(String name) {
+        classOf(name);
+        return name;
     }
 
     /** The entity type name of a class; fails for a class that is not an entity type. */
@@ -129,5 +137,12 @@ public class EntityTypeRegistry {
     private boolean inModelPackage(Class<?> type) {
         String pkg = type.getPackageName();
         return pkg.equals(modelPackage) || pkg.startsWith(modelPackage + ".");
+    }
+
+    /** A name that is not one of the application's entity types (a bad input, not a server fault). */
+    public static class UnknownEntityTypeException extends IllegalArgumentException {
+        public UnknownEntityTypeException(String name, String modelPackage) {
+            super("Unknown entity type '" + name + "': no entity of " + modelPackage + " has this name");
+        }
     }
 }

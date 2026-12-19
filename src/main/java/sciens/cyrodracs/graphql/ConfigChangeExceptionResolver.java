@@ -6,12 +6,13 @@ import graphql.schema.DataFetchingEnvironment;
 import org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.stereotype.Component;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry.UnknownEntityTypeException;
 import sciens.cyrodracs.appconfig.service.AppConfigChangeService.ConfigChangeRejectedException;
 
 /**
- * Sends a rejected configuration change to the client as a readable
- * BAD_REQUEST error with the problems in its message (instead of the
- * generic INTERNAL_ERROR).
+ * Sends a rejected configuration change, and an unknown entity type name,
+ * to the client as a readable BAD_REQUEST error with the problems in its
+ * message (instead of the generic INTERNAL_ERROR).
  */
 @Component
 public class ConfigChangeExceptionResolver extends DataFetcherExceptionResolverAdapter {
@@ -22,6 +23,14 @@ public class ConfigChangeExceptionResolver extends DataFetcherExceptionResolverA
             return GraphqlErrorBuilder.newError(env)
                     .errorType(ErrorType.BAD_REQUEST)
                     .message(rejected.getMessage())
+                    .build();
+        }
+        // An entity type name the registry does not know, in a query or a
+        // mutation (S2c: the names are text, no longer a GraphQL enum)
+        if (ex instanceof UnknownEntityTypeException unknown) {
+            return GraphqlErrorBuilder.newError(env)
+                    .errorType(ErrorType.BAD_REQUEST)
+                    .message(unknown.getMessage())
                     .build();
         }
         // A refused mutation (wrong parent type, unknown node, empty code, …):

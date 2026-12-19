@@ -7,7 +7,7 @@ public class EntityRenderer implements Coded {
 
     private Long id;
     private String code;
-    private DataFormEntityType entityType;
+    private String entityType;
     private Long entityTypeNodeId;
     private String template;
     private Long templateNodeId;
@@ -22,8 +22,8 @@ public class EntityRenderer implements Coded {
     @Override
     public void setCode(String code) { this.code = code; }
 
-    public DataFormEntityType getEntityType() { return entityType; }
-    public void setEntityType(DataFormEntityType entityType) { this.entityType = entityType; }
+    public String getEntityType() { return entityType; }
+    public void setEntityType(String entityType) { this.entityType = entityType; }
 
     public Long getEntityTypeNodeId() { return entityTypeNodeId; }
     public void setEntityTypeNodeId(Long entityTypeNodeId) { this.entityTypeNodeId = entityTypeNodeId; }

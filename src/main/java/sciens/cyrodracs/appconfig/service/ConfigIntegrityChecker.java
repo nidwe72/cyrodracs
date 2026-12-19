@@ -402,7 +402,7 @@ public class ConfigIntegrityChecker {
             return;
         }
         if (provider != null && rowForm != null && provider.getEntityType() != null
-                && rowForm.getEntity() != null && provider.getEntityType() != rowForm.getEntity()) {
+                && rowForm.getEntity() != null && !Objects.equals(provider.getEntityType(), rowForm.getEntity())) {
             issues.add(ConfigIssue.warning("GRID_FORM_TYPE_MISMATCH", grid.getDataFormRefNodeId(),
                     where + ": provider '" + provider.getCode() + "' shows " + provider.getEntityType()
                             + ", but row form '" + rowForm.getCode() + "' edits " + rowForm.getEntity()));
@@ -425,9 +425,9 @@ public class ConfigIntegrityChecker {
     }
 
     /** The entity class of an entity type, or null when the registry does not know it. */
-    private Class<?> classOf(DataFormEntityType entityType) {
-        if (entityType == null || !entityTypes.contains(entityType.name())) return null;
-        return entityTypes.classOf(entityType.name());
+    private Class<?> classOf(String entityType) {
+        if (!entityTypes.contains(entityType)) return null;
+        return entityTypes.classOf(entityType);
     }
 
     /**

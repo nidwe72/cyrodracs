@@ -289,17 +289,17 @@ public class GraphQLSchemaConfig {
             input UpdateDataFormInput {
                 formId: Int!
                 code: String
-                entity: DataFormEntityType
+                entity: String
             }
             input UpdateEntityProviderInput {
                 providerId: Int!
                 code: String
-                entityType: DataFormEntityType
+                entityType: String
             }
             input UpdateEntityRendererInput {
                 rendererId: Int!
                 code: String
-                entityType: DataFormEntityType
+                entityType: String
                 template: String
             }
             input CompileCheckInput {

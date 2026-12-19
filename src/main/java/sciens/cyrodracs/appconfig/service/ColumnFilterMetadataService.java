@@ -20,7 +20,6 @@ import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.ViewNode;
 import sciens.cyrodracs.appconfig.ViewNodeType;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
-import sciens.cyrodracs.appconfig.DataFormEntityType;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -234,7 +233,7 @@ public class ColumnFilterMetadataService {
     }
 
     /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
-    private Class<?> resolveClass(DataFormEntityType entityType) {
-        return entityTypes.classOf(entityType.name());
+    private Class<?> resolveClass(String entityType) {
+        return entityTypes.classOf(entityType);
     }
 }

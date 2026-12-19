@@ -8,7 +8,6 @@ import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
-import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.FilterOperator;
@@ -110,7 +109,7 @@ public class GridSurfaceResolver {
             throw new IllegalStateException("GRID element '" + elementCode
                     + "' has neither entityProviderRef nor a dataFormRef with an entity");
         }
-        Class<?> entityClass = entityTypes.classOf(provider.getEntityType().name());
+        Class<?> entityClass = entityTypes.classOf(provider.getEntityType());
         return new GridSurface(form, element, entityClass, provider, false);
     }
 
@@ -149,7 +148,7 @@ public class GridSurfaceResolver {
         return plain;
     }
 
-    private static Class<?> classOrNull(EntityTypeRegistry entityTypes, DataFormEntityType entityType) {
-        return entityTypes.contains(entityType.name()) ? entityTypes.classOf(entityType.name()) : null;
+    private static Class<?> classOrNull(EntityTypeRegistry entityTypes, String entityType) {
+        return entityTypes.contains(entityType) ? entityTypes.classOf(entityType) : null;
     }
 }

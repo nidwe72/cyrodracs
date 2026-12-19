@@ -485,7 +485,7 @@ public class DataFormPersistenceService {
         if (form.getEntity() == null) {
             throw new IllegalStateException("DataForm '" + form.getCode() + "' has no entity type configured");
         }
-        return entityTypes.classOf(form.getEntity().name());
+        return entityTypes.classOf(form.getEntity());
     }
 
     private void applyValues(Object entity, DataForm form, Map<String, Object> values) {
@@ -622,8 +622,8 @@ public class DataFormPersistenceService {
             context.put("editor", entity);
             context.put("formState", formState(values));
 
-            if (!entityTypes.contains(provider.getEntityType().name())) continue;
-            Class<?> providerEntityClass = entityTypes.classOf(provider.getEntityType().name());
+            if (!entityTypes.contains(provider.getEntityType())) continue;
+            Class<?> providerEntityClass = entityTypes.classOf(provider.getEntityType());
 
             FilterNode isSelected = new FilterNode();
             isSelected.setType(FilterNodeType.COMPARISON);

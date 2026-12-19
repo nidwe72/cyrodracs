@@ -7,7 +7,7 @@ public class DataForm implements Coded {
 
     private Long id;
     private String code;
-    private DataFormEntityType entity;
+    private String entity;
     private Long entityNodeId;
     /**
      * Title of the form for people, e.g. "LensMount Assignment": the "+"
@@ -31,8 +31,8 @@ public class DataForm implements Coded {
     @Override
     public void setCode(String code) { this.code = code; }
 
-    public DataFormEntityType getEntity() { return entity; }
-    public void setEntity(DataFormEntityType entity) { this.entity = entity; }
+    public String getEntity() { return entity; }
+    public void setEntity(String entity) { this.entity = entity; }
 
     public Long getEntityNodeId() { return entityNodeId; }
     public void setEntityNodeId(Long entityNodeId) { this.entityNodeId = entityNodeId; }

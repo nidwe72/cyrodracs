@@ -4,7 +4,6 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.BindingProposalResponse;
-import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.appconfig.EntityOption;
 import sciens.cyrodracs.appconfig.service.DataBindingService;
 import sciens.cyrodracs.appconfig.service.EntitySelectService;
@@ -28,10 +27,9 @@ public class EntityQueryController {
         return entitySelectService.getOptions(provider, renderer);
     }
 
+    /** An unknown entity type name is answered with a BAD_REQUEST error naming it (S2c). */
     @QueryMapping
     public BindingProposalResponse bindingProposals(@Argument String entityType, @Argument String prefix) {
-        return dataBindingService.getProposals(
-                DataFormEntityType.valueOf(entityType),
-                prefix != null ? prefix : "");
+        return dataBindingService.getProposals(entityType, prefix != null ? prefix : "");
     }
 }

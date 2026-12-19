@@ -107,7 +107,7 @@ class LensShutterScreensTest {
     @Test
     void theOptionFormHasTheLockableLensTheSizeTheYearsAndTheCertainty() {
         DataForm f = form("lensShutterOptionForm");
-        assertEquals("CAMERA_LENS_SHUTTER_OPTION", f.getEntity().name());
+        assertEquals("CAMERA_LENS_SHUTTER_OPTION", f.getEntity());
         assertEquals(List.of("lens", "size", "fromYear", "toYear", "certainty"), List.copyOf(f.getElements().keySet()));
         Map<String, DataFormElement> e = f.getElements();
         assertTrue(e.get("lens").isMandatory());
@@ -125,7 +125,7 @@ class LensShutterScreensTest {
         assertEquals(List.of("cameraLensMounts", "lensMountMappings", "lensShutters", "imageFormats"),
                 group.getChildren().stream().map(v -> v.getCode()).toList());
         DataForm f = form("lensShutterForm");
-        assertEquals("CAMERA_LENS_SHUTTER", f.getEntity().name());
+        assertEquals("CAMERA_LENS_SHUTTER", f.getEntity());
         assertEquals(List.of("producer", "name", "fromYear", "toYear", "sizes"), List.copyOf(f.getElements().keySet()));
         assertTrue(f.getElements().get("producer").isMandatory(), "USP: a shutter always has its producer");
         DataFormElement sizes = f.getElements().get("sizes");

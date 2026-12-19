@@ -62,6 +62,12 @@ public class AppConfigQueryController {
         return typeRepo.findAll();
     }
 
+    /**
+     * The constants of the enum class named by a type's {@code java_type}. A type that
+     * is picked from a list but whose {@code java_type} is not an enum answers an empty
+     * list (separation S2c: the entity type kinds store text, {@code java.lang.String};
+     * their names come from {@link #entityTypeNames()}).
+     */
     @QueryMapping
     public List<String> appConfigTypeEnumValues(@Argument String typeCode) {
         var type = typeRepo.findByCode(typeCode)
@@ -71,6 +77,9 @@ public class AppConfigQueryController {
         }
         try {
             Class<?> enumClass = Class.forName(type.getJavaType());
+            if (!enumClass.isEnum()) {
+                return List.of();
+            }
             return Arrays.stream(enumClass.getEnumConstants())
                     .map(c -> ((Enum<?>) c).name())
                     .toList();

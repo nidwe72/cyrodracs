@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 import sciens.cyrodracs.appconfig.AppConfigStore;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormData;
 import sciens.cyrodracs.appconfig.DataFormElement;
@@ -78,6 +79,7 @@ class YearRulesTest {
     private static final String RANGE = "Year must be between 1700 and " + NEXT_YEAR + ".";
 
     @Autowired AppConfigStore store;
+    @Autowired EntityTypeRegistry entityTypes;
     @Autowired ExpressionResolver expressions;
     @Autowired DataFormPersistenceService persistence;
     @Autowired DataFormSaveService saveService;
@@ -122,7 +124,7 @@ class YearRulesTest {
                     .filter(e -> e.getValidityRule() != null && e.getValidityRule().getExpressionRef() != null)
                     .toList();
             if (ruled.isEmpty()) continue;
-            String entity = f.getEntity().getFqcn();
+            String entity = entityTypes.classOf(f.getEntity()).getName();
             TransactionTemplate readOnly = new TransactionTemplate(tx.getTransactionManager());
             readOnly.setReadOnly(true);
             readOnly.executeWithoutResult(s -> {

@@ -130,7 +130,7 @@ class LensMarketPricesTest {
     @Test
     void thePriceFormHasTheModelTheRangeTheDateAndAnOptionalSource() {
         DataForm f = form("lensMarketPriceForm");
-        assertEquals("CAMERA_LENS_MARKET_PRICE", f.getEntity().name());
+        assertEquals("CAMERA_LENS_MARKET_PRICE", f.getEntity());
         Map<String, DataFormElement> e = f.getElements();
         assertEquals(List.of("model", "low", "high", "currency", "priceDate", "versionText", "source"),
                 List.copyOf(e.keySet()));

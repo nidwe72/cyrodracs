@@ -19,7 +19,6 @@ import sciens.cyrodracs.appconfig.EntityRenderer;
 
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
-import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.expression.EditorEntityBuilder;
 import sciens.cyrodracs.expression.ExpressionContext;
 
@@ -261,7 +260,7 @@ public class EntitySelectService {
     }
 
     /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
-    private Class<?> resolveClass(DataFormEntityType entityType) {
-        return entityTypes.classOf(entityType.name());
+    private Class<?> resolveClass(String entityType) {
+        return entityTypes.classOf(entityType);
     }
 }

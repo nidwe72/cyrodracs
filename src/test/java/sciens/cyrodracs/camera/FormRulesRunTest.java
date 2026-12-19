@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 import sciens.cyrodracs.appconfig.AppConfigStore;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.expression.ExpressionContext;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class FormRulesRunTest {
 
     @Autowired AppConfigStore store;
+    @Autowired EntityTypeRegistry entityTypes;
     @Autowired ExpressionResolver expressions;
     @Autowired EntityManager em;
     @Autowired TransactionTemplate tx;
@@ -52,7 +54,7 @@ class FormRulesRunTest {
             List<DataFormElement> ruled = f.getElements().values().stream()
                     .filter(FormRulesRunTest::hasRule).toList();
             if (ruled.isEmpty()) continue;
-            String entity = f.getEntity().getFqcn();
+            String entity = entityTypes.classOf(f.getEntity()).getName();
             readOnly.executeWithoutResult(s -> {
                 List<?> rows = em.createQuery("select x from " + entity.substring(entity.lastIndexOf('.') + 1)
                         + " x order by x.id").setMaxResults(1).getResultList();

@@ -39,11 +39,10 @@ class FrameworkBoundaryTest {
 
     /**
      * Framework main files that still name the app package, relative to
-     * {@code src/main/java}: the entity-type enum (deleted in S2c) and the
-     * formula compiler's imports and class lookup (S3a).
+     * {@code src/main/java}: the formula compiler's imports and class lookup
+     * (S3a). The entity-type enum left the list when S2c deleted it.
      */
     private static final Set<String> MAIN_ALLOWED = Set.of(
-            "sciens/cyrodracs/appconfig/DataFormEntityType.java",
             "sciens/cyrodracs/expression/ExpressionTypeResolver.java",
             "sciens/cyrodracs/expression/InjectableSourceBuilder.java");
 

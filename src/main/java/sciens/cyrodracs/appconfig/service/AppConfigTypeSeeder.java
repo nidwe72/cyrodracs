@@ -67,14 +67,14 @@ public class AppConfigTypeSeeder {
                 "java.lang.String");
 
         ensureType("DataFormEntityType", dataFormType, "entity", false, true,
-                "sciens.cyrodracs.appconfig.DataFormEntityType");
+                "java.lang.String"); // entity type name, checked by EntityTypeRegistry (S2c, V0067)
 
         // EntityProvider types
         AppConfigTypeEntity entityProviderType = ensureType("EntityProvider", appConfigType, "entityProviders", true, false,
                 "sciens.cyrodracs.appconfig.EntityProvider");
 
         ensureType("EntityProviderEntityType", entityProviderType, "entityType", false, true,
-                "sciens.cyrodracs.appconfig.DataFormEntityType");
+                "java.lang.String"); // entity type name, checked by EntityTypeRegistry (S2c, V0067)
 
         // FilterNode types (child of EntityProvider)
         AppConfigTypeEntity filterNodeType = ensureType("FilterNode", entityProviderType, "filter", false, false,
@@ -114,7 +114,7 @@ public class AppConfigTypeSeeder {
                 "sciens.cyrodracs.appconfig.EntityRenderer");
 
         ensureType("EntityRendererEntityType", entityRendererType, "entityType", false, true,
-                "sciens.cyrodracs.appconfig.DataFormEntityType");
+                "java.lang.String"); // entity type name, checked by EntityTypeRegistry (S2c, V0067)
 
         ensureType("EntityRendererTemplate", entityRendererType, "template", false, false,
                 "java.lang.String");

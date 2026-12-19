@@ -391,8 +391,8 @@ public class FilterExecutor {
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         java.util.regex.Matcher m = TEMPLATE_VARIABLE.matcher(renderer.getTemplate());
         // no fallback without a known entity class
-        if (renderer.getEntityType() == null || !entityTypes.contains(renderer.getEntityType().name())) return fields;
-        Class<?> entity = entityTypes.classOf(renderer.getEntityType().name());
+        if (renderer.getEntityType() == null || !entityTypes.contains(renderer.getEntityType())) return fields;
+        Class<?> entity = entityTypes.classOf(renderer.getEntityType());
         while (m.find()) {
             if (!seen.add(m.group(1)) || !isAttributePath(entity, m.group(1))) continue;
             SortField f = new SortField();

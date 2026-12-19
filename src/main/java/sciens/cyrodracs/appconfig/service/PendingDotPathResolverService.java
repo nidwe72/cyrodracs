@@ -154,7 +154,7 @@ public class PendingDotPathResolverService {
         }
         // One place decides a GRID's rows (GridSurfaceResolver, G9a)
         EntityProvider provider = gridSurfaces.resolve(dataFormCode, elementCode).provider();
-        return resolve(provider.getEntityType().name(), directValues, dotPathColumns);
+        return resolve(provider.getEntityType(), directValues, dotPathColumns);
     }
 
     /** Holder for a leaf entity + its id resolved from a direct id + remainder. */

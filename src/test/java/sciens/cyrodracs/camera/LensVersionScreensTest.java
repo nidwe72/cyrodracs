@@ -116,7 +116,7 @@ class LensVersionScreensTest {
     @Test
     void theVersionFormHasTheLockableModelTheNameTheDatingFieldsAndTheNote() {
         DataForm f = form("lensVersionForm");
-        assertEquals("CAMERA_LENS_VERSION", f.getEntity().name());
+        assertEquals("CAMERA_LENS_VERSION", f.getEntity());
         assertEquals(List.of("model", "name", "fromEarliest", "fromLatest", "fromCirca", "toEarliest", "toLatest",
                 "toOngoing", "datingCertainty", "datingReason",
                 // the version facts and the tables of B3 (V0052, L18.25)
@@ -150,7 +150,7 @@ class LensVersionScreensTest {
         assertEquals(List.of("Name", "From", "To", "Note"), headers(g));  // Note since B2 (V0046)
         assertEquals(List.of("mount", "name", "fromYear", "toYear", "note"),
                 List.copyOf(form("lensGenerationForm").getElements().keySet()));
-        assertEquals("CAMERA_LENS_MOUNT_GENERATION", form("lensGenerationForm").getEntity().name());
+        assertEquals("CAMERA_LENS_MOUNT_GENERATION", form("lensGenerationForm").getEntity());
     }
 
     @Test

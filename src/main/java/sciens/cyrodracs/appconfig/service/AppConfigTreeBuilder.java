@@ -6,9 +6,9 @@ import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.appconfig.DataFormElementType;
-import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.FilterOperator;
@@ -40,9 +40,11 @@ import java.util.stream.Collectors;
 public class AppConfigTreeBuilder {
 
     private final AppConfigObjectRepository objectRepo;
+    private final EntityTypeRegistry entityTypes;
 
-    public AppConfigTreeBuilder(AppConfigObjectRepository objectRepo) {
+    public AppConfigTreeBuilder(AppConfigObjectRepository objectRepo, EntityTypeRegistry entityTypes) {
         this.objectRepo = objectRepo;
+        this.entityTypes = entityTypes;
     }
 
     /** Builds the tree; problems are skipped (see {@link #build()} for them). */
@@ -61,7 +63,7 @@ public class AppConfigTreeBuilder {
     @Transactional(readOnly = true)
     public BuildResult build() {
         List<AppConfigObjectEntity> all = objectRepo.findAll(Sort.by("id"));
-        BuildContext ctx = new BuildContext(all.stream()
+        BuildContext ctx = new BuildContext(entityTypes, all.stream()
                 .filter(o -> o.getParentObjectId() != null)
                 .collect(Collectors.groupingBy(AppConfigObjectEntity::getParentObjectId,
                         LinkedHashMap::new, Collectors.toList())));
@@ -154,7 +156,7 @@ public class AppConfigTreeBuilder {
                 ctx.putUnique(elements, element.getCode(), element,
                         "element of form '" + entity.getCode() + "'", child);
             } else if ("DataFormEntityType".equals(ctx.typeOf(child)) && child.getEnumValue() != null) {
-                form.setEntity(ctx.enumOf(DataFormEntityType.class, child));
+                form.setEntity(ctx.entityTypeOf(child));
                 form.setEntityNodeId(child.getId());
             } else if ("DataFormLabel".equals(ctx.typeOf(child))) {
                 form.setLabel(child.getCode());
@@ -265,7 +267,7 @@ public class AppConfigTreeBuilder {
         for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
             String childTypeCode = ctx.typeOf(child);
             if ("EntityProviderEntityType".equals(childTypeCode) && child.getEnumValue() != null) {
-                provider.setEntityType(ctx.enumOf(DataFormEntityType.class, child));
+                provider.setEntityType(ctx.entityTypeOf(child));
                 provider.setEntityTypeNodeId(child.getId());
             } else if ("FilterNode".equals(childTypeCode)) {
                 provider.setFilter(buildFilterNode(child, ctx));
@@ -347,7 +349,7 @@ public class AppConfigTreeBuilder {
         for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
             String childTypeCode = ctx.typeOf(child);
             if ("EntityRendererEntityType".equals(childTypeCode) && child.getEnumValue() != null) {
-                renderer.setEntityType(ctx.enumOf(DataFormEntityType.class, child));
+                renderer.setEntityType(ctx.entityTypeOf(child));
                 renderer.setEntityTypeNodeId(child.getId());
             } else if ("EntityRendererTemplate".equals(childTypeCode)) {
                 renderer.setTemplate(child.getCode());
@@ -505,11 +507,13 @@ public class AppConfigTreeBuilder {
 
     /** State of one build: the rows by parent and the problems found. */
     static final class BuildContext {
+        private final EntityTypeRegistry entityTypes;
         private final Map<Long, List<AppConfigObjectEntity>> childrenByParentId;
         final List<ConfigIssue> issues = new ArrayList<>();
         final java.util.Set<String> viewCodes = new java.util.HashSet<>();
 
-        BuildContext(Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+        BuildContext(EntityTypeRegistry entityTypes, Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
+            this.entityTypes = entityTypes;
             this.childrenByParentId = childrenByParentId;
         }
 
@@ -537,6 +541,20 @@ public class AppConfigTreeBuilder {
                         + "' is not a value of " + type.getSimpleName() + "; ignored"));
                 return null;
             }
+        }
+
+        /**
+         * The row's entity type name, or null (reported) when the registry does
+         * not know it (separation S2c: the names are text, checked against
+         * {@link EntityTypeRegistry} instead of an enum).
+         */
+        String entityTypeOf(AppConfigObjectEntity row) {
+            String name = row.getEnumValue();
+            if (entityTypes.contains(name)) return name;
+            issues.add(ConfigIssue.warning("UNKNOWN_ENTITY_TYPE", row.getId(),
+                    "Row " + row.getId() + " (" + typeOf(row) + "): '" + name
+                    + "' is not an entity type of " + entityTypes.modelPackage() + "; ignored"));
+            return null;
         }
 
         /** Puts by code; a second entry with the same code is reported (the later one wins). */

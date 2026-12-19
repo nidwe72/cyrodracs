@@ -7,7 +7,6 @@ import jakarta.persistence.metamodel.SingularAttribute;
 import org.springframework.stereotype.Service;
 import sciens.cyrodracs.appconfig.BindingCompletion;
 import sciens.cyrodracs.appconfig.BindingProposalResponse;
-import sciens.cyrodracs.appconfig.DataFormEntityType;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 
 import java.time.LocalDate;
@@ -49,7 +48,8 @@ public class DataBindingService {
         this.entityManager = entityManager;
     }
 
-    public BindingProposalResponse getProposals(DataFormEntityType entityType, String prefix) {
+    /** Fails with {@link EntityTypeRegistry.UnknownEntityTypeException} for a name that is not an entity type. */
+    public BindingProposalResponse getProposals(String entityType, String prefix) {
         Class<?> rootClass = resolveClass(entityType);
         Class<?> targetClass = walkPrefix(rootClass, prefix);
 
@@ -96,8 +96,8 @@ public class DataBindingService {
     }
 
     /** The entity class of an entity type, from the {@link EntityTypeRegistry} (separation S2a2). */
-    private Class<?> resolveClass(DataFormEntityType entityType) {
-        return entityTypes.classOf(entityType.name());
+    private Class<?> resolveClass(String entityType) {
+        return entityTypes.classOf(entityType);
     }
 
     /**
