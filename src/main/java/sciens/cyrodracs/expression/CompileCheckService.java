@@ -17,9 +17,11 @@ import java.util.regex.Pattern;
 public class CompileCheckService {
 
     private final ExpressionTypeResolver typeResolver;
+    private final InjectableSourceBuilder sourceBuilder;
 
-    public CompileCheckService(ExpressionTypeResolver typeResolver) {
+    public CompileCheckService(ExpressionTypeResolver typeResolver, InjectableSourceBuilder sourceBuilder) {
         this.typeResolver = typeResolver;
+        this.sourceBuilder = sourceBuilder;
     }
 
     public record CompileError(int line, String message) {}
@@ -46,8 +48,8 @@ public class CompileCheckService {
                                      String expression, String expectedEntityType) {
         boolean isClassBody = (type == ExpressionType.INJECTABLE_CLASS);
         String source = isClassBody
-                ? InjectableSourceBuilder.buildClassSource("$CompileCheck", baseClass, expression)
-                : InjectableSourceBuilder.buildSnippetSource("$CompileCheck", baseClass, expression);
+                ? sourceBuilder.buildClassSource("$CompileCheck", baseClass, expression)
+                : sourceBuilder.buildSnippetSource("$CompileCheck", baseClass, expression);
 
         // Always attempt type resolution (JavaParser has error recovery)
         ExpressionTypeResolver.TypeContext typeContext = null;
@@ -72,15 +74,15 @@ public class CompileCheckService {
     private List<CompileError> compileOnly(String source, boolean isClassBody) {
         try {
             SimpleCompiler compiler = new SimpleCompiler();
-            compiler.setParentClassLoader(getClass().getClassLoader());
+            compiler.setParentClassLoader(sourceBuilder.classLoader());
             compiler.cook(source);
             return List.of();
         } catch (CompileException e) {
             Location loc = e.getLocation();
             int line = loc != null ? loc.getLineNumber() : -1;
             int scaffoldLines = isClassBody
-                    ? InjectableSourceBuilder.CLASS_SCAFFOLD_LINES
-                    : InjectableSourceBuilder.SNIPPET_SCAFFOLD_LINES;
+                    ? sourceBuilder.classScaffoldLines()
+                    : sourceBuilder.snippetScaffoldLines();
             int userLine = line > 0 ? line - scaffoldLines : -1;
             String message = e.getMessage();
             int colonIdx = message.indexOf(": ");

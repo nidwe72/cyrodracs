@@ -23,15 +23,19 @@ import java.util.*;
 @Component
 public class ExpressionTypeResolver {
 
-    /** Import prefixes matching InjectableSourceBuilder scaffold. */
-    private static final String[] IMPORT_PREFIXES = {
-            "sciens.cyrodracs.expression.",
-            "sciens.cyrodracs.appconfig.",
-            "sciens.cyrodracs.camera.",
-            "java.util.",
-            "java.time.",
-            "java.lang.",
-    };
+    private final InjectableSourceBuilder sourceBuilder;
+    /** Package prefixes of the scaffold's wildcard imports, plus {@code java.lang.}. */
+    private final List<String> importPrefixes;
+
+    public ExpressionTypeResolver(InjectableSourceBuilder sourceBuilder) {
+        this.sourceBuilder = sourceBuilder;
+        List<String> prefixes = new ArrayList<>();
+        for (String pkg : sourceBuilder.importedPackages()) {
+            prefixes.add(pkg + ".");
+        }
+        prefixes.add("java.lang.");
+        this.importPrefixes = List.copyOf(prefixes);
+    }
 
     public record MethodInfo(String name, String returnType, boolean returnsResolvable) {}
 
@@ -46,8 +50,8 @@ public class ExpressionTypeResolver {
     public TypeContext resolve(ExpressionType type, InjectableBaseClass baseClass,
                                String expression) {
         String fullSource = type == ExpressionType.INJECTABLE_CLASS
-                ? InjectableSourceBuilder.buildClassSource("$Resolve", baseClass, expression)
-                : InjectableSourceBuilder.buildSnippetSource("$Resolve", baseClass, expression);
+                ? sourceBuilder.buildClassSource("$Resolve", baseClass, expression)
+                : sourceBuilder.buildSnippetSource("$Resolve", baseClass, expression);
 
         Map<String, String> variables = extractVariableTypes(fullSource);
         Map<String, List<MethodInfo>> methods = buildMethodMap(variables);
@@ -140,7 +144,8 @@ public class ExpressionTypeResolver {
 
     /**
      * Resolves a simple class name to a Class using the import prefixes
-     * from the injectable scaffold.
+     * from the injectable scaffold, through the scaffold's class loader (the
+     * model classes' loader), as the compiler does.
      */
     Class<?> resolveClass(String simpleName) {
         if (simpleName == null || simpleName.isEmpty()) return null;
@@ -155,9 +160,9 @@ public class ExpressionTypeResolver {
         int genericIdx = simpleName.indexOf('<');
         String rawName = genericIdx > 0 ? simpleName.substring(0, genericIdx) : simpleName;
 
-        for (String prefix : IMPORT_PREFIXES) {
+        for (String prefix : importPrefixes) {
             try {
-                return Class.forName(prefix + rawName);
+                return Class.forName(prefix + rawName, false, sourceBuilder.classLoader());
             } catch (ClassNotFoundException e) {
                 // try next prefix
             }

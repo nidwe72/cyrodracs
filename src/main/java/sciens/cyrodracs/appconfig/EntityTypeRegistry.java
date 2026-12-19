@@ -95,6 +95,16 @@ public class EntityTypeRegistry {
         return modelPackage;
     }
 
+    /**
+     * The class loader of the model classes (S3a): stored formulas are
+     * compiled with it and their types looked up through it, so they see the
+     * same app classes as JPA (with devtools the restart loader, not the
+     * loader of the framework classes).
+     */
+    public ClassLoader modelClassLoader() {
+        return classByName.values().iterator().next().getClassLoader();
+    }
+
     /** All entity type names, sorted alphabetically. */
     public List<String> names() {
         return List.copyOf(classByName.keySet());

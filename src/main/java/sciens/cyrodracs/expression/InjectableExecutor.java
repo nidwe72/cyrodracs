@@ -1,6 +1,7 @@
 package sciens.cyrodracs.expression;
 
 import org.codehaus.janino.SimpleCompiler;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import sciens.cyrodracs.appconfig.Expression;
@@ -38,6 +39,19 @@ public class InjectableExecutor {
     static final long TIMEOUT_MS = 100;
 
     private final Map<String, Class<?>> compilationCache = new ConcurrentHashMap<>();
+
+    private final InjectableSourceBuilder sourceBuilder;
+
+    /** Framework imports only (unit tests without application classes). */
+    public InjectableExecutor() {
+        this(new InjectableSourceBuilder());
+    }
+
+    /** The Spring bean: imports and class loader of the application's model (S3a). */
+    @Autowired
+    public InjectableExecutor(InjectableSourceBuilder sourceBuilder) {
+        this.sourceBuilder = sourceBuilder;
+    }
 
     private final ThreadPoolExecutor pool = new ThreadPoolExecutor(
             POOL_SIZE, POOL_SIZE, 30, TimeUnit.SECONDS, new SynchronousQueue<>(),
@@ -124,23 +138,23 @@ public class InjectableExecutor {
 
     private Class<?> compileClassBody(String code, InjectableBaseClass baseClass, String classBody) {
         String className = "Injectable_" + sanitize(code);
-        String source = InjectableSourceBuilder.buildClassSource(className, baseClass, classBody);
+        String source = sourceBuilder.buildClassSource(className, baseClass, classBody);
         return compileSource(className, source);
     }
 
     private Class<?> compileSnippetBody(String code, InjectableBaseClass baseClass, String methodBody) {
         String className = "Snippet_" + sanitize(code);
-        String source = InjectableSourceBuilder.buildSnippetSource(className, baseClass, methodBody);
+        String source = sourceBuilder.buildSnippetSource(className, baseClass, methodBody);
         return compileSource(className, source);
     }
 
     private Class<?> compileSource(String className, String source) {
         try {
             SimpleCompiler compiler = new SimpleCompiler();
-            compiler.setParentClassLoader(getClass().getClassLoader());
+            compiler.setParentClassLoader(sourceBuilder.classLoader());
             compiler.cook(source);
             return compiler.getClassLoader().loadClass(
-                "sciens.cyrodracs.expression.generated." + className);
+                InjectableSourceBuilder.GENERATED_PACKAGE + "." + className);
         } catch (Exception e) {
             throw new RuntimeException(
                 "Failed to compile injectable '" + className + "': " + e.getMessage(), e);

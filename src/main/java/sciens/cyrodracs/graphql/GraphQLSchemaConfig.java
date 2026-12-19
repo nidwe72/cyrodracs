@@ -102,6 +102,7 @@ public class GraphQLSchemaConfig {
                 resolveDotPathValues(input: ResolveDotPathValuesInput!): [ResolvedDotPathValue!]!
                 enumValuesForColumn(input: EnumValuesInput!): EnumValuesResult!
                 compileCheckExpression(input: CompileCheckInput!): CompileCheckResultView
+                expressionImports: String!
             }
             """;
 

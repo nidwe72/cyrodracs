@@ -6,6 +6,7 @@ import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.ExpressionType;
 import sciens.cyrodracs.appconfig.InjectableBaseClass;
 import sciens.cyrodracs.expression.CompileCheckService;
+import sciens.cyrodracs.expression.InjectableSourceBuilder;
 
 import java.util.Map;
 
@@ -13,9 +14,22 @@ import java.util.Map;
 public class ExpressionQueryController {
 
     private final CompileCheckService compileCheckService;
+    private final InjectableSourceBuilder sourceBuilder;
 
-    public ExpressionQueryController(CompileCheckService compileCheckService) {
+    public ExpressionQueryController(CompileCheckService compileCheckService,
+                                     InjectableSourceBuilder sourceBuilder) {
         this.compileCheckService = compileCheckService;
+        this.sourceBuilder = sourceBuilder;
+    }
+
+    /**
+     * The import lines every expression is compiled with (incl. the app's model
+     * package from the setting); the expression editor shows them above the code
+     * (separation phase S3a).
+     */
+    @QueryMapping
+    public String expressionImports() {
+        return sourceBuilder.importsDisplay();
     }
 
     @QueryMapping
