@@ -124,7 +124,7 @@ class SchemaDriftTest {
     /** The snapshot file the test copy was made from, read-only. */
     private static Connection snapshot() throws SQLException {
         return DriverManager.getConnection("jdbc:sqlite:file:"
-                + System.getProperty("test.db.source", TestDatabaseSession.besideRepo("photracs.db")) + "?mode=ro");
+                + System.getProperty("test.db.source", TestDatabaseSession.snapshotFile("photracs.db")) + "?mode=ro");
     }
 
     private static String columnList(String list) {

@@ -7,7 +7,7 @@ import os
 import sqlite3
 import unittest
 
-from helpers import PILOT, TempDir, snapshot_copy, write_export
+from helpers import MIGRATIONS_APP, PILOT, TempDir, snapshot_copy, write_export
 
 import lens_import
 from lensimport.checks import Importer
@@ -16,18 +16,15 @@ from lensimport.review import CONFLICT, HAND_EDIT, MISSING, MODEL_WIDE, SKIPPED,
 from lensimport.store import Baseline, change_key, connect, has_table, history_lookup, key_kind, write_source
 
 _spec = importlib.util.spec_from_file_location('V0051', os.path.join(
-    os.path.dirname(__file__), '..', '..', '..', 'src', 'main', 'resources', 'db', 'migrations-app',
-    'A0051__versions_lenses_facts.py'))
+    MIGRATIONS_APP, 'A0051__versions_lenses_facts.py'))
 V0051 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B3 tables
 _spec.loader.exec_module(V0051)
 _spec = importlib.util.spec_from_file_location('V0059', os.path.join(
-    os.path.dirname(__file__), '..', '..', '..', 'src', 'main', 'resources', 'db', 'migrations-app',
-    'A0059__lens_setup_data.py'))
+    MIGRATIONS_APP, 'A0059__lens_setup_data.py'))
 V0059 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B9 tables
 _spec.loader.exec_module(V0059)
 _spec = importlib.util.spec_from_file_location('V0061', os.path.join(
-    os.path.dirname(__file__), '..', '..', '..', 'src', 'main', 'resources', 'db', 'migrations-app',
-    'A0061__lens_lines.py'))
+    MIGRATIONS_APP, 'A0061__lens_lines.py'))
 V0061 = importlib.util.module_from_spec(_spec)  # its schema() gives the snapshot copy the B10 tables
 _spec.loader.exec_module(V0061)
 

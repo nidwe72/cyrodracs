@@ -11,9 +11,28 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMPORTER = os.path.dirname(HERE)
-REPO = os.path.dirname(os.path.dirname(IMPORTER))
-SNAPSHOT = os.path.normpath(os.path.join(REPO, '..', 'photracs_tests_ui', 'snapshot', 'photracs.db'))
-V0039 = os.path.join(REPO, 'src', 'main', 'resources', 'db', 'migrations-app', 'A0039__sources_and_key_history.py')
+REPO = os.path.dirname(os.path.dirname(IMPORTER))  # the repo holding tools/importer and its A scripts
+MIGRATIONS_APP = os.path.join(REPO, 'src', 'main', 'resources', 'db', 'migrations-app')
+
+
+def find_workspace():
+    """The workspace (cyrodracs_docs dev/howtos.md, "Find the workspace from a
+    script or test"): $CYRODRACS_WORKSPACE, else the first folder above these
+    tests that holds cyrodracs_db/."""
+    env = os.environ.get('CYRODRACS_WORKSPACE')
+    if env:
+        return os.path.abspath(env)
+    d = HERE
+    while not os.path.isdir(os.path.join(d, 'cyrodracs_db')):
+        if os.path.dirname(d) == d:
+            raise RuntimeError(f'workspace not found (no cyrodracs_db/ above {HERE}; set CYRODRACS_WORKSPACE)')
+        d = os.path.dirname(d)
+    return d
+
+
+WORKSPACE = find_workspace()
+SNAPSHOT = os.path.join(WORKSPACE, 'photracs_tests_ui', 'snapshot', 'photracs.db')
+V0039 = os.path.join(MIGRATIONS_APP, 'A0039__sources_and_key_history.py')
 PILOT = os.path.join(IMPORTER, 'exports', 'pilot-2026-12-17')
 sys.path.insert(0, IMPORTER)
 

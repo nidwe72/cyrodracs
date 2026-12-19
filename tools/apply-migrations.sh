@@ -4,13 +4,15 @@
 # (framework phase A0b; two folders since separation phase S1; how-to:
 # cyrodracs_docs dev/howtos.md, "Write and apply a database migration").
 #
-#   tools/apply-migrations.sh <db>            apply every pending script
-#   tools/apply-migrations.sh <db> --check    list applied/pending, change nothing
-#                                             (creates the ledger table if missing)
+#   tools/apply-migrations.sh [--app-folder DIR] <db>           apply every pending script
+#   tools/apply-migrations.sh [--app-folder DIR] <db> --check   list applied/pending, change
+#                                             nothing (creates the ledger table if missing)
 #
-# Scripts: src/main/resources/db/migrations/V<4 digits>__<name>.sql|.py
-# (framework) and src/main/resources/db/migrations-app/A<4 digits>__<name>.sql|.py
-# (application), one number sequence, applied in number order. The ledger
+# Runs from any working directory. Scripts: src/main/resources/db/migrations/
+# V<4 digits>__<name>.sql|.py (framework) and the application's
+# A<4 digits>__<name>.sql|.py in --app-folder (default:
+# src/main/resources/db/migrations-app), one number sequence, applied in
+# number order. The ledger
 # table db_migration(version, name, sha256, applied_at) is created if missing.
 # An applied script whose file changed since (sha256) stops everything:
 # scripts are never edited after they were applied; write a new one.
@@ -18,12 +20,13 @@
 #
 # The rule lives in tools/apply_migrations.py (decision L3); this script only
 # checks the tools and calls it. Backups before the first pending script go
-# to cyrodracs_db/backups/<file>_<timestamp>_pre_<V|A><nnnn>.db.
+# to <workspace>/cyrodracs_db/backups/<file>_<timestamp>_pre_<V|A><nnnn>.db
+# (override: BACKUPS); the runner finds the workspace by the locator rule
+# ($CYRODRACS_WORKSPACE, else the first folder above it holding cyrodracs_db/).
 set -euo pipefail
 
-HERE="$(cd "$(dirname "$0")/.." && pwd)"
-db="${1:?usage: apply-migrations.sh <db> [--check]}"
+HERE="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+[ $# -ge 1 ] || { echo "usage: apply-migrations.sh [--app-folder DIR] <db> [--check]" >&2; exit 1; }
 command -v sqlite3 >/dev/null || { echo "apply-migrations: sqlite3 not found" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "apply-migrations: python3 not found" >&2; exit 1; }
-export BACKUPS="${BACKUPS:-$(cd "$HERE/.." && pwd)/cyrodracs_db/backups}"
-exec python3 "$HERE/tools/apply_migrations.py" "$@"
+exec python3 "$HERE/apply_migrations.py" "$@"

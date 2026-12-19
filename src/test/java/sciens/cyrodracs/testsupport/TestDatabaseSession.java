@@ -22,9 +22,9 @@ import java.util.stream.Stream;
  * Gives every test run a fresh copy of the test database (testing.md T6).
  *
  * <p>There is one test database: the UI-test snapshot
- * {@code photracs_tests_ui/snapshot/photracs.db}, found next to this
- * repository like the test configuration (framework phase A0a, decision
- * X6). Runs once per JUnit launcher session, before any Spring context
+ * {@code photracs_tests_ui/snapshot/photracs.db}, found in the workspace
+ * like the test configuration (framework phase A0a, decision X6; workspace
+ * by {@link Workspace} since separation phase S4c0). Runs once per JUnit launcher session, before any Spring context
  * starts: copies the snapshot into a temporary folder, applies the shared
  * test configuration ({@code photracs_tests_ui/snapshot/test-config.sql},
  * the same file the UI tests use) and points the tests at the copy through
@@ -52,8 +52,8 @@ public class TestDatabaseSession implements LauncherSessionListener {
     public static synchronized void prepare() {
         if (prepared) return;
         try {
-            Path source = Path.of(System.getProperty("test.db.source", besideRepo("photracs.db")));
-            Path sql = Path.of(System.getProperty("test.config.sql", besideRepo("test-config.sql")));
+            Path source = Path.of(System.getProperty("test.db.source", snapshotFile("photracs.db")));
+            Path sql = Path.of(System.getProperty("test.config.sql", snapshotFile("test-config.sql")));
             if (!Files.isRegularFile(source)) {
                 throw new IllegalStateException("test database not found: " + source);
             }
@@ -89,10 +89,9 @@ public class TestDatabaseSession implements LauncherSessionListener {
         }
     }
 
-    /** A file of the UI-test snapshot folder, which lies next to this repository. */
-    public static String besideRepo(String file) {
-        return Path.of(System.getProperty("user.dir"))
-                .resolve("../photracs_tests_ui/snapshot").resolve(file).normalize().toString();
+    /** A file of the UI-test snapshot folder {@code photracs_tests_ui/snapshot} of the workspace. */
+    public static String snapshotFile(String file) {
+        return Workspace.resolve("photracs_tests_ui/snapshot").resolve(file).toString();
     }
 
     /** Applies the script statement by statement and checks its row-count line. */

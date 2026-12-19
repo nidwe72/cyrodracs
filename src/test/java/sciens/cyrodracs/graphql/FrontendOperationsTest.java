@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import sciens.cyrodracs.testsupport.Workspace;
 
 import graphql.language.Document;
 import graphql.parser.Parser;
@@ -34,9 +35,10 @@ import graphql.validation.Validator;
  * cannot see that (their fake link answers any operation).
  *
  * <p>Reads {@code cyrodracs_frontend/lib/**}{@code /*.dart} from the
- * workspace (environment variable {@code CYRODRACS_WORKSPACE}, else the
- * first folder above the working directory that holds {@code cyrodracs_db/};
- * guide {@code dev/howtos.md}, "Find the workspace from a script or test").
+ * workspace ({@link Workspace}: environment variable {@code CYRODRACS_WORKSPACE},
+ * else the first folder above the working directory that holds
+ * {@code cyrodracs_db/}; guide {@code dev/howtos.md}, "Find the workspace from
+ * a script or test").
  * A missing frontend fails the test. Documents are the Dart string literals
  * (outside comments) that start with {@code query}, {@code mutation},
  * {@code subscription} or a selection set; the fragment constant
@@ -133,23 +135,9 @@ class FrontendOperationsTest {
         return UnExecutableSchemaGenerator.makeUnExecutableSchema(new SchemaParser().parse(sdl));
     }
 
-    /** {@code cyrodracs_frontend/lib} of the workspace; fails when it is missing. */
+    /** {@code cyrodracs_frontend/lib} of the workspace ({@link Workspace}); fails when it is missing. */
     private static Path frontendLib() {
-        String env = System.getenv("CYRODRACS_WORKSPACE");
-        Path workspace = null;
-        if (env != null && !env.isBlank()) {
-            workspace = Path.of(env);
-        } else {
-            for (Path d = Path.of("").toAbsolutePath(); d != null; d = d.getParent()) {
-                if (Files.isDirectory(d.resolve("cyrodracs_db"))) {
-                    workspace = d;
-                    break;
-                }
-            }
-        }
-        assertNotNull(workspace, "Workspace not found (no cyrodracs_db/ above "
-                + Path.of("").toAbsolutePath() + "; set CYRODRACS_WORKSPACE)");
-        Path lib = workspace.resolve("cyrodracs_frontend/lib");
+        Path lib = Workspace.resolve("cyrodracs_frontend/lib");
         assertTrue(Files.isDirectory(lib), "Frontend missing: " + lib
                 + " (the contract test needs the sibling repo cyrodracs_frontend)");
         return lib;

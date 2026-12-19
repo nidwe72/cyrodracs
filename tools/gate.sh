@@ -39,15 +39,18 @@ set -uo pipefail
 
 # --- workspace (dev/howtos.md, "Find the workspace from a script or test") --
 find_workspace() {
-  if [ -n "${CYRODRACS_WORKSPACE:-}" ]; then echo "$CYRODRACS_WORKSPACE"; return; fi
-  local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [ -n "${CYRODRACS_WORKSPACE:-}" ]; then
+    (CDPATH= cd -- "$CYRODRACS_WORKSPACE" && pwd) && return
+    echo "gate: CYRODRACS_WORKSPACE=$CYRODRACS_WORKSPACE is not a folder" >&2; return 1
+  fi
+  local d; d="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
   while [ "$d" != / ]; do
-    [ -d "$d/cyrodracs_db" ] && { echo "$d"; return; }
+    [ -d "$d/cyrodracs_db" ] && { echo "$d"; return 0; }
     d="$(dirname "$d")"
   done
-  echo "gate: workspace not found (set CYRODRACS_WORKSPACE)" >&2; exit 2
+  echo "gate: workspace not found (no cyrodracs_db/ above this script; set CYRODRACS_WORKSPACE)" >&2; return 1
 }
-WS="$(find_workspace)"
+WS="$(find_workspace)" || exit 2
 BACKEND="$WS/cyrodracs"
 FRONTEND="$WS/cyrodracs_frontend"
 DOCS="$WS/cyrodracs_docs"

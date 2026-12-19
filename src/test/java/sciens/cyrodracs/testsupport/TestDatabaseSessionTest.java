@@ -22,7 +22,7 @@ class TestDatabaseSessionTest {
         Path copy = Path.of(url.substring("jdbc:sqlite:".length()));
         assertTrue(copy.startsWith(Path.of(System.getProperty("java.io.tmpdir"))), "copy in temp: " + copy);
         assertTrue(Files.exists(copy));
-        assertNotEquals(Path.of(TestDatabaseSession.besideRepo("photracs.db")), copy, "never the snapshot itself");
+        assertNotEquals(Path.of(TestDatabaseSession.snapshotFile("photracs.db")), copy, "never the snapshot itself");
 
         try (Connection c = DriverManager.getConnection(url);
              ResultSet rs = c.createStatement().executeQuery(

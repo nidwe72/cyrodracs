@@ -1,7 +1,9 @@
 package sciens.cyrodracs.migration;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import sciens.cyrodracs.testsupport.TestDatabaseSession;
+import sciens.cyrodracs.testsupport.Workspace;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -133,13 +135,53 @@ class MigrationsAppliedTest {
         assertEquals(MigrationLedger.scripts().size(), lines.stream().filter(l -> l.startsWith("applied")).count(), out);
     }
 
+    /**
+     * The wrapper runs from any working directory and takes the A folder as a
+     * parameter (separation phase S4c0): from a temp folder with the A folder
+     * named explicitly it agrees; with an empty A folder the A ledger rows
+     * match no file and it refuses (exit 4).
+     */
+    @Test
+    void theRunnerRunsFromAnyFolderWithTheAppFolderAsParameter(@TempDir Path tmp) throws Exception {
+        TestDatabaseSession.prepare();
+        String url = System.getProperty("app.default-db.url");
+        String db = url.substring(url.indexOf(':', "jdbc:".length()) + 1);
+        Path wrapper = Workspace.resolve("cyrodracs/tools/apply-migrations.sh");
+        Path appFolder = Workspace.resolve("cyrodracs/src/main/resources/db/migrations-app");
+
+        Process ok = run(tmp, wrapper.toString(), "--app-folder", appFolder.toString(), db, "--check");
+        String out = output(ok);
+        assertEquals(0, ok.exitValue(), out);
+        assertTrue(out.strip().endsWith("0 pending"), out);
+
+        Path empty = Files.createDirectories(tmp.resolve("no-app-scripts"));
+        Process refused = run(tmp, wrapper.toString(), "--app-folder", empty.toString(), db, "--check");
+        String why = output(refused);
+        assertEquals(4, refused.exitValue(), why);
+        assertTrue(why.contains("ledger rows that match no file"), why);
+    }
+
     private static String python(String... args) throws Exception {
-        List<String> cmd = new ArrayList<>(List.of("python3", "tools/apply_migrations.py"));
+        List<String> cmd = new ArrayList<>(List.of("python3",
+                Workspace.resolve("cyrodracs/tools/apply_migrations.py").toString()));
         cmd.addAll(List.of(args));
-        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        Process p = run(null, cmd.toArray(String[]::new));
+        String out = output(p);
+        assertEquals(0, p.exitValue(), out);
+        return out;
+    }
+
+    private static Process run(Path dir, String... cmd) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+        if (dir != null) {
+            pb.directory(dir.toFile());
+        }
+        return pb.start();
+    }
+
+    private static String output(Process p) throws Exception {
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertTrue(p.waitFor(60, TimeUnit.SECONDS));
-        assertEquals(0, p.exitValue(), out);
         return out;
     }
 

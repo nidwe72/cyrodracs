@@ -9,10 +9,24 @@
 # A row's path is the chain of its parents' codes with the type in
 # brackets, e.g. "cameras[ViewNode]/cameraList[DataForm]/name[DataFormElement]".
 # Test rows (id >= 100000, test-config.sql) are left out. Exit 0 = no drift.
+# Runs from any working directory; the default databases come from the
+# workspace (dev/howtos.md, "Find the workspace from a script or test").
 set -euo pipefail
-HERE="$(cd "$(dirname "$0")/.." && pwd)"
-a="${1:-$HERE/../cyrodracs_db/appConfig.db}"
-b="${2:-$HERE/../photracs_tests_ui/snapshot/photracs.db}"
+find_workspace() {
+  if [ -n "${CYRODRACS_WORKSPACE:-}" ]; then
+    (CDPATH= cd -- "$CYRODRACS_WORKSPACE" && pwd) && return
+    echo "config-diff: CYRODRACS_WORKSPACE=$CYRODRACS_WORKSPACE is not a folder" >&2; return 1
+  fi
+  local d; d="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+  while [ "$d" != / ]; do
+    [ -d "$d/cyrodracs_db" ] && { echo "$d"; return 0; }
+    d="$(dirname "$d")"
+  done
+  echo "config-diff: workspace not found (no cyrodracs_db/ above this script; set CYRODRACS_WORKSPACE)" >&2; return 1
+}
+if [ $# -lt 2 ]; then WS="$(find_workspace)" || exit 2; fi
+a="${1:-$WS/cyrodracs_db/appConfig.db}"
+b="${2:-$WS/photracs_tests_ui/snapshot/photracs.db}"
 exec python3 - "$a" "$b" <<'PY'
 import sqlite3, sys
 def rows(path):

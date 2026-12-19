@@ -37,7 +37,7 @@ class SeederTypesMatchSnapshotTest {
     void theSeederAddsNoTypeTheSnapshotLacks() throws Exception {
         Set<String> snapshot;
         try (Connection c = DriverManager.getConnection(
-                "jdbc:sqlite:file:" + TestDatabaseSession.besideRepo("photracs.db") + "?mode=ro")) {
+                "jdbc:sqlite:file:" + TestDatabaseSession.snapshotFile("photracs.db") + "?mode=ro")) {
             snapshot = types(c);
         }
         Set<String> afterSeeder;

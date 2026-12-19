@@ -3,15 +3,16 @@
 """Runner behind tools/apply-migrations.sh (separation phase S1, decision L3;
 how-to: cyrodracs_docs dev/howtos.md, "Write and apply a database migration").
 
-  apply_migrations.py <db>                  apply every pending script
-  apply_migrations.py <db> --check          list applied/pending, change no migration
-  apply_migrations.py --print-last-legacy   print LAST_LEGACY (for the test)
+  apply_migrations.py [--app-folder DIR] <db>           apply every pending script
+  apply_migrations.py [--app-folder DIR] <db> --check   list applied/pending, change no migration
+  apply_migrations.py --print-last-legacy               print LAST_LEGACY (for the test)
 
-Scripts: src/main/resources/db/migrations/V<nnnn>__<name>.sql|.py (framework)
-and src/main/resources/db/migrations-app/A<nnnn>__<name>.sql|.py
-(application). One number sequence across both folders, applied in number
-order. A number found twice or a letter that does not match its folder stops
-everything.
+Scripts: src/main/resources/db/migrations/V<nnnn>__<name>.sql|.py of this
+repo (framework) and the application's A<nnnn>__<name>.sql|.py in the folder
+given by --app-folder (separation phase S4c0; default: this repo's
+src/main/resources/db/migrations-app, where photracs keeps them until S4c1).
+One number sequence across both folders, applied in number order. A number
+found twice or a letter that does not match its folder stops everything.
 
 Ledger db_migration(version, name, sha256, applied_at), created if missing.
 Same rule as MigrationLedger.problems() (R5-Q1, CQ, L1):
@@ -29,7 +30,9 @@ Same rule as MigrationLedger.problems() (R5-Q1, CQ, L1):
 .py:  run as `python3 <script> <db>`; the script writes its own ledger row.
 
 Before the first pending script the database is backed up (sqlite3 .backup)
-into $BACKUPS (default ../cyrodracs_db/backups)/<file>_<timestamp>_pre_<V|A><nnnn>.db.
+into $BACKUPS (default <workspace>/cyrodracs_db/backups; workspace locator:
+$CYRODRACS_WORKSPACE, else the first folder above this script holding
+cyrodracs_db/)/<file>_<timestamp>_pre_<V|A><nnnn>.db.
 
 Exit: 0 ok (also with --check when scripts are pending: read the last line,
 "<n> pending"), 1 usage, 2 a script failed, 3 an applied script was changed,
@@ -45,7 +48,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESOURCES = os.path.join(REPO, 'src', 'main', 'resources', 'db')
-FOLDERS = (('migrations', 'V'), ('migrations-app', 'A'))
+DEFAULT_APP_FOLDER = os.path.join(RESOURCES, 'migrations-app')
 LEDGER_JAVA = os.path.join(REPO, 'src', 'main', 'java', 'sciens', 'cyrodracs', 'migration', 'MigrationLedger.java')
 FILE = re.compile(r'^([VA])(\d{4})__([A-Za-z0-9_]+)\.(sql|py)$')
 
@@ -65,25 +68,50 @@ def last_legacy():
     return int(m.group(1))
 
 
-def scripts():
+def workspace():
+    """The workspace folder (cyrodracs_docs dev/howtos.md, "Find the workspace
+    from a script or test"): $CYRODRACS_WORKSPACE, else the first folder above
+    this script that holds cyrodracs_db/."""
+    env = os.environ.get('CYRODRACS_WORKSPACE')
+    if env:
+        return os.path.abspath(env)
+    d = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.isdir(os.path.join(d, 'cyrodracs_db')):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            raise Stop('workspace not found (no cyrodracs_db/ above the runner; set CYRODRACS_WORKSPACE)', 1)
+        d = parent
+
+
+def folders(app_folder):
+    """(folder, label, letter) of the V and the A scripts."""
+    app = os.path.abspath(app_folder)
+    label = 'db/migrations-app' if app == DEFAULT_APP_FOLDER else app_folder.rstrip('/')
+    return ((os.path.join(RESOURCES, 'migrations'), 'db/migrations', 'V'), (app, label, 'A'))
+
+
+def scripts(app_folder=DEFAULT_APP_FOLDER):
     out = {}
-    for folder, letter in FOLDERS:
-        d = os.path.join(RESOURCES, folder)
+    for d, label, letter in folders(app_folder):
         if not os.path.isdir(d):
+            if letter == 'A' and app_folder != DEFAULT_APP_FOLDER:
+                raise Stop(f'--app-folder {app_folder}: no such folder', 1)
             continue
         for f in sorted(os.listdir(d)):
             m = FILE.match(f)
             if not m:
                 continue
             if m.group(1) != letter:
-                raise Stop(f'db/{folder}/{f}: only {letter} scripts belong in this folder')
+                raise Stop(f'{label}/{f}: only {letter} scripts belong in this folder')
             n = int(m.group(2))
             if n in out:
-                raise Stop(f'migration number {n:04d} found twice: {out[n]["folder"]}/{out[n]["file"]} and db/{folder}/{f}')
+                raise Stop(f'migration number {n:04d} found twice: {out[n]["folder"]}/{out[n]["file"]} and {label}/{f}')
             path = os.path.join(d, f)
             with open(path, 'rb') as fh:
                 sha = hashlib.sha256(fh.read()).hexdigest()
-            out[n] = dict(file=f, folder=f'db/{folder}', path=path, letter=letter, n=n,
+            out[n] = dict(file=f, folder=label, path=path, letter=letter, n=n,
                           id=f'{letter}{n:04d}', name=m.group(3), kind=m.group(4), sha=sha)
     return dict(sorted(out.items()))
 
@@ -127,7 +155,7 @@ def resolve(scr, led, legacy):
 
 
 def backup(db, s):
-    folder = os.environ.get('BACKUPS') or os.path.join(os.path.dirname(REPO), 'cyrodracs_db', 'backups')
+    folder = os.environ.get('BACKUPS') or os.path.join(workspace(), 'cyrodracs_db', 'backups')
     os.makedirs(folder, exist_ok=True)
     stem = os.path.splitext(os.path.basename(db))[0]
     target = os.path.join(folder, f'{stem}_{time.strftime("%Y%m%d_%H%M%S")}_pre_{s["id"]}.db')
@@ -169,15 +197,23 @@ def main(argv):
     if argv[1:] == ['--print-last-legacy']:
         print(last_legacy())
         return 0
-    if len(argv) not in (2, 3) or (len(argv) == 3 and argv[2] != '--check'):
-        print('usage: apply-migrations.sh <db> [--check]', file=sys.stderr)
+    args, app_folder = list(argv[1:]), DEFAULT_APP_FOLDER
+    if '--app-folder' in args:
+        i = args.index('--app-folder')
+        if i + 1 >= len(args):
+            print('usage: apply-migrations.sh [--app-folder DIR] <db> [--check]', file=sys.stderr)
+            return 1
+        app_folder = args[i + 1]
+        del args[i:i + 2]
+    if len(args) not in (1, 2) or (len(args) == 2 and args[1] != '--check') or args[0].startswith('--'):
+        print('usage: apply-migrations.sh [--app-folder DIR] <db> [--check]', file=sys.stderr)
         return 1
-    db, check = argv[1], len(argv) == 3
+    db, check = args[0], len(args) == 2
     if not os.path.isfile(db):
         print(f'apply-migrations: no database file {db}', file=sys.stderr)
         return 1
     legacy = last_legacy()
-    scr = scripts()
+    scr = scripts(app_folder)
     conn = sqlite3.connect(db, isolation_level=None)
     try:
         conn.execute('CREATE TABLE IF NOT EXISTS db_migration (version TEXT PRIMARY KEY, name TEXT NOT NULL, '
