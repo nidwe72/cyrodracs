@@ -70,7 +70,7 @@ CACHE="$BACKEND/.cache"
 COUNTS="$CACHE/gate.counts"
 FRONT_KEY="$CACHE/gate.frontend.key"
 DEV_PORT="${GATE_DEV_PORT:-8090}"
-REPOS=(cyrodracs cyrodracs_frontend cyrodracs_docs photracs_tests_ui)
+REPOS=(cyrodracs cyrodracs_frontend cyrodracs_docs photracs_tests_ui photracs)  # photracs since E2 (start records)
 
 usage() { sed -n '3,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
