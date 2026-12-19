@@ -10,7 +10,8 @@ Two Maven projects (separation phase S4c1):
   Maven project on the installed framework jar: app code (`photracs/src/main/java/photracs/`),
   its settings, its A migration scripts, the framework's Spring tests (they
   run on photracs data) and the app tools (`photracs/tools/`: importer, lens
-  sources, `config-diff.sh`, `apply-migrations.sh`, `ensure-framework.sh`).
+  sources, `config-diff.sh`, `apply-migrations.sh`, `ensure-framework.sh`,
+  `backup.sh`).
 
 - **Specs are not in this repo.** They live in `../cyrodracs_docs/docs/specs/`
   (see `SPECS.md`). A comment like `gridElement.md G7.8` or `CF3.4.3` means

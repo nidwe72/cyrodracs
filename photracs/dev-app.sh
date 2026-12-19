@@ -9,7 +9,7 @@
 #
 # start:
 #   1. stop whatever listens on 8090 and 8383
-#   2. back up the dev databases (cyrodracs_db/backup.sh, R5-Q4)
+#   2. back up the dev databases (photracs/tools/backup.sh, R5-Q4, BS)
 #   3. install the framework jar when the framework changed
 #      (tools/ensure-framework.sh), build the photracs jar only when the
 #      cyrodracs repo changed (same key as photracs_tests_ui/run.sh) and run
@@ -140,7 +140,7 @@ do_start() {
   if [ "${DEV_APP_NO_BACKUP:-}" = 1 ]; then
     echo "backup: skipped (DEV_APP_NO_BACKUP=1)"
   else
-    "$WS/cyrodracs_db/backup.sh" | grep '^Backed up' || die "backup of the dev databases failed"
+    "$APP/tools/backup.sh" | grep '^Backed up' || die "backup of the dev databases failed"
   fi
 
   : > "$BUILD_LOG"
