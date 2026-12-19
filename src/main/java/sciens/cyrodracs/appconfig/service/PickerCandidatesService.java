@@ -304,7 +304,7 @@ public class PickerCandidatesService {
             restrictionPred = filterExecutor.buildPredicate(projected, candidate, cb);
         } else {
             // CF3.4.3 — inner DISTINCT subquery on the row entity. Runs even when
-            // totalRowFilter is null: a junction-table GRID (e.g. lensMountMappings)
+            // totalRowFilter is null: a junction-table GRID (e.g. authorMappings)
             // still constrains candidates to the distinct values that actually appear
             // in any row, even with no row predicate. Excel-autofilter convention —
             // only offer values the user could ever encounter on this surface.
@@ -523,8 +523,8 @@ public class PickerCandidatesService {
             // Crucially we do NOT do a general startsWith(K + ".") match —
             // that would over-strip filters whose field shares a path
             // prefix with the picker column but represents a *different*
-            // column. Example: picker column "cameraLensMount" + Inventor
-            // column filter "cameraLensMount.producer.id" — the latter is
+            // column. Example: picker column "author" + Publisher
+            // column filter "author.publisher.id" — the latter is
             // its own column, not the picker's, and must survive.
             if (field.equals(pickerColumnKey)
                     || field.equals(pickerColumnKey + ".id")) return null;

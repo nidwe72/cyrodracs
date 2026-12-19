@@ -338,7 +338,7 @@ public class FilterExecutor {
     /**
      * Sorting by a column that shows a related record sorts by the text it
      * shows (bug-fix plan B5): a sort field naming such a column (key
-     * {@code producer}, renderer {@code cameraProducerName} with sort field
+     * {@code producer}, renderer {@code producerName} with sort field
      * {@code name}) becomes the renderer's sort fields under the column key
      * ({@code producer.name}). A descending user sort reverses the
      * renderer's directions. Other sort fields stay as they are; a column

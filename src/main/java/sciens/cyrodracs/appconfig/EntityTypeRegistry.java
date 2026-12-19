@@ -70,7 +70,7 @@ public class EntityTypeRegistry {
      * Entity type name of a class name: upper case, with an underscore
      * between a lower-case letter or digit and an upper-case letter, and
      * between a letter and a digit
-     * ({@code CameraLensMount2CameraProducer} → {@code CAMERA_LENS_MOUNT_2_CAMERA_PRODUCER}).
+     * ({@code Book2Author} → {@code BOOK_2_AUTHOR}, {@code BookAuthor} → {@code BOOK_AUTHOR}).
      */
     public static String nameFor(String simpleClassName) {
         StringBuilder out = new StringBuilder(simpleClassName.length() + 8);

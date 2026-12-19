@@ -10,7 +10,7 @@ public class DataForm implements Coded {
     private String entity;
     private Long entityNodeId;
     /**
-     * Title of the form for people, e.g. "LensMount Assignment": the "+"
+     * Title of the form for people, e.g. "Author Assignment": the "+"
      * tooltip of tables and list views that open it, and breadcrumbs
      * (`gridElement.md` G9.6). Null: the form's code is shown.
      */

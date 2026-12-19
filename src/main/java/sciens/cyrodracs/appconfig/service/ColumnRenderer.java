@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * Shared utility for resolving column values from JPA entities.
- * Supports dot-separated paths (e.g., "cameraLensMount.name") and
+ * Supports dot-separated paths (e.g., "author.name") and
  * Mustache rendering via EntityRenderer templates.
  *
  * Used by both ViewDataService (ENTITY_LIST tables) and
@@ -33,9 +33,9 @@ public class ColumnRenderer {
      *
      * Examples:
      *   "name"                     → entity.getName()
-     *   "cameraLensMount"          → entity.getCameraLensMount()
-     *   "cameraLensMount.name"     → entity.getCameraLensMount().getName()
-     *   "cameraLensMount.producer" → entity.getCameraLensMount().getProducer()
+     *   "author"                   → entity.getAuthor()
+     *   "author.name"              → entity.getAuthor().getName()
+     *   "author.publisher"         → entity.getAuthor().getPublisher()
      */
     public Object resolveValue(Object entity, String dotPath) {
         String[] segments = dotPath.split("\\.");

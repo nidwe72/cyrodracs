@@ -70,8 +70,8 @@ public class ReferenceGuard {
 
     /**
      * Throws when other rows reference {@code target}; the message names
-     * them, e.g. "Cannot delete CameraProducer 7: still referenced by
-     * 1 CameraLensMount (2) and 2 CameraLensMount2CameraProducer (2, 5)."
+     * them, e.g. "Cannot delete Publisher 7: still referenced by
+     * 1 Author (2) and 2 Book2Publisher (2, 5)."
      */
     public void checkNotReferenced(Object target) {
         List<Referrers> referrers = referrersOf(target);

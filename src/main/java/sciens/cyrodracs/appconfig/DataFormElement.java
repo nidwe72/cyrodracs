@@ -13,7 +13,7 @@ public class DataFormElement implements Coded {
     private Long dataBindingNodeId;
     /**
      * GRID only: the reference of the row entity that points to the record
-     * being edited (e.g. {@code cameraProducer}); the table shows only that
+     * being edited (e.g. {@code publisher}); the table shows only that
      * record's children, and the server sets it on new rows
      * (`gridElement.md` G9).
      */

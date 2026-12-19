@@ -33,8 +33,8 @@ import java.util.Map;
  * gridElement.md G7.8 (Pending-Row Dot-Path Resolution).
  *
  * <p>Pending rows store only direct field IDs from the child editor (e.g.
- * {@code cameraLensMount = 1}). Dot-path columns like
- * {@code cameraLensMount.producer} (Inventor) need a resolved leaf id and
+ * {@code author = 1}). Dot-path columns like
+ * {@code author.publisher} (a column "Publisher") need a resolved leaf id and
  * a rendered display string — neither of which the frontend can compute
  * without a backend round-trip. This service is that round-trip.</p>
  */
@@ -75,7 +75,7 @@ public class PendingDotPathResolverService {
      *
      * @param rowEntityType entity type name of the GRID's row entity, as the
      *                      {@link EntityTypeRegistry} knows it (e.g.
-     *                      {@code CAMERA_LENS_MOUNT_2_CAMERA_PRODUCER})
+     *                      {@code BOOK_2_AUTHOR})
      * @param directValues  one entry per (pendingRowIndex, fieldName) — the
      *                      direct field IDs the frontend captured at child-editor
      *                      save time

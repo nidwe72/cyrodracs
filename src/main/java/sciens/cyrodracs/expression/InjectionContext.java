@@ -27,8 +27,8 @@ public interface InjectionContext {
     /**
      * Only in the visibility rule of a GRID element: how many rows the table
      * holds for the record as stored (0 for a record not saved yet), so a
-     * rule can keep a table visible while it has rows (lens model update
-     * BG1, `lenses.md` L18.33). {@code null} in every other expression.
+     * rule can keep a table visible while it has rows (`lenses.md` L18.33).
+     * {@code null} in every other expression.
      * Counted before the expression runs: expressions have no database.
      */
     Long getGridRowCount();

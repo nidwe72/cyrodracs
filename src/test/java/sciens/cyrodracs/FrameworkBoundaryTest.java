@@ -14,16 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Boundary ratchet between framework and application (separation phase
- * S2a2): framework code must not get new references to the application's
- * model package. A plain file scan, no Spring: a file "names" the package
+ * S2a2, main code strict since S3b): framework code must not get new
+ * references to the application's model package. A plain file scan, no Spring: a file "names" the package
  * when its text contains the package name anywhere (imports, fully
  * qualified names, comments, strings).
  *
  * <ul>
- *   <li>Main code outside the app package: only the files in
- *       {@link #MAIN_ALLOWED} may name it, and each of them must still do so
- *       (a file that no longer does is taken off the list, so the list only
- *       shrinks).</li>
+ *   <li>Main code outside the app package: no file may name it (strict
+ *       since S3b; the allow-list of S2a2 emptied in S2c and S3a and is
+ *       gone).</li>
  *   <li>Test code outside the app package: at most {@link #TEST_FILE_LIMIT}
  *       files may name it (counted when S2a2 started; lower the limit when
  *       files stop naming the package, never raise it).</li>
@@ -38,14 +37,6 @@ class FrameworkBoundaryTest {
     private static final String APP_PACKAGE = "sciens.cyrodracs" + ".camera";
 
     /**
-     * Framework main files that still name the app package, relative to
-     * {@code src/main/java}. Empty since S3a: the entity-type enum left with
-     * S2c, the formula compiler's imports and class lookup take the package
-     * from the setting since S3a.
-     */
-    private static final Set<String> MAIN_ALLOWED = Set.of();
-
-    /**
      * Framework test files naming the app package, counted at the start of
      * S2a2 (2026-12-18): 15 in appconfig/ (with service/ and value/),
      * StoredExpressionsCompileTest, 3 from the lens track.
@@ -53,16 +44,11 @@ class FrameworkBoundaryTest {
     private static final int TEST_FILE_LIMIT = 19;
 
     @Test
-    void frameworkMainCodeNamesTheAppPackageOnlyInAllowedFiles() throws IOException {
+    void frameworkMainCodeNeverNamesTheAppPackage() throws IOException {
         Set<String> naming = filesNamingAppPackage(Path.of("src/main/java"));
-        Set<String> notAllowed = new TreeSet<>(naming);
-        notAllowed.removeAll(MAIN_ALLOWED);
-        assertTrue(notAllowed.isEmpty(), "Framework main code must not name " + APP_PACKAGE
-                + " (use EntityTypeRegistry or move the code into the app): " + notAllowed);
-        Set<String> stale = new TreeSet<>(MAIN_ALLOWED);
-        stale.removeAll(naming);
-        assertTrue(stale.isEmpty(), "These files no longer name " + APP_PACKAGE
-                + ": take them off MAIN_ALLOWED so the boundary stays tight: " + stale);
+        assertTrue(naming.isEmpty(), "Framework main code must not name " + APP_PACKAGE
+                + " (use EntityTypeRegistry or the setting cyrodracs.app.model-package,"
+                + " or move the code into the app): " + naming);
     }
 
     @Test
