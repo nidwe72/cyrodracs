@@ -19,7 +19,8 @@ Two Maven projects (separation phase S4c1):
 - Tests: `./mvnw test` at the root (framework unit tests), then
   `photracs/tools/ensure-framework.sh && (cd photracs && ../mvnw test)` (Spring
   tests on a temporary copy of `../photracs_tests_ui/snapshot/photracs.db`);
-  all checks at once: `tools/gate.sh fast`. Run: `photracs/dev-app.sh start|status|stop`
+  framework checks: `tools/gate.sh fast` (small gate: verify, schema, library
+  `flutter test`, docs); all checks: `../photracs/tools/gate.sh fast|full`. Run: `photracs/dev-app.sh start|status|stop`
   (backend 8090 from a jar copy, web app 8383).
 - DB paths: `photracs/src/{main,test}/resources/application.properties` and the
   bootstrap DB in `../cyrodracs_db/`; dev DB and the UI-test snapshot both get every DB change
