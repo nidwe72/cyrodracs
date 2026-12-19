@@ -6,10 +6,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.service.PickerCandidatesService;
-import sciens.cyrodracs.camera.CameraLensMount;
-import sciens.cyrodracs.camera.CameraLensMountRepository;
-import sciens.cyrodracs.camera.CameraProducer;
-import sciens.cyrodracs.camera.CameraProducerRepository;
+import photracs.model.CameraLensMount;
+import photracs.model.CameraLensMountRepository;
+import photracs.model.CameraProducer;
+import photracs.model.CameraProducerRepository;
 
 import java.util.List;
 import java.util.Map;

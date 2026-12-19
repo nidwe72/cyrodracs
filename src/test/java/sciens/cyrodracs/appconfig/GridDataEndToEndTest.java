@@ -5,8 +5,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.service.GridDataService;
-import sciens.cyrodracs.camera.CameraProducer;
-import sciens.cyrodracs.camera.CameraProducerRepository;
+import photracs.model.CameraProducer;
+import photracs.model.CameraProducerRepository;
 
 import java.util.Map;
 

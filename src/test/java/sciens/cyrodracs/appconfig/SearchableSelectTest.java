@@ -16,7 +16,7 @@ import sciens.cyrodracs.appconfig.service.DataFormEvaluationService;
 import sciens.cyrodracs.appconfig.service.EntitySelectService;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
-import sciens.cyrodracs.camera.CameraProducerRepository;
+import photracs.model.CameraProducerRepository;
 
 import java.util.ArrayList;
 import java.util.List;

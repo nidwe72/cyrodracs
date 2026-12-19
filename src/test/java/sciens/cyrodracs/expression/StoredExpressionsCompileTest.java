@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>Every stored injectable expression body, the photo app's (ids below
  * 100000) and those of {@code test-config.sql} (ids from 100000), goes
  * through {@link CompileCheckService#check}. A compile check does not
- * catch a wrong entity cast; {@code sciens.cyrodracs.camera.FormRulesRunTest}
+ * catch a wrong entity cast; {@code photracs.model.FormRulesRunTest}
  * runs the rules on stored records for that.
  *
  * <p>The configuration integrity checker reports nothing but the one known

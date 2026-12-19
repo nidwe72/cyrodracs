@@ -11,8 +11,8 @@ import sciens.cyrodracs.appconfig.service.AppConfigMutationService;
 import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
-import sciens.cyrodracs.camera.CameraProducerRepository;
-import sciens.cyrodracs.camera.CameraRepository;
+import photracs.model.CameraProducerRepository;
+import photracs.model.CameraRepository;
 
 import java.time.YearMonth;
 import java.util.ArrayList;

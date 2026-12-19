@@ -5,7 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import sciens.cyrodracs.appconfig.service.FilterExecutor;
 import sciens.cyrodracs.appconfig.service.ViewDataService;
-import sciens.cyrodracs.camera.CameraLensMount2CameraProducerRepository;
+import photracs.model.CameraLensMount2CameraProducerRepository;
 
 import java.util.List;
 

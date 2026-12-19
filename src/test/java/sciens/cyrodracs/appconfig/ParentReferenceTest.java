@@ -12,10 +12,10 @@ import sciens.cyrodracs.appconfig.service.DataFormSaveService;
 import sciens.cyrodracs.appconfig.service.GridDataService;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
-import sciens.cyrodracs.camera.CameraLensMount2CameraProducer;
-import sciens.cyrodracs.camera.PhotoEquipmentCompanyRepository;
-import sciens.cyrodracs.camera.CameraLensMount2CameraProducerRepository;
-import sciens.cyrodracs.camera.CameraProducerRepository;
+import photracs.model.CameraLensMount2CameraProducer;
+import photracs.model.PhotoEquipmentCompanyRepository;
+import photracs.model.CameraLensMount2CameraProducerRepository;
+import photracs.model.CameraProducerRepository;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

@@ -8,8 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.service.PendingDotPathResolverService;
 import sciens.cyrodracs.appconfig.service.PendingDotPathResolverService.DirectFieldValue;
 import sciens.cyrodracs.appconfig.service.PendingDotPathResolverService.DotPathColumn;
-import sciens.cyrodracs.camera.CameraLensMount;
-import sciens.cyrodracs.camera.CameraLensMountRepository;
+import photracs.model.CameraLensMount;
+import photracs.model.CameraLensMountRepository;
 
 import java.util.List;
 

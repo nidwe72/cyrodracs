@@ -9,8 +9,8 @@ import org.springframework.graphql.support.DefaultExecutionGraphQlRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
 import sciens.cyrodracs.appconfig.service.DataFormSaveService;
-import sciens.cyrodracs.camera.CameraLensModel;
-import sciens.cyrodracs.camera.CameraLensModelRepository;
+import photracs.model.CameraLensModel;
+import photracs.model.CameraLensModelRepository;
 
 import java.util.LinkedHashMap;
 import java.util.List;

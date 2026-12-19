@@ -6,12 +6,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 import sciens.cyrodracs.appconfig.service.GridDataService;
 import sciens.cyrodracs.appconfig.service.ViewDataService;
-import sciens.cyrodracs.camera.CameraLensMount2CameraProducer;
-import sciens.cyrodracs.camera.CameraLensMount2CameraProducerRepository;
-import sciens.cyrodracs.camera.CameraLensMountRepository;
-import sciens.cyrodracs.camera.CameraProducer;
-import sciens.cyrodracs.camera.CameraProducerRepository;
-import sciens.cyrodracs.camera.CameraRepository;
+import photracs.model.CameraLensMount2CameraProducer;
+import photracs.model.CameraLensMount2CameraProducerRepository;
+import photracs.model.CameraLensMountRepository;
+import photracs.model.CameraProducer;
+import photracs.model.CameraProducerRepository;
+import photracs.model.CameraRepository;
 
 import static org.junit.jupiter.api.Assertions.*;
 

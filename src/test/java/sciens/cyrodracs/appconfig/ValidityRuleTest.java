@@ -15,11 +15,11 @@ import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
 import sciens.cyrodracs.appconfig.service.DataFormSaveService;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
-import sciens.cyrodracs.camera.CameraLens;
-import sciens.cyrodracs.camera.CameraLensRepository;
-import sciens.cyrodracs.camera.FocalKind;
-import sciens.cyrodracs.camera.CameraLensModel;
-import sciens.cyrodracs.camera.CameraLensModelRepository;
+import photracs.model.CameraLens;
+import photracs.model.CameraLensRepository;
+import photracs.model.FocalKind;
+import photracs.model.CameraLensModel;
+import photracs.model.CameraLensModelRepository;
 import sciens.cyrodracs.expression.EditorEntityBuilder;
 
 import java.util.ArrayList;

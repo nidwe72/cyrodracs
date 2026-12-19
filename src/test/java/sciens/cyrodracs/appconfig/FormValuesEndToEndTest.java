@@ -7,8 +7,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.service.DataFormEvaluationService;
 import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
-import sciens.cyrodracs.camera.Camera;
-import sciens.cyrodracs.camera.CameraRepository;
+import photracs.model.Camera;
+import photracs.model.CameraRepository;
 
 import java.time.YearMonth;
 import java.util.LinkedHashMap;
@@ -88,7 +88,7 @@ class FormValuesEndToEndTest {
         values.put("e2eName", "B2 enum camera");
         values.put("e2eProducer", 1L);
         values.put("e2eRelease", "2001-07");
-        values.put("e2eSegment", sciens.cyrodracs.camera.PhotoEquipmentMarketSegment.values()[0].name());
+        values.put("e2eSegment", photracs.model.PhotoEquipmentMarketSegment.values()[0].name());
         DataFormData data = new DataFormData();
         data.setDataFormCode("e2eFields");
         data.setValues(values);

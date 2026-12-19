@@ -7,7 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.service.DataFormPersistenceService;
 import sciens.cyrodracs.appconfig.service.EntitySelectService;
-import sciens.cyrodracs.camera.*;
+import photracs.model.*;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,7 +33,7 @@ class FilteredEntitySelectEndToEndTest {
     @Autowired CameraProducerRepository producerRepo;
     @Autowired CameraLensMount2CameraProducerRepository mappingRepo;
     @Autowired CameraLensMountRepository mountRepo;
-    @Autowired sciens.cyrodracs.camera.CameraRepository cameraRepo;
+    @Autowired photracs.model.CameraRepository cameraRepo;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     @BeforeEach

@@ -101,7 +101,7 @@ class GuideFindingsTest {
     @Test
     void anEditabilityRuleSeesTheStoredRecordOrTheValuesOfANewOne() {
         expression("gfOkName", "BOOLEAN_VALUE",
-                "sciens.cyrodracs.camera.Camera c = (sciens.cyrodracs.camera.Camera) getInjectionContext().getEditorEntity();"
+                "photracs.model.Camera c = (photracs.model.Camera) getInjectionContext().getEditorEntity();"
                         + " setResult(c != null && c.getName() != null && c.getName().startsWith(\"ok\"));");
         elementValue(100010L, "EditabilityRule/EditabilityExpressionRef", "gfOkName", null);
 

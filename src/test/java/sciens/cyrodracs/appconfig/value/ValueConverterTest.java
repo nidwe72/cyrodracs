@@ -1,7 +1,7 @@
 package sciens.cyrodracs.appconfig.value;
 
 import org.junit.jupiter.api.Test;
-import sciens.cyrodracs.camera.PhotoEquipmentMarketSegment;
+import photracs.model.PhotoEquipmentMarketSegment;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;

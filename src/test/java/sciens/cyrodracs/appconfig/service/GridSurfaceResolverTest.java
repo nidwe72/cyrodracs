@@ -8,7 +8,7 @@ import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
-import sciens.cyrodracs.camera.CameraLensMount2CameraProducer;
+import photracs.model.CameraLensMount2CameraProducer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
