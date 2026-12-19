@@ -15,8 +15,9 @@ app tools (importer, lens sources, `config-diff.sh`, `apply-migrations.sh`,
 History of the app before the split: `git log -- photracs/` here.
 
 - **Specs are not in this repo.** They live in `../cyrodracs_docs/docs/specs/`
-  (see `SPECS.md`). A comment like `gridElement.md G7.8` or `CF3.4.3` means
-  the heading with that ID in that spec file.
+  (see `SPECS.md`); the application's (`lenses.md`, `domainEntities.md`) in
+  `../photracs_docs/docs/specs/`. A comment like `gridElement.md G7.8` or
+  `CF3.4.3` means the heading with that ID in that spec file.
 - Tests: `./mvnw test` here (framework unit tests); `./mvnw install` puts the
   jar where the app finds it (`../photracs/tools/ensure-framework.sh` does it
   when needed). Spring tests: `../photracs/tools/ensure-framework.sh && (cd
