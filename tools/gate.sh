@@ -15,13 +15,17 @@
 # fast:
 #   1. port 8090: refuse when a backend runs there from target/classes or
 #      Maven (spring-boot:run would be rebuilt under it); a jar is fine
-#   2. backend tests (./mvnw test), also writing the GraphQL schema to a
-#      scratch file
+#   2. backend tests (since S4c1 two Maven projects, counted together):
+#      the framework's unit tests at the repo root (./mvnw test, also
+#      writing the GraphQL schema to a scratch file), then
+#      photracs/tools/ensure-framework.sh (install the framework jar when
+#      stale) and the Spring tests in photracs/ (../mvnw test; decision FT)
 #   3. flutter test, when the frontend code changed since the last green gate
-#   4. importer tests (tools/importer/tests)
-#   5. apply-migrations.sh --check on the dev DB and the snapshot: "0 pending"
+#   4. importer tests (photracs/tools/importer/tests)
+#   5. photracs/tools/apply-migrations.sh --check on the dev DB and the
+#      snapshot: "0 pending"
 #   6. migration ledger (version, sha256) identical in both DBs
-#   7. tools/config-diff.sh: no configuration drift
+#   7. photracs/tools/config-diff.sh: no configuration drift
 #   8. snapshot unchanged in git (photracs_tests_ui/snapshot/)
 #   9. schema from step 2 equals docs/reference/_generated/schema.graphqls
 #  10. cyrodracs_docs build.sh build and check (--strict with --strict)
@@ -52,6 +56,7 @@ find_workspace() {
 }
 WS="$(find_workspace)" || exit 2
 BACKEND="$WS/cyrodracs"
+APP="$BACKEND/photracs"
 FRONTEND="$WS/cyrodracs_frontend"
 DOCS="$WS/cyrodracs_docs"
 UITESTS="$WS/photracs_tests_ui"
@@ -174,7 +179,7 @@ if ss -ltn "sport = :$DEV_PORT" | grep -q LISTEN; then
   case "$cmd" in
     *target/classes*|*spring-boot:run*|*plexus-classworlds*)
       echo "REFUSED  a dev backend runs on $DEV_PORT from target/classes (pid $pid);"
-      echo "         the backend tests would rebuild its classes. Stop it and use ./dev-app.sh start (jar copy)."
+      echo "         the backend tests would rebuild its classes. Stop it and use photracs/dev-app.sh start (jar copy)."
       exit 2 ;;
   esac
   ok "port $DEV_PORT: jar backend (pid $pid), not touched by builds"
@@ -183,11 +188,10 @@ else
 fi
 
 # --- 2. backend tests (+ schema to a scratch file) --------------------------
+# framework unit tests at the root, then the photracs project (Spring tests)
 SCHEMA_TMP="$RUN/schema.graphqls"
-rm -rf "$BACKEND/target/surefire-reports"
-(cd "$BACKEND" && ./mvnw -q test "-Dschema.snapshot=$SCHEMA_TMP") > "$RUN/backend-tests.log" 2>&1
-rc=$?
-read -r p f s <<< "$(python3 - "$BACKEND/target/surefire-reports" <<'PY'
+surefire_counts() {  # reports folder -> "pass fail skip"
+  python3 - "$1" <<'PY'
 import glob, os, sys, xml.etree.ElementTree as ET
 t = f = s = 0
 for x in glob.glob(os.path.join(sys.argv[1], "TEST-*.xml")):
@@ -196,11 +200,28 @@ for x in glob.glob(os.path.join(sys.argv[1], "TEST-*.xml")):
     f += int(r.get("failures", 0)) + int(r.get("errors", 0))
 print(t - f - s, f, s)
 PY
-)"
-if [ $rc != 0 ] && [ "${f:-0}" = 0 ]; then
-  bad "backend tests: maven failed before or outside the tests (rc $rc, see backend-tests.log)"
+}
+rm -rf "$BACKEND/target/surefire-reports" "$APP/target/surefire-reports"
+(cd "$BACKEND" && ./mvnw -q test "-Dschema.snapshot=$SCHEMA_TMP") > "$RUN/backend-tests.log" 2>&1
+rc1=$?
+read -r p1 f1 s1 <<< "$(surefire_counts "$BACKEND/target/surefire-reports")"
+"$APP/tools/ensure-framework.sh" > "$RUN/photracs-tests.log" 2>&1; rc0=$?
+rc2=1; p2=0; f2=0; s2=0
+if [ $rc0 = 0 ]; then
+  (cd "$APP" && ../mvnw -q test) >> "$RUN/photracs-tests.log" 2>&1
+  rc2=$?
+  read -r p2 f2 s2 <<< "$(surefire_counts "$APP/target/surefire-reports")"
+fi
+p=$(( ${p1:-0} + ${p2:-0} )); f=$(( ${f1:-0} + ${f2:-0} )); s=$(( ${s1:-0} + ${s2:-0} ))
+echo "      framework root: ${p1:-0} passed, ${f1:-0} failed, ${s1:-0} skipped; photracs: ${p2:-0} passed, ${f2:-0} failed, ${s2:-0} skipped"
+if [ $rc0 != 0 ]; then
+  bad "backend tests: framework install failed (see photracs-tests.log)"
+elif { [ $rc1 != 0 ] && [ "${f1:-0}" = 0 ]; } || { [ $rc2 != 0 ] && [ "${f2:-0}" = 0 ]; }; then
+  bad "backend tests: maven failed before or outside the tests (root rc $rc1, photracs rc $rc2; see backend-tests.log, photracs-tests.log)"
+elif [ "${p1:-0}" -le 0 ] || [ "${p2:-0}" -le 0 ]; then
+  bad "backend tests: one project ran nothing (root ${p1:-0}, photracs ${p2:-0} passed)"
 else
-  judge_counts backend "${p:-0}" "${f:-0}" "${s:-0}"
+  judge_counts backend "$p" "$f" "$s"
 fi
 
 # --- 3. flutter test --------------------------------------------------------
@@ -228,7 +249,7 @@ else
 fi
 
 # --- 4. importer tests --------------------------------------------------------
-(cd "$BACKEND/tools/importer/tests" && python3 -m unittest -q) > "$RUN/importer-tests.log" 2>&1
+(cd "$APP/tools/importer/tests" && python3 -m unittest -q) > "$RUN/importer-tests.log" 2>&1
 rc=$?
 n="$(grep -oE '^Ran [0-9]+ tests?' "$RUN/importer-tests.log" | grep -oE '[0-9]+')"
 s="$(grep -oE 'skipped=[0-9]+' "$RUN/importer-tests.log" | grep -oE '[0-9]+')"
@@ -248,7 +269,7 @@ for db in "$DEV_DB" "$SNAP_DB"; do
   if [ ! -f "$db" ]; then bad "migrations $name: database $db not found"; continue; fi
   copy="$RUN/check-$name"
   sqlite3 "$db" ".backup '$copy'" 2>> "$RUN/migrations.log"
-  out="$("$BACKEND/tools/apply-migrations.sh" "$copy" --check 2>&1)"; rc=$?
+  out="$("$APP/tools/apply-migrations.sh" "$copy" --check 2>&1)"; rc=$?
   echo "== $db" >> "$RUN/migrations.log"; echo "$out" >> "$RUN/migrations.log"
   rm -f "$copy"
   last="$(echo "$out" | tail -1)"
@@ -276,7 +297,7 @@ PY
             || bad "ledger: dev DB and snapshot differ: $(echo "$out" | head -3 | tr '\n' ';')"
 
 # --- 7. configuration drift ---------------------------------------------------
-"$BACKEND/tools/config-diff.sh" "$DEV_DB" "$SNAP_DB" > "$RUN/config-diff.log" 2>&1
+"$APP/tools/config-diff.sh" "$DEV_DB" "$SNAP_DB" > "$RUN/config-diff.log" 2>&1
 [ $? = 0 ] && ok "config-diff: $(tail -1 "$RUN/config-diff.log")" \
            || bad "config-diff: $(tail -1 "$RUN/config-diff.log") (see config-diff.log)"
 

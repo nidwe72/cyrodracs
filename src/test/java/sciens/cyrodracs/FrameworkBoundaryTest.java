@@ -10,24 +10,27 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Boundary ratchet between framework and application (separation phase
- * S2a2, main code strict since S3b): framework code must not get new
- * references to the application's model package. A plain file scan, no Spring: a file "names" the package
- * when its text contains the package name anywhere (imports, fully
- * qualified names, comments, strings). The application's code lies in
- * its own namespace {@value #APP_ROOT} (since S4b2), which the scan leaves out.
+ * Boundary between framework and application (separation phase S2a2, main
+ * code strict since S3b). Since S4c1 the application is its own Maven
+ * project {@code photracs/} on the installed framework jar, so the compiler
+ * already keeps framework code from using application classes; this plain
+ * file scan (no Spring) also catches names in comments and strings. A file
+ * "names" a package when its text contains the name anywhere.
  *
  * <ul>
- *   <li>Main code outside the application: no file may name the app
- *       package, the application's name {@value #APP_ROOT} or the model
- *       package before S4b2 (strict since S3b; the allow-list of S2a2
- *       emptied in S2c and S3a and is gone).</li>
- *   <li>Test code outside the application: at most {@link #TEST_FILE_LIMIT}
- *       files may name the app package (counted when S2a2 started; lower the
- *       limit when files stop naming the package, never raise it).</li>
+ *   <li>The framework's sources hold no application folder: the
+ *       application's code lies in {@code photracs/src/}.</li>
+ *   <li>Main code: no file may name the application's model package, the
+ *       application's namespace {@value #APP_ROOT} or the model package
+ *       before S4b2.</li>
+ *   <li>Test code: no file may name the application's model package or the
+ *       old one (the framework's Spring tests, which run on the
+ *       application's data, live in {@code photracs/src/test/} until the
+ *       playground topic; decision FT).</li>
  * </ul>
  */
 class FrameworkBoundaryTest {
@@ -44,12 +47,13 @@ class FrameworkBoundaryTest {
     /** The model package before S4b2, spelled in two parts like {@link #APP_PACKAGE}. */
     private static final String OLD_APP_PACKAGE = "sciens.cyrodracs" + ".camera";
 
-    /**
-     * Framework test files naming the app package, counted at the start of
-     * S2a2 (2026-12-18): 15 in appconfig/ (with service/ and value/),
-     * StoredExpressionsCompileTest, 3 from the lens track.
-     */
-    private static final int TEST_FILE_LIMIT = 19;
+    @Test
+    void theFrameworkSourcesHoldNoApplicationFolder() {
+        for (String root : List.of("src/main/java", "src/test/java")) {
+            assertFalse(Files.exists(Path.of(root, APP_ROOT)), "Application code belongs in photracs/" + root
+                    + ", not in the framework's " + root);
+        }
+    }
 
     @Test
     void frameworkMainCodeNeverNamesTheApp() throws IOException {
@@ -62,23 +66,21 @@ class FrameworkBoundaryTest {
     }
 
     @Test
-    void frameworkTestFilesNamingTheAppPackageDoNotGrow() throws IOException {
-        Set<String> naming = filesNaming(Path.of("src/test/java"), APP_PACKAGE);
-        assertTrue(naming.size() <= TEST_FILE_LIMIT, naming.size() + " framework test files name "
-                + APP_PACKAGE + ", the limit is " + TEST_FILE_LIMIT
-                + ": put a new app test under the app package instead: " + naming);
+    void frameworkTestCodeNeverNamesTheAppPackage() throws IOException {
+        for (String name : List.of(APP_PACKAGE, OLD_APP_PACKAGE)) {
+            Set<String> naming = filesNaming(Path.of("src/test/java"), name);
+            assertTrue(naming.isEmpty(), "Framework unit tests must not name " + name
+                    + " (a test that needs application classes or data belongs in photracs/src/test): "
+                    + naming);
+        }
     }
 
-    /** Files below {@code root} but outside the application whose text contains {@code name}. */
+    /** Java files below {@code root} whose text contains {@code name}. */
     private static Set<String> filesNaming(Path root, String name) throws IOException {
         assertTrue(Files.isDirectory(root), "Source folder missing: " + root.toAbsolutePath());
-        Path appDir = root.resolve(APP_ROOT);
-        assertTrue(Files.isDirectory(appDir.resolve("model")), "Application folder missing: " + appDir.toAbsolutePath());
         Set<String> result = new TreeSet<>();
         try (Stream<Path> files = Files.walk(root)) {
-            List<Path> javaFiles = files.filter(p -> p.toString().endsWith(".java"))
-                    .filter(p -> !p.startsWith(appDir))
-                    .toList();
+            List<Path> javaFiles = files.filter(p -> p.toString().endsWith(".java")).toList();
             assertTrue(!javaFiles.isEmpty(), "No Java files below " + root.toAbsolutePath());
             for (Path file : javaFiles) {
                 if (Files.readString(file).contains(name)) {

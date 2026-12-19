@@ -9,8 +9,9 @@ how-to: cyrodracs_docs dev/howtos.md, "Write and apply a database migration").
 
 Scripts: src/main/resources/db/migrations/V<nnnn>__<name>.sql|.py of this
 repo (framework) and the application's A<nnnn>__<name>.sql|.py in the folder
-given by --app-folder (separation phase S4c0; default: this repo's
-src/main/resources/db/migrations-app, where photracs keeps them until S4c1).
+given by --app-folder (separation phase S4c0). Without --app-folder only the
+framework scripts count (S4c1: the framework names no application folder;
+photracs runs photracs/tools/apply-migrations.sh, which passes its own).
 One number sequence across both folders, applied in number order. A number
 found twice or a letter that does not match its folder stops everything.
 
@@ -48,7 +49,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESOURCES = os.path.join(REPO, 'src', 'main', 'resources', 'db')
-DEFAULT_APP_FOLDER = os.path.join(RESOURCES, 'migrations-app')
+APP_FOLDER_LABEL = 'db/migrations-app'
 LEDGER_JAVA = os.path.join(REPO, 'src', 'main', 'java', 'sciens', 'cyrodracs', 'migration', 'MigrationLedger.java')
 FILE = re.compile(r'^([VA])(\d{4})__([A-Za-z0-9_]+)\.(sql|py)$')
 
@@ -86,17 +87,22 @@ def workspace():
 
 
 def folders(app_folder):
-    """(folder, label, letter) of the V and the A scripts."""
-    app = os.path.abspath(app_folder)
-    label = 'db/migrations-app' if app == DEFAULT_APP_FOLDER else app_folder.rstrip('/')
-    return ((os.path.join(RESOURCES, 'migrations'), 'db/migrations', 'V'), (app, label, 'A'))
+    """(folder, label, letter) of the V and (with an app folder) the A scripts."""
+    out = [(os.path.join(RESOURCES, 'migrations'), 'db/migrations', 'V')]
+    if app_folder is not None:
+        app = os.path.abspath(app_folder)
+        # an application's resources folder db/migrations-app shows under that name
+        label = APP_FOLDER_LABEL if app.replace(os.sep, '/').endswith('/' + APP_FOLDER_LABEL) \
+            else app_folder.rstrip('/')
+        out.append((app, label, 'A'))
+    return out
 
 
-def scripts(app_folder=DEFAULT_APP_FOLDER):
+def scripts(app_folder=None):
     out = {}
     for d, label, letter in folders(app_folder):
         if not os.path.isdir(d):
-            if letter == 'A' and app_folder != DEFAULT_APP_FOLDER:
+            if letter == 'A':
                 raise Stop(f'--app-folder {app_folder}: no such folder', 1)
             continue
         for f in sorted(os.listdir(d)):
@@ -197,7 +203,7 @@ def main(argv):
     if argv[1:] == ['--print-last-legacy']:
         print(last_legacy())
         return 0
-    args, app_folder = list(argv[1:]), DEFAULT_APP_FOLDER
+    args, app_folder = list(argv[1:]), None
     if '--app-folder' in args:
         i = args.index('--app-folder')
         if i + 1 >= len(args):

@@ -11,13 +11,21 @@ import javax.sql.DataSource;
 import java.io.File;
 import java.sql.*;
 
+/**
+ * The application database, found through the bootstrap database. Both
+ * settings are required and have no default (separation phase S4c1): a
+ * relative fallback such as {@code ./appConfig.db} silently created an empty
+ * database in whatever folder the backend was started from. The application
+ * sets them in its {@code application.properties}; the tests and the UI-test
+ * runner pass them for their temporary copy.
+ */
 @Configuration
 public class BootstrapDataSourceConfig {
 
-    @Value("${app.bootstrap.path:./appConfigBootstrap.db}")
+    @Value("${app.bootstrap.path}")
     private String bootstrapPath;
 
-    @Value("${app.default-db.url:jdbc:sqlite:./appConfig.db}")
+    @Value("${app.default-db.url}")
     private String defaultDbUrl;
 
     @Bean
@@ -63,8 +71,8 @@ public class BootstrapDataSourceConfig {
     }
 
     /**
-     * Creates appConfigBootstrap.db with a default entry pointing to the local
-     * appConfig.db SQLite file if the bootstrap file does not yet exist.
+     * Creates the bootstrap database with one entry pointing to
+     * {@code app.default-db.url} if the bootstrap file does not yet exist.
      */
     private void ensureBootstrapDbExists() {
         if (new File(bootstrapPath).exists()) return;

@@ -15,6 +15,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
@@ -35,14 +36,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class MigrationsAppliedTest {
 
-    private static final Path DB = Path.of("src/main/resources/db");
+    /**
+     * The two source folders (separation phase S4c1): framework V scripts in
+     * the framework's resources at the repo root, the A scripts in photracs'.
+     */
+    private static final Map<String, Path> FOLDERS = Map.of(
+            "migrations", Workspace.resolve("cyrodracs/src/main/resources/db/migrations"),
+            "migrations-app", Workspace.resolve("cyrodracs/photracs/src/main/resources/db/migrations-app"));
 
     @Test
     void theSnapshotLedgerMatchesTheScripts() throws Exception {
         TestDatabaseSession.prepare();
         try (Connection c = DriverManager.getConnection(System.getProperty("app.default-db.url"))) {
             List<String> problems = MigrationLedger.problems(c);
-            assertEquals(List.of(), problems, "apply the scripts to the snapshot: tools/apply-migrations.sh");
+            assertEquals(List.of(), problems, "apply the scripts to the snapshot: photracs/tools/apply-migrations.sh");
         }
     }
 
@@ -72,7 +79,7 @@ class MigrationsAppliedTest {
         Set<String> numbers = new TreeSet<>();
         List<String> twice = new ArrayList<>();
         for (String[] folder : new String[][]{{"migrations", "V"}, {"migrations-app", "A"}}) {
-            for (Path p : files(DB.resolve(folder[0]))) {
+            for (Path p : files(FOLDERS.get(folder[0]))) {
                 String f = p.getFileName().toString();
                 if (!f.matches("[A-Za-z]\\d{4}__.*")) continue;
                 if (!MigrationLedger.FILE.matcher(f).matches() || !f.startsWith(folder[1])) wrong.add(folder[0] + "/" + f);
@@ -90,7 +97,7 @@ class MigrationsAppliedTest {
         for (MigrationLedger.Script s : MigrationLedger.scripts().values()) {
             if (s.number() <= MigrationLedger.LAST_LEGACY) continue;
             String side = s.version().startsWith("A") ? "app" : "framework";
-            Path p = files(DB.resolve(s.folder().substring("db/".length()))).stream()
+            Path p = files(FOLDERS.get(s.folder().substring("db/".length()))).stream()
                     .filter(f -> f.getFileName().toString().startsWith(s.file() + ".")).findFirst().orElseThrow();
             List<String> head = Files.readAllLines(p, StandardCharsets.UTF_8).stream().limit(3).toList();
             boolean ok = head.stream().anyMatch(l -> l.matches("\\s*(--|#)\\s*side:\\s*" + side + "\\s*"));
@@ -129,7 +136,8 @@ class MigrationsAppliedTest {
         assertEquals(String.valueOf(MigrationLedger.LAST_LEGACY), python("--print-last-legacy").strip());
         TestDatabaseSession.prepare();
         String url = System.getProperty("app.default-db.url");
-        String out = python(url.substring(url.indexOf(':', "jdbc:".length()) + 1), "--check");
+        String out = python("--app-folder", FOLDERS.get("migrations-app").toString(),
+                url.substring(url.indexOf(':', "jdbc:".length()) + 1), "--check");
         List<String> lines = out.strip().lines().toList();
         assertEquals("0 pending", lines.get(lines.size() - 1), out);
         assertEquals(MigrationLedger.scripts().size(), lines.stream().filter(l -> l.startsWith("applied")).count(), out);
@@ -139,7 +147,8 @@ class MigrationsAppliedTest {
      * The wrapper runs from any working directory and takes the A folder as a
      * parameter (separation phase S4c0): from a temp folder with the A folder
      * named explicitly it agrees; with an empty A folder the A ledger rows
-     * match no file and it refuses (exit 4).
+     * match no file and it refuses (exit 4). photracs' own wrapper passes its
+     * folder (S4c1) and agrees too.
      */
     @Test
     void theRunnerRunsFromAnyFolderWithTheAppFolderAsParameter(@TempDir Path tmp) throws Exception {
@@ -147,12 +156,17 @@ class MigrationsAppliedTest {
         String url = System.getProperty("app.default-db.url");
         String db = url.substring(url.indexOf(':', "jdbc:".length()) + 1);
         Path wrapper = Workspace.resolve("cyrodracs/tools/apply-migrations.sh");
-        Path appFolder = Workspace.resolve("cyrodracs/src/main/resources/db/migrations-app");
+        Path appFolder = FOLDERS.get("migrations-app");
 
         Process ok = run(tmp, wrapper.toString(), "--app-folder", appFolder.toString(), db, "--check");
         String out = output(ok);
         assertEquals(0, ok.exitValue(), out);
         assertTrue(out.strip().endsWith("0 pending"), out);
+
+        Process app = run(tmp, Workspace.resolve("cyrodracs/photracs/tools/apply-migrations.sh").toString(), db, "--check");
+        String appOut = output(app);
+        assertEquals(0, app.exitValue(), appOut);
+        assertTrue(appOut.strip().endsWith("0 pending"), appOut);
 
         Path empty = Files.createDirectories(tmp.resolve("no-app-scripts"));
         Process refused = run(tmp, wrapper.toString(), "--app-folder", empty.toString(), db, "--check");

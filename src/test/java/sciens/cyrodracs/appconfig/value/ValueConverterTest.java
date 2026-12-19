@@ -1,7 +1,6 @@
 package sciens.cyrodracs.appconfig.value;
 
 import org.junit.jupiter.api.Test;
-import photracs.model.PhotoEquipmentMarketSegment;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -11,6 +10,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Bug-fix plan B2 step 3: one converter for forms, expressions and filters. */
 class ValueConverterTest {
+
+    /** A local enum: the framework's unit tests use no application class (separation phase S4c1). */
+    enum Segment { ENTRY_LEVEL, ENTHUSIAST, PROSUMER, PROFESSIONAL }
 
     @Test
     void wholeNumbersAcceptDecimalZero() {
@@ -31,8 +33,8 @@ class ValueConverterTest {
 
     @Test
     void enumsAndDates() {
-        PhotoEquipmentMarketSegment any = PhotoEquipmentMarketSegment.values()[0];
-        assertEquals(any, ValueConverter.convert(any.name(), PhotoEquipmentMarketSegment.class));
+        Segment any = Segment.values()[0];
+        assertEquals(any, ValueConverter.convert(any.name(), Segment.class));
         assertEquals(LocalDate.of(2026, 12, 12), ValueConverter.convert("2026-12-12", LocalDate.class));
         assertEquals(LocalDate.of(2026, 12, 12), ValueConverter.convert("2026-12-12T08:00", LocalDate.class));
         assertEquals(java.sql.Date.valueOf("2026-12-12"), ValueConverter.convert("2026-12-12", java.sql.Date.class));
@@ -49,7 +51,7 @@ class ValueConverterTest {
     @Test
     void unknownEnumValueIsAReadableError() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> ValueConverter.convert("NOPE", PhotoEquipmentMarketSegment.class));
+                () -> ValueConverter.convert("NOPE", Segment.class));
         assertTrue(e.getMessage().contains("NOPE"), e.getMessage());
     }
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
+# side: app
 # Compares the configuration rows (app_config_object) of two databases by
 # code path, not by id: ids differ between dev and the snapshot
 # (framework phase A0b). Report only; changes nothing.
 #
-#   tools/config-diff.sh                    dev DB vs UI-test snapshot
-#   tools/config-diff.sh <db-a> <db-b>
+#   photracs/tools/config-diff.sh               dev DB vs UI-test snapshot
+#   photracs/tools/config-diff.sh <db-a> <db-b>
 #
 # A row's path is the chain of its parents' codes with the type in
 # brackets, e.g. "cameras[ViewNode]/cameraList[DataForm]/name[DataFormElement]".

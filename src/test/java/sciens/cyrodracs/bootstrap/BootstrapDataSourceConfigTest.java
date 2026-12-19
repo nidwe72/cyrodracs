@@ -1,8 +1,8 @@
 package sciens.cyrodracs.bootstrap;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.sql.DataSource;
@@ -14,28 +14,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BootstrapDataSourceConfigTest {
 
-    // The auto-created entry points to ./appConfig.db (relative to CWD); clean it up after each test.
-    @AfterEach
-    void cleanupDefaultAppConfigDb() {
-        new File("./appConfig.db").delete();
-    }
-
     @Test
     void autoCreatesBootstrapDbWithDefaultSqliteEntryWhenFileMissing(@TempDir Path tempDir) throws Exception {
         String bootstrapPath = tempDir.resolve("bootstrap.db").toString();
+        String appConfigUrl = "jdbc:sqlite:" + tempDir.resolve("appConfig.db");
 
-        DataSource ds = buildConfig(bootstrapPath).dataSource();
+        DataSource ds = buildConfig(bootstrapPath, appConfigUrl).dataSource();
 
         // Bootstrap file must have been created
         assertTrue(new File(bootstrapPath).exists());
 
-        // The inserted default row must point to the local SQLite appConfig.db
+        // The inserted row must point to app.default-db.url
         try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + bootstrapPath);
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(
                      "SELECT jdbc_url, active FROM APP_CONFIG_DATABASE WHERE active = 1")) {
             assertTrue(rs.next(), "Expected one active row");
-            assertEquals("jdbc:sqlite:./appConfig.db", rs.getString("jdbc_url"));
+            assertEquals(appConfigUrl, rs.getString("jdbc_url"));
         }
 
         // DataSource must be usable
@@ -108,13 +103,27 @@ class BootstrapDataSourceConfigTest {
         ds.close();
     }
 
+    /** Both settings are required: no relative "./" default creates a database in the start folder (S4c1). */
+    @Test
+    void settingsHaveNoDefault() throws Exception {
+        for (String field : new String[]{"bootstrapPath", "defaultDbUrl"}) {
+            String expr = BootstrapDataSourceConfig.class.getDeclaredField(field).getAnnotation(Value.class).value();
+            assertFalse(expr.contains(":"), field + " must not have a default: " + expr);
+        }
+    }
+
     // ---- helpers ----
 
     private BootstrapDataSourceConfig buildConfig(String bootstrapPath) {
+        // Never used to create a database here: the bootstrap file of these tests exists already.
+        return buildConfig(bootstrapPath, "jdbc:sqlite:" + new File(bootstrapPath).getParent() + "/unused.db");
+    }
+
+    private BootstrapDataSourceConfig buildConfig(String bootstrapPath, String defaultDbUrl) {
         BootstrapDataSourceConfig config = new BootstrapDataSourceConfig();
+        // The config is built without Spring, so the two settings are set by hand.
         ReflectionTestUtils.setField(config, "bootstrapPath", bootstrapPath);
-        // Mirrors the @Value default — the config is built without Spring, so no injection happens.
-        ReflectionTestUtils.setField(config, "defaultDbUrl", "jdbc:sqlite:./appConfig.db");
+        ReflectionTestUtils.setField(config, "defaultDbUrl", defaultDbUrl);
         return config;
     }
 
