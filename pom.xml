@@ -10,9 +10,15 @@
     </parent>
     <groupId>sciens</groupId>
     <artifactId>cyrodracs</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <!-- One framework version (decision VN): the same X.Y.Z as the frontend
+         library cyrodracs_frontend (pubspec.yaml); a release tags both repos
+         vX.Y.Z. Apps take a released version from JitPack
+         (com.github.nidwe72:cyrodracs:vX.Y.Z, decisions VM, VH; jitpack.yml);
+         local work installs this version as sciens:cyrodracs
+         (photracs/tools/ensure-framework.sh). -->
+    <version>0.1.0</version>
     <name>cyrodracs</name>
-    <description>cyrodracs</description>
+    <description>cyrodracs: the framework backend (library jar)</description>
     <url/>
     <licenses>
         <license/>

@@ -8,7 +8,8 @@ library jar, package root `src/main/java/sciens/cyrodracs/`, only unit tests
 (no Spring, no database), the V migration scripts and the shared migration
 runner (`tools/apply-migrations.sh`). The **application** (camera and lens
 catalogue) is the photracs repo, `../photracs`: a standalone Maven project on
-the installed framework jar with its app code, settings, A migration
+the framework jar (a release from JitPack; locally the installed jar through
+its private switch) with its app code, settings, A migration
 scripts, the framework's Spring tests (they run on photracs data) and the
 app tools (importer, lens sources, `config-diff.sh`, `apply-migrations.sh`,
 `ensure-framework.sh`, `backup.sh`, `dev-app.sh`, the full gate).
@@ -23,6 +24,11 @@ History of the app before the split: `git log -- photracs/` here.
   when needed). Spring tests: `../photracs/tools/ensure-framework.sh && (cd
   ../photracs && ./mvnw test)` (on a temporary copy of
   `../photracs_tests_ui/snapshot/photracs.db`).
+- Version: one framework version for this repo and `../cyrodracs_frontend`
+  (`pom.xml` = its `pubspec.yaml`); a release tags both `vX.Y.Z` and pushes
+  the tags, JitPack builds the jar (`jitpack.yml`). How-to "Release a
+  framework version" in `cyrodracs_docs` (`dev/howtos.md`). Tags only on the
+  user's word.
 - Framework checks: `tools/gate.sh fast` (small gate: verify, schema, library
   `flutter test`, docs); all checks: `../photracs/tools/gate.sh fast|full`.
   Run: `../photracs/dev-app.sh start|status|stop` (backend 8090 from a jar
