@@ -15,9 +15,9 @@ import org.junit.jupiter.api.Test;
  * property {@code schema.snapshot} names the target file:
  * {@code ../cyrodracs_docs/build.sh schema} does that. No Spring context and
  * no application needed: the schema is the framework's own. The check that
- * it names no class of the application's model package (S3b) runs in the
- * application, the photracs repo ({@code SchemaFrameworkOnlyTest};
- * separation phases S4c1, E4).
+ * it names no class of the application's model package (S3b) runs in an
+ * application: the demo repo cyrodracs_demo ({@code SchemaFrameworkOnlyTest};
+ * separation phases S4c1, E4; moved from photracs in playground phase D6a).
  */
 class SchemaSnapshotTest {
 
