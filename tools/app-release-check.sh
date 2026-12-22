@@ -9,7 +9,9 @@
 # and that both sides of the app name the same one (decision VN). Offline:
 # never JitPack, never GitHub; a tag that is not pushed yet counts.
 #
-#   tools/app-release-check.sh <app backend> <app frontend> [options]
+#   tools/app-release-check.sh <app backend> <app frontend> [<app ui tests>] [options]
+#     <app ui tests>  optional: the app's UI-test Maven project on the
+#                   framework's testkit (photracs_tests_ui; checks U1-U3)
 #     --strict      framework or library ahead of its tag is a failure
 #                   (else a note); only an explicit --strict of the caller
 #     --logs DIR    logs and scratch folders (default: a new temp folder)
@@ -49,6 +51,14 @@
 #      (~/.m2 only read as maven.repo.local.tail); then the app's working
 #      tree WITHOUT the switch packaged offline there (main and test code
 #      compile); its boot jar holds cyrodracs-vX.Y.Z.jar
+# UI tests (only with the third argument; the testkit is a framework module
+# from 0.3.0, phase D8b):
+#   U1 its private switch .mvn/maven.config is not tracked
+#   U2 its pom.xml names the same cyrodracs.groupId and cyrodracs.version as
+#      the backend's (three places name one framework version)
+#   U3 build: its working tree WITHOUT the switch compiled offline (mvn
+#      test-compile) in the scratch Maven repo of B5, so on the testkit
+#      installed from the tag under the release coordinates
 # Not here: whether a pushed app's tag is on GitHub or JitPack (network);
 # photracs' gate checks that itself.
 #
@@ -57,7 +67,7 @@
 # failed, 2 = usage. Environment: CYRODRACS_WORKSPACE, FLUTTER.
 set -uo pipefail
 
-usage() { sed -n '12,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '12,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # --- workspace (dev/howtos.md, "Find the workspace from a script or test") --
 find_workspace() {
@@ -73,7 +83,7 @@ find_workspace() {
   echo "app-release-check: workspace not found (no cyrodracs_db/ above this script; set CYRODRACS_WORKSPACE)" >&2; return 1
 }
 
-APPB=""; APPF=""; STRICT=0; LOGS=""; KEYS=""; FAST=0
+APPB=""; APPF=""; APPU=""; STRICT=0; LOGS=""; KEYS=""; FAST=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --strict) STRICT=1 ;;
@@ -83,6 +93,7 @@ while [ $# -gt 0 ]; do
     -h|--help) usage; exit 0 ;;
     -*) echo "app-release-check: unknown option $1" >&2; usage; exit 2 ;;
     *) if [ -z "$APPB" ]; then APPB="$1"; elif [ -z "$APPF" ]; then APPF="$1"
+       elif [ -z "$APPU" ]; then APPU="$1"
        else echo "app-release-check: too many arguments" >&2; usage; exit 2; fi ;;
   esac
   shift
@@ -94,14 +105,17 @@ FW="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"   # the fram
 LIB="$WS/cyrodracs_frontend"                                          # the frontend library
 APPB="$(CDPATH= cd -- "$APPB" 2>/dev/null && pwd)" || { echo "app-release-check: app backend folder not found" >&2; exit 2; }
 APPF="$(CDPATH= cd -- "$APPF" 2>/dev/null && pwd)" || { echo "app-release-check: app frontend folder not found" >&2; exit 2; }
-for r in "$FW" "$LIB" "$APPB" "$APPF"; do
+if [ -n "$APPU" ]; then
+  APPU="$(CDPATH= cd -- "$APPU" 2>/dev/null && pwd)" || { echo "app-release-check: app ui tests folder not found" >&2; exit 2; }
+fi
+for r in "$FW" "$LIB" "$APPB" "$APPF" ${APPU:+"$APPU"}; do
   [ -d "$r/.git" ] || { echo "app-release-check: repo $r not found" >&2; exit 2; }
 done
 [ -n "$LOGS" ] || LOGS="$(mktemp -d)"
 mkdir -p "$LOGS"; [ -n "$KEYS" ] && mkdir -p "$KEYS"
 FLUTTER="${FLUTTER:-$WS/../flutter/bin/flutter}"
 [ -x "$FLUTTER" ] || FLUTTER="$(command -v flutter || true)"
-NB="$(basename "$APPB")"; NF="$(basename "$APPF")"
+NB="$(basename "$APPB")"; NF="$(basename "$APPF")"; NU="${APPU:+$(basename "$APPU")}"
 RELEASE_USER="com.github.nidwe72"   # JitPack's group for github.com/nidwe72
 FAILED=0
 ok()   { echo "PASS  $1"; }
@@ -192,7 +206,7 @@ elif cmd == "modules":
 PY
 }
 
-echo "app release check: $NB $(sha_of "$APPB") + $NF $(sha_of "$APPF") on cyrodracs $(sha_of "$FW") + cyrodracs_frontend $(sha_of "$LIB")$([ $STRICT = 1 ] && echo ' (strict)'); logs $LOGS"
+echo "app release check: $NB $(sha_of "$APPB") + $NF $(sha_of "$APPF")${APPU:+ + $NU $(sha_of "$APPU")} on cyrodracs $(sha_of "$FW") + cyrodracs_frontend $(sha_of "$LIB")$([ $STRICT = 1 ] && echo ' (strict)'); logs $LOGS"
 
 # ============================================================================
 # Frontend
@@ -362,6 +376,18 @@ else
     fi
   fi
 fi
+# --- U1/U2. the UI tests: switch not tracked, the same framework release -----
+if [ -n "$APPU" ]; then
+  [ -z "$(git -C "$APPU" ls-files -- .mvn/maven.config)" ] \
+    && ok "ui tests: the private switch .mvn/maven.config is not tracked in $NU" \
+    || bad "ui tests: .mvn/maven.config is tracked in $NU (the private switch must stay ignored)"
+  read -r ugroup uref <<< "$(pom_py cyro "$APPU/pom.xml" 2>/dev/null)"
+  if [ "$ugroup" = "$fwgroup" ] && [ "$uref" = "$FWREF" ]; then
+    ok "ui tests: $NU/pom.xml names the testkit of the same release as $NB: $ugroup:cyrodracs-testkit:$uref"
+  else
+    bad "ui tests: $NU/pom.xml names '$ugroup:$uref', but $NB/pom.xml names '$fwgroup:$FWREF' (one framework version for backend, web app and UI tests)"
+  fi
+fi
 # --- B5. build: the framework at the tag as JitPack serves it, the app without the switch --
 # release coordinates: "single <pom> group ver ref" rewrites the project's
 # own groupId and version (the first ones after </parent>); "reactor <dir>
@@ -411,7 +437,7 @@ if left: sys.exit(f"release pom: {G} left in {left}")
 print(f"release poms (reactor): {group}:{{{','.join(arts)}}}:{ref}, parent {group}:cyrodracs-parent:{ref}")
 PY
 }
-bkey="$( { code_key "$FW"; code_key "$APPB"; echo "$fwgroup $FWREF $FWSRC"; } | sha256sum | cut -c1-16)"
+bkey="$( { code_key "$FW"; code_key "$APPB"; [ -n "$APPU" ] && code_key "$APPU"; echo "$fwgroup $FWREF $FWSRC"; } | sha256sum | cut -c1-16)"
 if [ $FW_OK != 1 ]; then
   bad "backend release build: no valid framework release (checks above)"
 elif ! key_due "backend-$NB" "$bkey"; then
@@ -435,7 +461,22 @@ else
      && jar="$(ls "$BREL"/app/target/"$art"-*.jar 2>/dev/null | grep -v plain | head -1)" && [ -n "$jar" ] \
      && unzip -l "$jar" "BOOT-INF/lib/cyrodracs-$FWREF.jar" >> "$BLOG" 2>&1; then
     ok "backend release build: $NB $appsha builds without the switch on $RELGROUP:cyrodracs:$FWREF ($FWSHOW, $SHAPE; offline, scratch Maven repo; main and test code, boot jar)"
-    key_done "backend-$NB" "$bkey"
+    ui_ok=1
+    # --- U3. the UI tests without their switch on the released testkit ------
+    if [ -n "$APPU" ]; then
+      ui_ok=0; usha="$(sha_of "$APPU")"; ULOG="$LOGS/ui-tests-release.log"
+      mkdir -p "$BREL/ui"; copy_tree "$APPU" "$BREL/ui"
+      echo "ui tests release build: $NU $usha against $RELGROUP:cyrodracs-testkit:$FWREF" > "$ULOG"
+      if [ ! -e "$BREL/ui/.mvn/maven.config" ] \
+         && (cd "$BREL/ui" && mvn -o -B -q "-Dmaven.repo.local=$BREL/m2" "-Dmaven.repo.local.tail=$HOME/.m2/repository" test-compile) >> "$ULOG" 2>&1 \
+         && ls "$BREL/m2/${RELGROUP//.//}/cyrodracs-testkit/$FWREF/cyrodracs-testkit-$FWREF.jar" >> "$ULOG" 2>&1; then
+        ui_ok=1
+        ok "ui tests release build: $NU $usha compiles without the switch on $RELGROUP:cyrodracs-testkit:$FWREF ($FWSHOW; offline, scratch Maven repo)"
+      else
+        bad "ui tests release build: $NU $usha does not compile on $RELGROUP:cyrodracs-testkit:$FWREF without the switch (see $ULOG)"
+      fi
+    fi
+    [ $ui_ok = 1 ] && key_done "backend-$NB" "$bkey"
   else
     bad "backend release build: $NB $appsha does not build on $RELGROUP:cyrodracs:$FWREF without the switch (see $BLOG)"
   fi
