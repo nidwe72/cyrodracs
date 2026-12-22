@@ -57,7 +57,8 @@
 #   U2 its pom.xml names the same cyrodracs.groupId and cyrodracs.version as
 #      the backend's (three places name one framework version)
 #   U3 build: its working tree WITHOUT the switch compiled offline (mvn
-#      test-compile) in the scratch Maven repo of B5, so on the testkit
+#      test-compile with the framework's Maven wrapper) in the scratch Maven
+#      repo of B5, so on the testkit
 #      installed from the tag under the release coordinates
 # Not here: whether a pushed app's tag is on GitHub or JitPack (network);
 # photracs' gate checks that itself.
@@ -465,10 +466,13 @@ else
     # --- U3. the UI tests without their switch on the released testkit ------
     if [ -n "$APPU" ]; then
       ui_ok=0; usha="$(sha_of "$APPU")"; ULOG="$LOGS/ui-tests-release.log"
+      # the UI tests have no Maven wrapper: the framework's (Maven 3.9, which
+      # knows maven.repo.local.tail; the system mvn may be older)
+      mvn_rel_ui() { "$BREL/framework/mvnw" -o -B -q -f "$BREL/ui/pom.xml" "-Dmaven.repo.local=$BREL/m2" "-Dmaven.repo.local.tail=$HOME/.m2/repository" "$@"; }
       mkdir -p "$BREL/ui"; copy_tree "$APPU" "$BREL/ui"
       echo "ui tests release build: $NU $usha against $RELGROUP:cyrodracs-testkit:$FWREF" > "$ULOG"
       if [ ! -e "$BREL/ui/.mvn/maven.config" ] \
-         && (cd "$BREL/ui" && mvn -o -B -q "-Dmaven.repo.local=$BREL/m2" "-Dmaven.repo.local.tail=$HOME/.m2/repository" test-compile) >> "$ULOG" 2>&1 \
+         && (cd "$BREL/ui" && mvn_rel_ui test-compile) >> "$ULOG" 2>&1 \
          && ls "$BREL/m2/${RELGROUP//.//}/cyrodracs-testkit/$FWREF/cyrodracs-testkit-$FWREF.jar" >> "$ULOG" 2>&1; then
         ui_ok=1
         ok "ui tests release build: $NU $usha compiles without the switch on $RELGROUP:cyrodracs-testkit:$FWREF ($FWSHOW; offline, scratch Maven repo)"
