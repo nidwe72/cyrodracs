@@ -9,7 +9,10 @@ reactor (since playground phase D2a): the parent `pom.xml`
 the module `framework/`, a plain library jar `sciens:cyrodracs`, package
 root `framework/src/main/java/sciens/cyrodracs/`, only unit tests
 (no Spring, no database), the V migration scripts and the shared migration
-runner (`tools/apply-migrations.sh`). The **application** (camera and lens
+runner (`tools/apply-migrations.sh`); and the module `test-support/`
+(`sciens:cyrodracs-test-support`, since playground phase D2b): `Workspace`,
+the generic `TestDatabaseSession` and `FrameworkSwitchOnCheck` for an app's
+tests (test scope; no app uses it yet). The **application** (camera and lens
 catalogue) is the photracs repo, `../photracs`: a standalone Maven project on
 the framework jar (a release from JitPack; locally the installed jar through
 its private switch) with its app code, settings, A migration

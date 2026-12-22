@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>sciens</groupId>
+        <artifactId>cyrodracs-parent</artifactId>
+        <version>0.1.0</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <!-- Test support for applications of the framework (playground model v5
+         4.5, decision QB = B, phase D2b): Workspace, the generic
+         TestDatabaseSession and FrameworkSwitchOnCheck, package
+         sciens.cyrodracs.testsupport. Released with the framework in the same
+         version; an app uses it with <scope>test</scope> and registers the
+         listener in its own META-INF/services (this jar registers nothing). -->
+    <artifactId>cyrodracs-test-support</artifactId>
+    <name>cyrodracs-test-support</name>
+    <description>cyrodracs: test support for applications (workspace, test database session, switch-on check)</description>
+    <dependencies>
+        <!-- FrameworkSwitchOnCheck reads the framework's beans (EntityTypeRegistry,
+             GraphQlSource); the SQLite driver for TestDatabaseSession comes with it -->
+        <dependency>
+            <groupId>sciens</groupId>
+            <artifactId>cyrodracs</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- compile scope here: the app's test scope makes them test-only there -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

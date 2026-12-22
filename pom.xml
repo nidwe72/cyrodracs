@@ -10,8 +10,9 @@
     </parent>
     <!-- The reactor parent of the framework repo (playground model v5 4.1,
          phase D2a): packaging pom, one module per artifact. ./mvnw install
-         here installs every module; the framework jar is the module
-         framework/ (sciens:cyrodracs). -->
+         here installs every module: the framework jar framework/
+         (sciens:cyrodracs) and the test support for apps test-support/
+         (sciens:cyrodracs-test-support, phase D2b). -->
     <groupId>sciens</groupId>
     <artifactId>cyrodracs-parent</artifactId>
     <!-- One framework version (decision VN): the same X.Y.Z as the frontend
@@ -40,6 +41,7 @@
     </scm>
     <modules>
         <module>framework</module>
+        <module>test-support</module>
     </modules>
     <properties>
         <java.version>17</java.version>
