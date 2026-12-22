@@ -19,10 +19,11 @@
          library cyrodracs_frontend (pubspec.yaml); a release tags both repos
          vX.Y.Z. The modules inherit it (each module's <parent><version> names
          it too). Apps take a released version from JitPack
-         (com.github.nidwe72:cyrodracs:vX.Y.Z up to 0.1.0, decisions VM, VH;
+         (com.github.nidwe72:cyrodracs:vX.Y.Z up to 0.1.0, from 0.2.0
+         com.github.nidwe72.cyrodracs:<module>:vX.Y.Z, decisions VM, VH;
          jitpack.yml); local work installs this version as sciens:cyrodracs
          (photracs/tools/ensure-framework.sh). -->
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <packaging>pom</packaging>
     <name>cyrodracs-parent</name>
     <description>cyrodracs: reactor parent of the framework artifacts</description>
