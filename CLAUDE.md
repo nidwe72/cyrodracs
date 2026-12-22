@@ -20,9 +20,13 @@ browser tests `../cyrodracs_demo/ui-tests`). The **application** (camera and len
 catalogue) is the photracs repo, `../photracs`: a standalone Maven project on
 the framework jar (a release from JitPack; locally the installed jar through
 its private switch) with its app code, settings, A migration
-scripts, the framework's Spring tests (they run on photracs data) and the
+scripts, its app tests and app-side guards (`photracs.guards`) and the
 app tools (importer, lens sources, `config-diff.sh`, `apply-migrations.sh`,
 `ensure-framework.sh`, `backup.sh`, `dev-app.sh`, the full gate).
+The framework's **Spring tests** run in the demo app `../cyrodracs_demo`
+(contact book, since playground phases D6–D7e, on a database built from
+its dump `db/demo.sql`), its browser tests in `../cyrodracs_demo/ui-tests`;
+its web app is `../cyrodracs_demo_frontend`.
 History of the app before the split: `git log -- photracs/` here.
 
 - **Specs are not in this repo.** They live in `../cyrodracs_docs/docs/specs/`
@@ -31,8 +35,10 @@ History of the app before the split: `git log -- photracs/` here.
   `CF3.4.3` means the heading with that ID in that spec file.
 - Tests: `./mvnw test` here (framework unit tests of every module); `./mvnw
   install` at the root puts the jar where the app finds it (`../photracs/tools/ensure-framework.sh` does it
-  when needed). Spring tests: `../photracs/tools/ensure-framework.sh && (cd
-  ../photracs && ./mvnw test)` (on a temporary copy of
+  when needed). Spring tests: `../cyrodracs_demo/tools/ensure-framework.sh
+  && (cd ../cyrodracs_demo && ./mvnw test)` (on a temporary database built
+  from the demo's dump); photracs' app tests: `../photracs/tools/ensure-framework.sh
+  && (cd ../photracs && ./mvnw test)` (on a temporary copy of
   `../photracs_tests_ui/snapshot/photracs.db`).
 - Version: one framework version for this repo and `../cyrodracs_frontend`
   (root `pom.xml` and every module's `<parent><version>` = its `pubspec.yaml`); a release tags both `vX.Y.Z` and pushes
@@ -46,7 +52,14 @@ History of the app before the split: `git log -- photracs/` here.
   mode, then photracs' part). The release check of an app is
   `tools/app-release-check.sh <backend> <frontend> [<ui tests>]` (both gates call it).
   Run: `../photracs/dev-app.sh start|status|stop` (backend 8090 from a jar
-  copy, web app 8383).
+  copy, web app 8383); the demo: `../cyrodracs_demo/dev-app.sh
+  start|status|stop|reset|dump` (backend 8091, web app 8384); the demo's
+  browser tests use 8191/8292.
+- V migration scripts: `framework/src/main/resources/db/migrations/`.
+  photracs' DBs get them with `../photracs/tools/apply-migrations.sh <db>`;
+  the demo's dump is updated with `../cyrodracs_demo/db/demo-db.sh build`
+  then `dump` (a dump lagging behind a new V script is not yet flagged by
+  the gate, model v5 5.6).
 - DB paths: `../photracs/src/{main,test}/resources/application.properties`
   and the bootstrap DB in `../cyrodracs_db/`; dev DB and the UI-test snapshot
   both get every DB change (`../photracs/tools/apply-migrations.sh <db>`).
