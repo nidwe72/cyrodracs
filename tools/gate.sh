@@ -4,7 +4,10 @@
 # cyrodracs_docs dev/testing.md, "The gate"). It checks what the framework
 # repos hold on their own. The full gate, with the application's tests,
 # the databases and the UI tests, is photracs/tools/gate.sh; run that one at
-# the end of a piece of work. No check may pass silently: a missing folder,
+# the end of a piece of work. Since playground D5 the full gate runs this
+# gate first, in its own mode (fast or full; --strict only when given
+# there), and takes its PASS/FAIL/SKIP lines over: everything below is no
+# longer repeated there. No check may pass silently: a missing folder,
 # a suite that ran nothing or a skipped test more than last time is red.
 #
 #   tools/gate.sh fast [--strict]   during the work (about 1 min)
