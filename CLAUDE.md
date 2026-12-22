@@ -3,8 +3,11 @@
 Java 17, Spring Boot 4, JPA/Hibernate on SQLite, GraphQL via a custom
 code-first `JavaSchemaGenerator`, Janino for DB-stored expressions.
 
-This repo is the **framework** only (since repo split phase E4): a plain
-library jar, package root `src/main/java/sciens/cyrodracs/`, only unit tests
+This repo is the **framework** only (since repo split phase E4), a Maven
+reactor (since playground phase D2a): the parent `pom.xml`
+(`sciens:cyrodracs-parent`, packaging `pom`, carries the one version) and
+the module `framework/`, a plain library jar `sciens:cyrodracs`, package
+root `framework/src/main/java/sciens/cyrodracs/`, only unit tests
 (no Spring, no database), the V migration scripts and the shared migration
 runner (`tools/apply-migrations.sh`). The **application** (camera and lens
 catalogue) is the photracs repo, `../photracs`: a standalone Maven project on
@@ -19,13 +22,13 @@ History of the app before the split: `git log -- photracs/` here.
   (see `SPECS.md`); the application's (`lenses.md`, `domainEntities.md`) in
   `../photracs_docs/docs/specs/`. A comment like `gridElement.md G7.8` or
   `CF3.4.3` means the heading with that ID in that spec file.
-- Tests: `./mvnw test` here (framework unit tests); `./mvnw install` puts the
-  jar where the app finds it (`../photracs/tools/ensure-framework.sh` does it
+- Tests: `./mvnw test` here (framework unit tests of every module); `./mvnw
+  install` at the root puts the jar where the app finds it (`../photracs/tools/ensure-framework.sh` does it
   when needed). Spring tests: `../photracs/tools/ensure-framework.sh && (cd
   ../photracs && ./mvnw test)` (on a temporary copy of
   `../photracs_tests_ui/snapshot/photracs.db`).
 - Version: one framework version for this repo and `../cyrodracs_frontend`
-  (`pom.xml` = its `pubspec.yaml`); a release tags both `vX.Y.Z` and pushes
+  (root `pom.xml` and every module's `<parent><version>` = its `pubspec.yaml`); a release tags both `vX.Y.Z` and pushes
   the tags, JitPack builds the jar (`jitpack.yml`). How-to "Release a
   framework version" in `cyrodracs_docs` (`dev/howtos.md`). Tags only on the
   user's word.

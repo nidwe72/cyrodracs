@@ -7,8 +7,8 @@ how-to: cyrodracs_docs dev/howtos.md, "Write and apply a database migration").
   apply_migrations.py [--app-folder DIR] <db> --check   list applied/pending, change no migration
   apply_migrations.py --print-last-legacy               print LAST_LEGACY (for the test)
 
-Scripts: src/main/resources/db/migrations/V<nnnn>__<name>.sql|.py of this
-repo (framework) and the application's A<nnnn>__<name>.sql|.py in the folder
+Scripts: framework/src/main/resources/db/migrations/V<nnnn>__<name>.sql|.py
+of this repo (the framework module) and the application's A<nnnn>__<name>.sql|.py in the folder
 given by --app-folder (separation phase S4c0). Without --app-folder only the
 framework scripts count (S4c1: the framework names no application folder;
 the application runs its wrapper, e.g. photracs/tools/apply-migrations.sh in
@@ -49,9 +49,9 @@ import sys
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RESOURCES = os.path.join(REPO, 'src', 'main', 'resources', 'db')
+RESOURCES = os.path.join(REPO, 'framework', 'src', 'main', 'resources', 'db')  # module framework/ (playground D2a)
 APP_FOLDER_LABEL = 'db/migrations-app'
-LEDGER_JAVA = os.path.join(REPO, 'src', 'main', 'java', 'sciens', 'cyrodracs', 'migration', 'MigrationLedger.java')
+LEDGER_JAVA = os.path.join(REPO, 'framework', 'src', 'main', 'java', 'sciens', 'cyrodracs', 'migration', 'MigrationLedger.java')
 FILE = re.compile(r'^([VA])(\d{4})__([A-Za-z0-9_]+)\.(sql|py)$')
 
 

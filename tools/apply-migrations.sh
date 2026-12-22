@@ -8,7 +8,7 @@
 #   tools/apply-migrations.sh [--app-folder DIR] <db> --check   list applied/pending, change
 #                                             nothing (creates the ledger table if missing)
 #
-# Runs from any working directory. Scripts: src/main/resources/db/migrations/
+# Runs from any working directory. Scripts: framework/src/main/resources/db/migrations/
 # V<4 digits>__<name>.sql|.py (framework) and the application's
 # A<4 digits>__<name>.sql|.py in --app-folder (no default: without it only
 # the framework scripts count; the application's wrapper, e.g.

@@ -10,7 +10,8 @@
 #   tools/gate.sh fast [--strict]   during the work (about 1 min)
 #   tools/gate.sh full [--strict]   flutter test always, docs check strict
 #
-#   1. ./mvnw verify in cyrodracs (framework unit tests and the library jar;
+#   1. ./mvnw verify in cyrodracs, a Maven reactor (the unit tests of every
+#      module, summed over */target/surefire-reports, and the library jar;
 #      the run also writes the GraphQL schema to a scratch file)
 #   2. schema from step 1 equals cyrodracs_docs
 #      docs/reference/_generated/schema.graphqls
@@ -124,13 +125,15 @@ echo "small framework gate $MODE$([ $STRICT = 1 ] && echo ' (strict)')  workspac
 
 # --- 1. framework verify (+ schema to a scratch file) -----------------------
 SCHEMA_TMP="$RUN/schema.graphqls"
-rm -rf "$BACKEND/target/surefire-reports"
+# The repo is a Maven reactor (playground D2a): the reports of every module,
+# */target/surefire-reports, are summed.
+rm -rf "$BACKEND"/target/surefire-reports "$BACKEND"/*/target/surefire-reports
 (cd "$BACKEND" && ./mvnw -q verify "-Dschema.snapshot=$SCHEMA_TMP") > "$RUN/framework-verify.log" 2>&1
 rc=$?
-read -r p f s <<< "$(python3 - "$BACKEND/target/surefire-reports" <<'PY'
+read -r p f s <<< "$(python3 - "$BACKEND" <<'PY'
 import glob, os, sys, xml.etree.ElementTree as ET
 t = f = s = 0
-for x in glob.glob(os.path.join(sys.argv[1], "TEST-*.xml")):
+for x in glob.glob(os.path.join(sys.argv[1], "*", "target", "surefire-reports", "TEST-*.xml")):
     r = ET.parse(x).getroot()
     t += int(r.get("tests", 0)); s += int(r.get("skipped", 0))
     f += int(r.get("failures", 0)) + int(r.get("errors", 0))
