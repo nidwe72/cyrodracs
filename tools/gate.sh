@@ -29,7 +29,12 @@
 #      demo and its web app built offline on the released framework and
 #      library without the switches, never JitPack; framework or library
 #      ahead of its tag: a note, red only with an explicit --strict, not by
-#      full alone). full: its builds always, fast: when their key changed
+#      full alone; with the demo's browser tests ui-tests/ as third argument:
+#      their switch, version and offline build on the released testkit).
+#      full: its builds always, fast: when their key changed
+#   4u. full only: the demo's browser tests cyrodracs_demo/ui-tests/run.sh
+#      (playground D9a; ports 8191/8292, a database built from the dump) and
+#      the backend.log of that run ("Database migrations: up to date (")
 #   5. cyrodracs_docs build.sh build and check (--strict with --strict or
 #      full). The docs check reads the application repos too (photracs,
 #      photracs_tests_ui, the demo repos), so they must be there.
@@ -210,7 +215,7 @@ fi
 release_args=(--logs "$RUN/demo-release" --keys "$CACHE")
 [ "$MODE" = fast ] && release_args+=(--fast)
 [ $STRICT_GIVEN = 1 ] && release_args+=(--strict)
-FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$BACKEND/tools/app-release-check.sh" "$DEMO" "$DEMOWEB" \
+FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$BACKEND/tools/app-release-check.sh" "$DEMO" "$DEMOWEB" "$DEMO/ui-tests" \
   "${release_args[@]}" > "$RUN/demo-release-check.log" 2>&1; rc=$?
 while IFS= read -r l; do
   case "$l" in
@@ -221,6 +226,32 @@ while IFS= read -r l; do
 done < "$RUN/demo-release-check.log"
 if [ $rc != 0 ] && ! grep -q '^FAIL  ' "$RUN/demo-release-check.log"; then
   bad "demo release check: tools/app-release-check.sh failed (rc $rc, see demo-release-check.log)"
+fi
+
+# --- 4u. full: the demo's browser tests ---------------------------------------
+if [ "$MODE" = full ]; then
+  UIMARK="$RUN/demo-ui-tests.start"; : > "$UIMARK"
+  FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$DEMO/ui-tests/run.sh" > "$RUN/demo-ui-tests.log" 2>&1; rc=$?
+  line="$(grep -E '^PASS [0-9]+  FAIL [0-9]+  SKIP [0-9]+' "$RUN/demo-ui-tests.log" | tail -1)"
+  read -r _ p _ f _ s _ <<< "$line"
+  if [ -z "$line" ]; then
+    bad "demo UI tests: no summary (rc $rc, see demo-ui-tests.log)"
+  elif [ $rc != 0 ] && [ "$f" = 0 ]; then
+    bad "demo UI tests: run.sh failed (rc $rc, see demo-ui-tests.log)"
+  else
+    judge_counts demo-ui "$p" "$f" "$s"
+  fi
+  art="$(ls -1d "$DEMO"/ui-tests/artifacts/*/ 2>/dev/null | sort | tail -1)"
+  log="${art}backend.log"
+  if [ -z "$art" ] || [ ! -f "$log" ] || [ ! "$log" -nt "$UIMARK" ]; then
+    bad "demo UI backend.log: none from this run"
+  elif grep -q 'lags behind' "$log"; then
+    bad "demo UI backend.log: 'lags behind' ($log)"
+  elif grep -q 'Database migrations: up to date (' "$log"; then
+    ok "demo UI backend.log: $(grep -o 'Database migrations: up to date ([^)]*)' "$log" | head -1)"
+  else
+    bad "demo UI backend.log: no 'Database migrations: up to date (' line ($log)"
+  fi
 fi
 
 # --- 5. docs -------------------------------------------------------------------

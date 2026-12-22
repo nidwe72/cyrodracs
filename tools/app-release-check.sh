@@ -11,7 +11,9 @@
 #
 #   tools/app-release-check.sh <app backend> <app frontend> [<app ui tests>] [options]
 #     <app ui tests>  optional: the app's UI-test Maven project on the
-#                   framework's testkit (photracs_tests_ui; checks U1-U3)
+#                   framework's testkit (checks U1-U3): a repo of its own
+#                   (photracs_tests_ui) or a folder of the backend repo
+#                   (cyrodracs_demo/ui-tests, playground D9a)
 #     --strict      framework or library ahead of its tag is a failure
 #                   (else a note); only an explicit --strict of the caller
 #     --logs DIR    logs and scratch folders (default: a new temp folder)
@@ -68,7 +70,7 @@
 # failed, 2 = usage. Environment: CYRODRACS_WORKSPACE, FLUTTER.
 set -uo pipefail
 
-usage() { sed -n '12,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '12,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # --- workspace (dev/howtos.md, "Find the workspace from a script or test") --
 find_workspace() {
@@ -109,14 +111,20 @@ APPF="$(CDPATH= cd -- "$APPF" 2>/dev/null && pwd)" || { echo "app-release-check:
 if [ -n "$APPU" ]; then
   APPU="$(CDPATH= cd -- "$APPU" 2>/dev/null && pwd)" || { echo "app-release-check: app ui tests folder not found" >&2; exit 2; }
 fi
-for r in "$FW" "$LIB" "$APPB" "$APPF" ${APPU:+"$APPU"}; do
+for r in "$FW" "$LIB" "$APPB" "$APPF"; do
   [ -d "$r/.git" ] || { echo "app-release-check: repo $r not found" >&2; exit 2; }
 done
+# the UI tests: a repo, or a folder inside the backend repo
+if [ -n "$APPU" ] && [ ! -d "$APPU/.git" ] \
+   && [ "$(git -C "$APPU" rev-parse --show-toplevel 2>/dev/null)" != "$APPB" ]; then
+  echo "app-release-check: app ui tests $APPU are neither a repo nor a folder of $APPB" >&2; exit 2
+fi
 [ -n "$LOGS" ] || LOGS="$(mktemp -d)"
 mkdir -p "$LOGS"; [ -n "$KEYS" ] && mkdir -p "$KEYS"
 FLUTTER="${FLUTTER:-$WS/../flutter/bin/flutter}"
 [ -x "$FLUTTER" ] || FLUTTER="$(command -v flutter || true)"
 NB="$(basename "$APPB")"; NF="$(basename "$APPF")"; NU="${APPU:+$(basename "$APPU")}"
+[ -n "$APPU" ] && [ ! -d "$APPU/.git" ] && NU="$NB/${APPU#"$APPB"/}"   # a folder of the backend repo
 RELEASE_USER="com.github.nidwe72"   # JitPack's group for github.com/nidwe72
 FAILED=0
 ok()   { echo "PASS  $1"; }

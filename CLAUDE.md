@@ -15,7 +15,8 @@ the generic `TestDatabaseSession` and `FrameworkSwitchOnCheck` for an app's
 tests (test scope); and the module `testkit/` (`sciens:cyrodracs-testkit`,
 since playground phase D8a): the Playwright UI testkit for an app's browser
 tests (package `cyrodracs.testkit`, own JUnit 5.12.2, Gson and Playwright
-versions; photracs_tests_ui still has its own copy until D8b). The **application** (camera and lens
+versions; released since 0.3.0, used by photracs_tests_ui and the demo's
+browser tests `../cyrodracs_demo/ui-tests`). The **application** (camera and lens
 catalogue) is the photracs repo, `../photracs`: a standalone Maven project on
 the framework jar (a release from JitPack; locally the installed jar through
 its private switch) with its app code, settings, A migration
@@ -39,10 +40,11 @@ History of the app before the split: `git log -- photracs/` here.
   framework version" in `cyrodracs_docs` (`dev/howtos.md`). Tags only on the
   user's word.
 - Framework checks: `tools/gate.sh fast` (small gate: verify, schema, library
-  `flutter test`, the demo's tests and release check, docs); all checks:
+  `flutter test`, the demo's tests and release check, docs; `full` also the
+  demo's browser tests `../cyrodracs_demo/ui-tests/run.sh`); all checks:
   `../photracs/tools/gate.sh fast|full` (runs this gate first, in the same
   mode, then photracs' part). The release check of an app is
-  `tools/app-release-check.sh <backend> <frontend>` (both gates call it).
+  `tools/app-release-check.sh <backend> <frontend> [<ui tests>]` (both gates call it).
   Run: `../photracs/dev-app.sh start|status|stop` (backend 8090 from a jar
   copy, web app 8383).
 - DB paths: `../photracs/src/{main,test}/resources/application.properties`
