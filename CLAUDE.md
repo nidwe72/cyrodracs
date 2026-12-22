@@ -36,7 +36,9 @@ History of the app before the split: `git log -- photracs/` here.
   framework version" in `cyrodracs_docs` (`dev/howtos.md`). Tags only on the
   user's word.
 - Framework checks: `tools/gate.sh fast` (small gate: verify, schema, library
-  `flutter test`, docs); all checks: `../photracs/tools/gate.sh fast|full`.
+  `flutter test`, the demo's tests and release check, docs); all checks:
+  `../photracs/tools/gate.sh fast|full`. The release check of an app is
+  `tools/app-release-check.sh <backend> <frontend>` (both gates call it).
   Run: `../photracs/dev-app.sh start|status|stop` (backend 8090 from a jar
   copy, web app 8383).
 - DB paths: `../photracs/src/{main,test}/resources/application.properties`
