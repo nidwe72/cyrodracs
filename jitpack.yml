@@ -1,9 +1,9 @@
 # JitPack builds the released framework jar from a pushed tag vX.Y.Z
 # (decisions VM, VH; cyrodracs_docs dev/howtos.md, "Release a framework
 # version"). The repo is a Maven reactor: the install at the root builds
-# every module (framework/, test-support/). Apps use the modules as
-# com.github.nidwe72.cyrodracs:<artifactId>:vX.Y.Z (cyrodracs,
-# cyrodracs-test-support; up to v0.1.0, a single jar:
+# every module (framework/, test-support/, testkit/). Apps use the modules
+# as com.github.nidwe72.cyrodracs:<artifactId>:vX.Y.Z (cyrodracs,
+# cyrodracs-test-support, from 0.3.0 cyrodracs-testkit; up to v0.1.0, a single jar:
 # com.github.nidwe72:cyrodracs:vX.Y.Z) with the repository
 # https://jitpack.io. Java 17 (JitPack's default is 8) and the
 # Maven wrapper (Maven 3.9, as locally) instead of JitPack's own Maven;

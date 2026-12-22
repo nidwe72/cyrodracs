@@ -1,0 +1,336 @@
+package cyrodracs.testkit;
+
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.WaitForSelectorState;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Helpers for a Flutter web app with semantics switched on
+ * ({@code --dart-define=E2E=true}). Behaviour behind each helper:
+ * testing.md T4.3.
+ */
+public final class FlutterUi {
+    private FlutterUi() {}
+
+    /** Opens the app and waits until Flutter has built its semantics tree. */
+    public static void open(Page page) {
+        page.navigate(UiTestConfig.appUrl());
+        page.locator("flt-semantics").first()
+                .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+    }
+
+    /**
+     * Double-taps an element. Playwright's {@code dblclick()} does not work:
+     * the two clicks come within a few ms, and Flutter's double-tap
+     * recognizer ignores a second tap less than 40 ms after the first. Nodes
+     * without a tap handler also carry {@code pointer-events: none}, hence
+     * the forced clicks.
+     */
+    public static void doubleTap(Page page, Locator target) {
+        Locator.ClickOptions force = new Locator.ClickOptions().setForce(true);
+        showClick(page, target);
+        target.click(force);
+        page.waitForTimeout(100);
+        target.click(force);
+        watchPause(page);
+    }
+
+    /** In a headed run: pause so a person can follow (see UiTestConfig.watchDelayMs). */
+    public static void watchPause(Page page) {
+        int ms = UiTestConfig.watchDelayMs();
+        if (ms > 0) page.waitForTimeout(ms);
+    }
+
+    /** In a headed run: a red dot where the next click lands (Playwright moves no real cursor). */
+    public static void showClick(Page page, Locator target) {
+        if (UiTestConfig.watchDelayMs() <= 0) return;
+        try {
+            var box = target.boundingBox();
+            if (box == null) return;
+            page.evaluate("([x, y]) => { const d = document.createElement('div');"
+                    + "d.style.cssText = `position:fixed;left:${x-9}px;top:${y-9}px;width:18px;height:18px;"
+                    + "border-radius:50%;background:rgba(220,0,0,.6);z-index:2147483647;pointer-events:none`;"
+                    + "document.body.appendChild(d); setTimeout(() => d.remove(), 1200); }",
+                    java.util.List.of(box.x + box.width / 2, box.y + box.height / 2));
+        } catch (RuntimeException ignored) {
+            // only a visual aid
+        }
+    }
+
+    /**
+     * Runs {@code action} and waits for the GraphQL response of the named
+     * query or mutation (e.g. {@code ViewData}, the query of an entity list;
+     * {@code SaveFormData}, the mutation that saves a form), then for the
+     * frames that draw the answer. Returns the response body, e.g. to read
+     * the id of a saved record.
+     */
+    public static String waitForGraphQl(Page page, String operationName, Runnable action) {
+        String query = "query " + operationName;
+        String mutation = "mutation " + operationName;
+        com.microsoft.playwright.Response response = page.waitForResponse(
+                r -> {
+                    if (!r.url().endsWith("/graphql")) return false;
+                    String body = r.request().postData();
+                    return body != null && (body.contains(query) || body.contains(mutation));
+                },
+                action);
+        // The app draws the answer in the next animation frames; reading
+        // the screen right after the response could still see the old one.
+        nextFrames(page);
+        watchPause(page);
+        return response.text();
+    }
+
+    /**
+     * Visible text of an element: its text content, or else its aria-label.
+     * Grid cells carry their text twice (cell + tooltip); the first line is
+     * returned.
+     */
+    public static String text(Locator element) {
+        String t = element.textContent();
+        if (t == null || t.isBlank()) {
+            t = element.getAttribute("aria-label");
+        }
+        if (t == null) return "";
+        return t.strip().lines().findFirst().orElse("").strip();
+    }
+
+    /**
+     * Clicks an element. Forced, because Flutter marks semantics nodes
+     * without a tap handler with {@code pointer-events: none} although the
+     * widget underneath reacts (testing.md T4.3).
+     */
+    /**
+     * Scrolls the page's Flutter view with the mouse wheel (over {@code anchor})
+     * until {@code element} lies inside the window with a margin. Flutter
+     * clips a semantics node to the window: a node cut by the window's lower
+     * edge reports only its visible strip, and a click there misses the
+     * widget (the delete icon of a new table row at the end of a long form).
+     */
+    public static void scrollIntoWindow(Locator element, Locator anchor) {
+        Page page = element.page();
+        element.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        var size = page.viewportSize();
+        if (size == null) return;
+        double margin = 60;
+        for (int i = 0; i < 20; i++) {
+            var box = element.boundingBox();
+            if (box == null) return;
+            boolean below = box.y + box.height > size.height - margin;
+            boolean above = box.y < margin + 100; // the app bar and the breadcrumb sit on top
+            if (!below && !above) return;
+            var at = anchor.boundingBox();
+            double x = at != null ? at.x + at.width / 2 : size.width / 2.0;
+            page.mouse().move(x, size.height / 2.0);
+            page.mouse().wheel(0, below ? 150 : -150);
+            page.waitForTimeout(200);
+        }
+    }
+
+    /**
+     * Scrolls the navigation tree with the mouse wheel (over the node) until
+     * a menu node near its end lies inside the window: in a long menu the
+     * views at the end of the tree reach below the window's lower edge, and
+     * a tap on a clipped node misses.
+     * Nodes already inside the window are left alone; a node scrolled away
+     * at the top is brought back the same way.
+     */
+    /**
+     * The menu node of a view. Flutter builds the menu list only near the
+     * window, so a node far below is not in the page until the menu is
+     * scrolled down to it; in a long menu a node at the top is gone once the
+     * menu was scrolled to its end, so the search goes down first and then
+     * up.
+     */
+    public static Locator menuNode(Page page, String view) {
+        Locator node = page.getByTestId(TestIds.menu(view));
+        var size = page.viewportSize();
+        for (int i = 0; i < 40 && node.count() == 0 && size != null; i++) {
+            page.mouse().move(100, size.height / 2.0);
+            page.mouse().wheel(0, i < 20 ? 300 : -300);
+            page.waitForTimeout(200);
+        }
+        node.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        return node;
+    }
+
+    public static void scrollMenuIntoWindow(Locator node) {
+        Page page = node.page();
+        var size = page.viewportSize();
+        if (size == null) return;
+        double margin = 40;
+        for (int i = 0; i < 20; i++) {
+            var box = node.boundingBox();
+            if (box == null) return;
+            boolean below = box.y + box.height > size.height - margin;
+            boolean above = box.y < 110; // under the app bar and the tabs
+            if (!below && !above) return;
+            page.mouse().move(box.x + Math.min(box.width / 2, 60), size.height / 2.0);
+            page.mouse().wheel(0, below ? 150 : -150);
+            page.waitForTimeout(200);
+        }
+    }
+
+    public static void click(Locator element) {
+        showClick(element.page(), element);
+        element.click(new Locator.ClickOptions().setForce(true));
+        watchPause(element.page());
+    }
+
+    /**
+     * Types into a text input inside {@code element} (e.g. a column filter)
+     * and waits for the GraphQL operation the change triggers.
+     */
+    public static void typeInto(Page page, Locator element, String text, String operation) {
+        focusInput(page, element);
+        waitForGraphQl(page, operation, () -> replaceText(page, text));
+    }
+
+    /** Clicks the text input inside {@code element} so Flutter starts editing it. */
+    public static void focusInput(Page page, Locator element) {
+        Locator input = element.locator("input, textarea").first();
+        input.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        click(input);
+        page.waitForTimeout(100);
+    }
+
+    /**
+     * Replaces the text of the focused Flutter text field by typing, like a
+     * user: select all, then type (or delete). {@code fill()} on the
+     * semantics input is not reliable: after a screen change Flutter
+     * receives keystrokes through another editing element (testing.md T4.3).
+     */
+    public static void replaceText(Page page, String text) {
+        page.keyboard().press("ControlOrMeta+A");
+        if (text.isEmpty()) {
+            page.keyboard().press("Backspace");
+        } else {
+            page.keyboard().type(text);
+        }
+    }
+
+    /**
+     * Text anywhere on the page: as text content or inside an aria-label,
+     * where Flutter puts texts it merges into a parent node (testing.md T4.2).
+     */
+    public static Locator textOnPage(Page page, String text) {
+        return page.getByText(text)
+                .or(page.locator("flt-semantics[aria-label*=\"" + text.replace("\"", "\\\"") + "\"]"))
+                .first();
+    }
+
+    /**
+     * The middle parts of all test IDs on the page that start with
+     * {@code prefix} and end with {@code suffix}, in page order, without
+     * duplicates. E.g. prefix "grid.contacts.row.", suffix ".name" gives the
+     * primary keys of the rendered rows.
+     */
+    @SuppressWarnings("unchecked")
+    public static List<String> idsMatching(Page page, String prefix, String suffix) {
+        Object ids = page.evaluate("([p, s]) => [...new Set(Array.from(document.querySelectorAll('[flt-semantics-identifier]'))"
+                + ".map(e => e.getAttribute('flt-semantics-identifier'))"
+                + ".filter(i => i.startsWith(p) && i.endsWith(s))"
+                + ".map(i => i.slice(p.length, i.length - s.length)))]",
+                List.of(prefix, suffix));
+        return (List<String>) ids;
+    }
+
+    /** All test IDs currently in the page (for diagnostics). */
+    @SuppressWarnings("unchecked")
+    public static List<String> allIds(Page page) {
+        return (List<String>) page.evaluate("() => Array.from(document.querySelectorAll('[flt-semantics-identifier]'))"
+                + ".map(e => e.getAttribute('flt-semantics-identifier'))");
+    }
+
+    /**
+     * A grid cell found by its text. A cell's text appears twice in the
+     * semantics tree (cell text + tooltip, testing.md T4.3), so this matches
+     * "text text" and not, e.g., a menu node with the same name. Until the
+     * cells have test IDs (T9.6).
+     */
+    public static Locator gridCellByText(Page page, String text) {
+        String q = jsRegexQuote(text);
+        return page.getByText(Pattern.compile("^" + q + "\\s+" + q + "$")).first();
+    }
+
+    /**
+     * Escapes regex characters for a pattern Playwright evaluates in the
+     * browser. {@code Pattern.quote} does not work there: its {@code \Q...\E}
+     * syntax is Java-only.
+     */
+    public static String jsRegexQuote(String s) {
+        return s.replaceAll("[.*+?^${}()|\\[\\]\\\\/-]", "\\\\$0");
+    }
+
+    /**
+     * Runs {@code action} and waits for a GraphQL request whose body
+     * contains {@code fragment} (for unnamed operations, e.g. "appConfig {").
+     */
+    public static void waitForGraphQlContaining(Page page, String fragment, Runnable action) {
+        page.waitForResponse(
+                r -> r.url().endsWith("/graphql")
+                        && r.request().postData() != null
+                        && r.request().postData().contains(fragment),
+                action);
+    }
+
+    /**
+     * Opens an entity list from the navigation tree by its label and waits
+     * for its data. Until the menu nodes have test IDs (testing.md T9.6) the
+     * node is found by its text.
+     */
+    public static void openListByLabel(Page page, String label) {
+        Locator node = page.getByText(label, new Page.GetByTextOptions().setExact(true)).first();
+        waitForGraphQl(page, "ViewData", () -> doubleTap(page, node));
+    }
+
+    /** The text input that has the keyboard focus: its test ID (nearest), text and cursor. */
+    public record FocusedInput(String testId, String value, int selectionStart, int selectionEnd) {}
+
+    /**
+     * The focused text input, or null when no text input has the focus.
+     * {@code testId} is the test ID of the nearest element around it.
+     */
+    @SuppressWarnings("unchecked")
+    public static FocusedInput focusedInput(Page page) {
+        Object o = page.evaluate("() => { const a = document.activeElement;"
+                + " if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA')) return null;"
+                + " const host = a.closest('[flt-semantics-identifier]');"
+                + " return {id: host ? host.getAttribute('flt-semantics-identifier') : null,"
+                + " value: a.value, start: a.selectionStart, end: a.selectionEnd}; }");
+        if (o == null) return null;
+        java.util.Map<String, Object> m = (java.util.Map<String, Object>) o;
+        return new FocusedInput((String) m.get("id"), (String) m.get("value"),
+                ((Number) m.get("start")).intValue(), ((Number) m.get("end")).intValue());
+    }
+
+    /**
+     * Waits until the frames after a data change are drawn, then up to 2 s
+     * until the input with test ID {@code id} has the focus; returns what
+     * is focused then (maybe something else, for the caller's message).
+     */
+    public static FocusedInput waitForFocusedInput(Page page, String id) {
+        nextFrames(page);
+        try {
+            page.waitForFunction("id => { const a = document.activeElement;"
+                    + " return !!a && a.tagName === 'INPUT' && !!a.closest('[flt-semantics-identifier=\"' + id + '\"]'); }",
+                    id, new Page.WaitForFunctionOptions().setTimeout(2000));
+        } catch (com.microsoft.playwright.TimeoutError ignored) {
+            // the caller reports what has the focus instead
+        }
+        return focusedInput(page);
+    }
+
+    /**
+     * Waits until the browser has drawn three more frames: Flutter builds in
+     * animation frames, and the grid shows new rows one frame after it is
+     * built.
+     */
+    public static void nextFrames(Page page) {
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame("
+                + "() => requestAnimationFrame(() => r(true)))))");
+    }
+}

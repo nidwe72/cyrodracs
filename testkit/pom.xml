@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>sciens</groupId>
+        <artifactId>cyrodracs-parent</artifactId>
+        <version>0.2.0</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <!-- The UI testkit for applications of the framework (playground model v5
+         4.1, decision QU = A, phase D8a; spec testing.md T3): Playwright
+         helpers for the Flutter web app (test IDs, lists, forms, tables, the
+         generic walk-through), package cyrodracs.testkit (unchanged from
+         photracs_tests_ui/testkit). Released with the framework in the same
+         version; an app's UI-test module uses it with <scope>test</scope>.
+         It needs neither the framework jar nor Spring: it talks to the app
+         through the browser and GraphQL over HTTP. -->
+    <artifactId>cyrodracs-testkit</artifactId>
+    <name>cyrodracs-testkit</name>
+    <description>cyrodracs: UI testkit for applications (Playwright helpers, walk-through)</description>
+    <properties>
+        <!-- Own versions (model v5 decision 8, QU = A), as photracs_tests_ui
+             had them: not Boot's JUnit 6.0.3 and Gson 2.13.2. The two Boot
+             properties override the parent's dependency management for this
+             module only (./mvnw -pl testkit dependency:tree shows 5.12.2). -->
+        <junit-jupiter.version>5.12.2</junit-jupiter.version>
+        <gson.version>2.13.1</gson.version>
+        <playwright.version>1.65.2</playwright.version>
+        <spring-boot.run.skip>true</spring-boot.run.skip>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>${playwright.version}</version>
+        </dependency>
+        <!-- compile scope: UiTest, UiTestExtension and KnownGaps build on
+             JUnit's API; the app's test scope makes it test-only there -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+        </dependency>
+    </dependencies>
+</project>

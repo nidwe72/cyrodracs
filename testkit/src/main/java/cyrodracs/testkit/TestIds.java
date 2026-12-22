@@ -1,0 +1,71 @@
+package cyrodracs.testkit;
+
+/**
+ * Builds the test IDs of the scheme in testing.md T4.2. The frontend sets
+ * them with {@code testId()} (lib/widgets/test_id.dart); both sides must
+ * change together.
+ */
+public final class TestIds {
+    private TestIds() {}
+
+    public static String menu(String view) { return "menu." + view; }
+    public static String path(int depth) { return "path." + depth; }
+
+    /** Grid of an entity list ({@code view}) or of a GRID element ({@code form.element}). */
+    public static String grid(String scope) { return "grid." + scope; }
+    public static String total(String view) { return "grid." + view + ".total"; }
+    public static String cell(String gridScope, Object pk, String column) {
+        return "grid." + gridScope + ".row." + pk + "." + column;
+    }
+    public static String rowAction(String gridScope, Object pk, String action) {
+        return "grid." + gridScope + ".row." + pk + "." + action;
+    }
+    /** Grid buttons: add, clearFilters, reload, page.first/prev/next/last. */
+    public static String gridButton(String gridScope, String button) {
+        return "grid." + gridScope + "." + button;
+    }
+    /** The clickable column label that cycles the sort order. */
+    public static String sort(String gridScope, String column) {
+        return "sort." + gridScope + "." + column;
+    }
+    public static String filter(String gridScope, String column) {
+        return "filter." + gridScope + "." + column;
+    }
+    /** The drag handle on the right border of a column's header. */
+    public static String resize(String gridScope, String column) {
+        return "resize." + gridScope + "." + column;
+    }
+
+    public static String form(String form) { return "form." + form; }
+    public static String formSave(String form) { return "form." + form + ".save"; }
+    public static String field(String form, String element) { return "field." + form + "." + element; }
+
+    /** Admin tab, "Config issues": one entry, the "no issues" text, the reload button. */
+    public static String configIssue(int index) { return "configIssues.item." + index; }
+    public static final String CONFIG_ISSUES_NONE = "configIssues.none";
+    public static final String CONFIG_ISSUES_RELOAD = "configIssues.reload";
+
+    /** Admin tab, "Config editor": a tree row by its node's code (collections: their name, e.g. dataForms); not unique. */
+    public static String configTreeNode(String code) { return "configTree.node." + code; }
+    /** Admin tab, "Config editor": the Entity drop-down of the open node. */
+    public static final String CONFIG_EDITOR_ENTITY = "configEditor.entity";
+    /** Expression editor dialog: the import block above the code (served by the backend). */
+    public static final String EXPRESSION_EDITOR_IMPORTS = "expressionEditor.imports";
+
+    /** Notice above open forms after a configuration change, and its "Reload form" button. */
+    public static final String NOTICE_CONFIG_CHANGED = "notice.configChanged";
+    public static final String NOTICE_CONFIG_CHANGED_RELOAD = "notice.configChanged.reload";
+
+    /** Message after a failed delete of a grid row. */
+    public static final String GRID_DELETE_ERROR = "grid.deleteError";
+    /** Dialog after a refused delete in an entity list (row still referenced). */
+    public static final String LIST_DELETE_ERROR = "list.deleteError";
+    /** OK button of a message dialog. */
+    public static final String DIALOG_CLOSE = "dialog.close";
+
+    /** A form field whose data binding names no attribute. */
+    public static String brokenBinding(String form, String element) { return field(form, element) + ".brokenBinding"; }
+
+    public static final String DIALOG_CONFIRM = "dialog.confirm";
+    public static final String DIALOG_CANCEL = "dialog.cancel";
+}

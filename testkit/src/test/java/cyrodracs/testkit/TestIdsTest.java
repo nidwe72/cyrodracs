@@ -1,0 +1,33 @@
+package cyrodracs.testkit;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** The test-ID scheme of testing.md T4.2: the frontend's testId() builds the same strings. */
+class TestIdsTest {
+
+    @Test
+    void listAndGridIds() {
+        assertEquals("menu.contacts", TestIds.menu("contacts"));
+        assertEquals("path.2", TestIds.path(2));
+        assertEquals("grid.contacts", TestIds.grid("contacts"));
+        assertEquals("grid.contacts.total", TestIds.total("contacts"));
+        assertEquals("grid.contactForm.phones.row.7.number", TestIds.cell("contactForm.phones", 7, "number"));
+        assertEquals("grid.contacts.row.7.delete", TestIds.rowAction("contacts", 7, "delete"));
+        assertEquals("grid.contacts.page.next", TestIds.gridButton("contacts", "page.next"));
+        assertEquals("sort.contacts.name", TestIds.sort("contacts", "name"));
+        assertEquals("filter.contacts.name", TestIds.filter("contacts", "name"));
+        assertEquals("resize.contacts.name", TestIds.resize("contacts", "name"));
+    }
+
+    @Test
+    void formAndAdminIds() {
+        assertEquals("form.contactForm", TestIds.form("contactForm"));
+        assertEquals("form.contactForm.save", TestIds.formSave("contactForm"));
+        assertEquals("field.contactForm.name", TestIds.field("contactForm", "name"));
+        assertEquals("field.contactForm.name.brokenBinding", TestIds.brokenBinding("contactForm", "name"));
+        assertEquals("configIssues.item.0", TestIds.configIssue(0));
+        assertEquals("configTree.node.dataForms", TestIds.configTreeNode("dataForms"));
+    }
+}

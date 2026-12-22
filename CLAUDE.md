@@ -12,7 +12,10 @@ root `framework/src/main/java/sciens/cyrodracs/`, only unit tests
 runner (`tools/apply-migrations.sh`); and the module `test-support/`
 (`sciens:cyrodracs-test-support`, since playground phase D2b): `Workspace`,
 the generic `TestDatabaseSession` and `FrameworkSwitchOnCheck` for an app's
-tests (test scope; no app uses it yet). The **application** (camera and lens
+tests (test scope); and the module `testkit/` (`sciens:cyrodracs-testkit`,
+since playground phase D8a): the Playwright UI testkit for an app's browser
+tests (package `cyrodracs.testkit`, own JUnit 5.12.2, Gson and Playwright
+versions; photracs_tests_ui still has its own copy until D8b). The **application** (camera and lens
 catalogue) is the photracs repo, `../photracs`: a standalone Maven project on
 the framework jar (a release from JitPack; locally the installed jar through
 its private switch) with its app code, settings, A migration

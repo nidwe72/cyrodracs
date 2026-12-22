@@ -12,7 +12,9 @@
          phase D2a): packaging pom, one module per artifact. ./mvnw install
          here installs every module: the framework jar framework/
          (sciens:cyrodracs) and the test support for apps test-support/
-         (sciens:cyrodracs-test-support, phase D2b). -->
+         (sciens:cyrodracs-test-support, phase D2b) and the UI testkit for
+         apps' browser tests testkit/ (sciens:cyrodracs-testkit, phase D8a,
+         with its own JUnit, Gson and Playwright versions). -->
     <groupId>sciens</groupId>
     <artifactId>cyrodracs-parent</artifactId>
     <!-- One framework version (decision VN): the same X.Y.Z as the frontend
@@ -43,6 +45,7 @@
     <modules>
         <module>framework</module>
         <module>test-support</module>
+        <module>testkit</module>
     </modules>
     <properties>
         <java.version>17</java.version>
