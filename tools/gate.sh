@@ -141,6 +141,9 @@ gl_lock "$CACHE/gate.lock" "small framework gate $MODE ($0)"
 RUN="$CACHE/gate/$(date +%Y-%m-%dT%H-%M-%S)"
 mkdir -p "$RUN"
 gl_init "$RUN"
+# the UI runners' ports (the demo; photracs' shards 1-3 when the full gate
+# runs this one): after Ctrl-C the runner looks for listeners left on them
+GL_PORTS="8181 8183 8185 8191 8282 8283 8285 8292"
 gl_parley_start "$MODE$([ $STRICT_GIVEN = 1 ] && echo ' --strict')"   # PARLEY_CHECKPOINT set: report to parley
 PENDING="$RUN/pending.counts"; : > "$PENDING"
 
@@ -303,7 +306,10 @@ step_demo_ui() {
   else
     judge_counts demo-ui "$p" "$f" "$s"
   fi
-  art="$(ls -1d "$DEMO"/ui-tests/artifacts/*/ 2>/dev/null | sort | tail -1)"
+  # the run's folder from its "artifacts:" line (GS3), else the newest
+  art="$(sed -n 's/^artifacts: \(.*\)  reports: .*/\1/p' "$RUN/demo-ui-tests.log" | tail -1)"
+  [ -n "$art" ] || art="$(ls -1d "$DEMO"/ui-tests/artifacts/*/ 2>/dev/null | sort | tail -1)"
+  art="${art%/}/"
   log="${art}backend.log"
   if [ -z "$art" ] || [ ! -f "$log" ] || [ ! "$log" -nt "$UIMARK" ]; then
     bad "demo UI backend.log: none from this run"
