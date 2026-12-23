@@ -10,18 +10,20 @@
 # longer repeated there. No check may pass silently: a missing folder,
 # a suite that ran nothing or a skipped test more than last time is red.
 #
-#   tools/gate.sh fast [--strict] [--serial] [--fail-fast]   during the work (about 1 min)
-#   tools/gate.sh full [--strict] [--serial] [--fail-fast]   flutter test always, docs check strict
-#   --serial: lanes one after another (since GS1 always so); --fail-fast:
-#   the first FAIL stops the gate (the rest is listed as not run)
+#   tools/gate.sh fast [--strict] [--no-skip] [--plan] [--serial] [--fail-fast]
+#   tools/gate.sh full [--strict] [--no-skip] [--plan] [--serial] [--fail-fast]
+#   fast: during the work (about 1 min); full: + the demo's browser tests,
+#   docs check strict. A suite unchanged since its last green run is skipped
+#   ("skipped: unchanged since <hash>"); --strict and --no-skip never skip;
+#   --plan prints RUN/SKIP per suite and runs nothing. --serial: lanes one
+#   after another (so far always so); --fail-fast: the first FAIL stops it
 #
 #   1. ./mvnw verify in cyrodracs, a Maven reactor (the unit tests of every
 #      module, summed over */target/surefire-reports, and the library jar;
 #      the run also writes the GraphQL schema to a scratch file)
 #   2. schema from step 1 equals cyrodracs_docs
 #      docs/reference/_generated/schema.graphqls
-#   3. flutter test in cyrodracs_frontend, when the library changed since
-#      the last green small gate (full: always)
+#   3. flutter test in cyrodracs_frontend (skip rule: unchanged library)
 #   4. the demo (cyrodracs_demo, the framework's own application; playground
 #      model v5 4.6): cyrodracs_demo/tools/ensure-framework.sh (installs the
 #      framework when stale; the private switch must exist afterwards, else
@@ -33,7 +35,7 @@
 #      ahead of its tag: a note, red only with an explicit --strict, not by
 #      full alone; with the demo's browser tests ui-tests/ as third argument:
 #      their switch, version and offline build on the released testkit).
-#      full: its builds always, fast: when their key changed
+#      its builds when their key changed (always with --strict / --no-skip)
 #   4d. the demo's dump against the V scripts (model v5 5.6, DF3): the
 #      ledger in cyrodracs_demo/db/demo.sql lacks a V script of the framework
 #      = a re-dump is due; a note, red only with an explicit --strict
@@ -47,6 +49,11 @@
 # Test counts: FAIL 0 and PASS > 0 per suite; SKIP must not exceed the last
 # green small gate (never fixed numbers).
 #
+# Skip rule (impl-speed GS2, tools/gate-lib.sh): the suites framework (+
+# schema), flutter, demo, demo-release and demo-ui each have a key over their
+# input repos and tools; a green run writes it to cyrodracs/.cache/gate.suites
+# (also when another suite is red); an equal key skips the suite (a full
+# record counts for fast, not the other way). The other steps always run.
 # Every step runs as a lane of the shared job runner tools/gate-lib.sh
 # (impl-speed GS1): its result lines go to <run>/results/, its times to
 # <run>/timings.tsv (a timing table under the summary), and a failed lane's
@@ -80,21 +87,22 @@ FLUTTER="${FLUTTER:-$WS/../flutter/bin/flutter}"
 [ -x "$FLUTTER" ] || FLUTTER="$(command -v flutter || true)"
 CACHE="$BACKEND/.cache"
 COUNTS="$CACHE/gate.counts"
-FRONT_KEY="$CACHE/gate.frontend.key"
 DEMO="$WS/cyrodracs_demo"                  # the framework's own application (playground)
 DEMOWEB="$WS/cyrodracs_demo_frontend"      # its web app
 DEMODOCS="$WS/cyrodracs_demo_docs"         # its docs site
 REPOS=(cyrodracs cyrodracs_frontend cyrodracs_docs cyrodracs_demo cyrodracs_demo_frontend cyrodracs_demo_docs)
 
-usage() { sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 MODE="${1:-}"; shift || true
-STRICT=0; STRICT_GIVEN=0
+STRICT=0; STRICT_GIVEN=0; NO_SKIP=0; PLAN=0
 case "$MODE" in
   fast|full)
     for a in "$@"; do
       case "$a" in
         --strict) STRICT=1; STRICT_GIVEN=1 ;;
+        --no-skip) NO_SKIP=1 ;;
+        --plan) PLAN=1 ;;
         --serial) export GL_SERIAL=1 ;;
         --fail-fast) export GL_FAIL_FAST=1 ;;
         *) echo "gate: unknown option $a" >&2; usage; exit 2 ;;
@@ -112,20 +120,23 @@ for r in "${REPOS[@]}"; do
   [ -d "$WS/$r/.git" ] || { echo "gate: repo $WS/$r not found" >&2; exit 2; }
 done
 
-# Same key as photracs_tests_ui/run.sh: HEAD + uncommitted diff + untracked files.
-code_key() {
-  { git -C "$1" rev-parse HEAD
-    git -C "$1" diff HEAD
-    git -C "$1" ls-files --others --exclude-standard -z | (cd "$1" && xargs -0 -r sha256sum)
-  } | sha256sum | cut -c1-16
-}
-
 # counts file: one line "<suite> <pass> <fail> <skip> <date>" per suite,
 # written only by a green run (the lanes note them in <run>/pending.counts)
 count_get_skip() { awk -v s="$1" '$1 == s { print $4 }' "$COUNTS" 2>/dev/null; }
 
 # shellcheck source=gate-lib.sh
 . "$BACKEND/tools/gate-lib.sh"
+SUITES="$CACHE/gate.suites"   # records of the green suites (skip rule)
+[ $NO_SKIP = 1 ] && GL_NO_SKIP="--no-skip"
+[ $STRICT_GIVEN = 1 ] && GL_NO_SKIP="--strict"
+gl_keys_snapshot "$WS" "$FLUTTER"   # stage 0: every key before any lane runs
+if [ $PLAN = 1 ]; then
+  echo "small framework gate $MODE --plan (runs nothing; always run: demo dump ledger, docs build and check of both sites)"
+  for su in framework flutter demo demo-release; do gl_plan_line "$SUITES" $su "$MODE"; done
+  if [ "$MODE" = full ]; then gl_plan_line "$SUITES" demo-ui "$MODE"
+  else printf 'PLAN  %-4s  %-13s %s\n' "-" demo-ui "full only"; fi
+  exit 0
+fi
 gl_lock "$CACHE/gate.lock" "small framework gate $MODE ($0)"
 RUN="$CACHE/gate/$(date +%Y-%m-%dT%H-%M-%S)"
 mkdir -p "$RUN"
@@ -143,6 +154,7 @@ judge_counts() {  # name pass fail skip
   fi
   ok "$name tests: $p passed, 0 failed, $s skipped"
   echo "$name $p $f $s" >> "$PENDING"
+  gl_counts "$name" "$p" "$f" "$s"
 }
 
 echo "small framework gate $MODE$([ $STRICT = 1 ] && echo ' (strict)')  workspace $WS  logs $RUN"
@@ -180,13 +192,11 @@ else
   bad "schema: differs from the docs snapshot (run cyrodracs_docs/build.sh schema; see schema.diff)"
 fi
 }
-job framework "$RUN/framework-verify.log" step_framework
+gl_suite "$SUITES" framework "$MODE" "framework tests and schema" framework "$RUN/framework-verify.log" step_framework
 
 # --- 3. flutter test (library) ----------------------------------------------
-fkey="$(code_key "$FRONTEND")"
+# (the old key file gate.frontend.key is now the suite record of flutter)
 step_flutter() {
-if [ "$MODE" = full ] || [ "$(cat "$FRONT_KEY" 2>/dev/null)" != "$fkey" ]; then
-  : > "$RUN/flutter.ran"
   if [ -z "$FLUTTER" ]; then
     bad "flutter tests: flutter not found (set FLUTTER)"
   else
@@ -202,11 +212,8 @@ if [ "$MODE" = full ] || [ "$(cat "$FRONT_KEY" 2>/dev/null)" != "$fkey" ]; then
       judge_counts flutter "${p:-0}" "${f:-0}" "${s:-0}"
     fi
   fi
-else
-  note "flutter tests: library unchanged since the last green small gate (key $fkey; full always runs them)"
-fi
 }
-job flutter "$RUN/flutter-tests.log" step_flutter
+gl_suite "$SUITES" flutter "$MODE" "flutter tests" flutter "$RUN/flutter-tests.log" step_flutter
 
 # --- 4. the demo: framework Spring tests on the framework's own app + release check --
 step_demo() {
@@ -235,7 +242,7 @@ else
   bad "demo: tools/ensure-framework.sh failed or wrote no private switch (see demo-ensure-framework.log)"
 fi
 }
-job demo "$RUN/demo-tests.log" step_demo
+gl_suite "$SUITES" demo "$MODE" "demo tests" demo "$RUN/demo-tests.log" step_demo
 # The demo's dump against the framework's V scripts (playground model v5 5.6,
 # DF3): db/demo.sql's ledger lacks a V script of the framework = a re-dump is
 # due (db/demo-db.sh build <db>, then dump <db>). Builds still work (build
@@ -265,7 +272,8 @@ job demo-ledger - step_demo_ledger
 # never JitPack); its PASS/FAIL/SKIP lines become this gate's.
 step_demo_release() {
 release_args=(--logs "$RUN/demo-release" --keys "$CACHE")
-[ "$MODE" = fast ] && release_args+=(--fast)
+# its builds by their own keys, except with --strict / --no-skip (GS2)
+[ -z "$GL_NO_SKIP" ] && release_args+=(--fast)
 [ $STRICT_GIVEN = 1 ] && release_args+=(--strict)
 FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$BACKEND/tools/app-release-check.sh" "$DEMO" "$DEMOWEB" "$DEMO/ui-tests" \
   "${release_args[@]}" > "$RUN/demo-release-check.log" 2>&1; rc=$?
@@ -280,7 +288,7 @@ if [ $rc != 0 ] && ! grep -q '^FAIL  ' "$RUN/demo-release-check.log"; then
   bad "demo release check: tools/app-release-check.sh failed (rc $rc, see demo-release-check.log)"
 fi
 }
-job demo-release "$RUN/demo-release-check.log" step_demo_release
+gl_suite "$SUITES" demo-release "$MODE" "demo release check" demo-release "$RUN/demo-release-check.log" step_demo_release
 
 # --- 4u. full: the demo's browser tests ---------------------------------------
 step_demo_ui() {
@@ -307,7 +315,7 @@ step_demo_ui() {
     bad "demo UI backend.log: no 'Database migrations: up to date (' line ($log)"
   fi
 }
-[ "$MODE" = full ] && job demo-ui "$RUN/demo-ui-tests.log" step_demo_ui
+[ "$MODE" = full ] && gl_suite "$SUITES" demo-ui "$MODE" "demo UI tests" demo-ui "$RUN/demo-ui-tests.log" step_demo_ui
 
 # --- 5. docs -------------------------------------------------------------------
 step_docs() {
@@ -353,7 +361,6 @@ done
 gl_results | sed 's/^/  /'
 gl_timings
 if ! gl_failed; then
-  [ -f "$RUN/flutter.ran" ] && echo "$fkey" > "$FRONT_KEY"
   while read -r c; do
     set -- $c
     { grep -v "^$1 " "$COUNTS" 2>/dev/null; echo "$1 $2 $3 $4 $(date '+%Y-%m-%d %H:%M')"; } > "$COUNTS.tmp"

@@ -287,3 +287,180 @@ gl_fail_report() {
   done
   return 0
 }
+
+# === suite records and the skip rule (impl-speed GS2; plan 5) ====================
+#
+#   gl_keys_snapshot <workspace> <flutter>   the key of every repo, once at the
+#                                   start (before any lane can change a tree)
+#   gl_decide <records> <suite> <mode>       sets GL_DO (RUN | SKIP) and GL_WHY
+#   gl_suite <records> <suite> <mode> <label> <lane> <log> <command…>
+#                                   the suite's lane: when unchanged, a SKIP
+#                                   line "<label>: skipped: unchanged since …";
+#                                   else the command, and when the lane ends
+#                                   without a FAIL, the suite's record
+#   gl_counts <suite> <pass> <fail> <skip>   counts for the suite's record
+#   gl_plan_line <records> <suite> <mode>    one line of --plan
+#
+# Key of a suite = sha256 over GATE_RULE_VERSION, the tool fingerprint (java,
+# flutter SDK commit, Playwright browsers, Maven wrappers, python), the key of
+# each input repo (HEAD + uncommitted diff + untracked files, the rule of
+# run.sh) and the suite's extras (private switches and overrides, which git
+# ignores; the framework repos' tags). Records: one line per suite,
+#   suite key mode heads repokeys pass fail skip date run
+# written when the suite is green in a run, even if the gate is red (G2 = A).
+# A full record counts for fast, not the other way. No age limit (G3 = A);
+# GATE_SKIP_MAX_AGE=<days> sets one. GL_NO_SKIP=<reason> (--strict,
+# --no-skip) never skips; neither does a missing or unreadable record.
+GATE_RULE_VERSION=1
+declare -A GL_SUITE_INPUTS=(   # own repo first (plan 3)
+  [framework]="cyrodracs cyrodracs_docs"
+  [flutter]="cyrodracs_frontend"
+  [demo]="cyrodracs_demo cyrodracs cyrodracs_frontend cyrodracs_demo_frontend"
+  [demo-release]="cyrodracs_demo cyrodracs cyrodracs_frontend cyrodracs_demo_frontend"
+  [demo-ui]="cyrodracs_demo cyrodracs cyrodracs_frontend cyrodracs_demo_frontend"
+  [backend]="photracs cyrodracs cyrodracs_frontend photracs_frontend photracs_tests_ui"
+  [webapp]="photracs_frontend cyrodracs_frontend"
+  [release]="photracs cyrodracs cyrodracs_frontend photracs_frontend photracs_tests_ui"
+  [importer]="photracs"
+  [ui]="photracs_tests_ui cyrodracs cyrodracs_frontend photracs photracs_frontend"
+)
+declare -A GL_SUITE_EXTRAS=(   # files outside git and tags (see gl_extra)
+  [framework]="" [flutter]="" [importer]=""
+  [demo]="demo-switch demo-override"
+  [demo-release]="demo-switch demo-override tags"
+  [demo-ui]="demo-switch demo-override"
+  [backend]="photracs-switch"
+  [webapp]="photracs-override tags"
+  [release]="photracs-switch photracs-override tags"
+  [ui]="photracs-switch photracs-override"
+)
+GL_ALL_REPOS="cyrodracs cyrodracs_frontend cyrodracs_docs cyrodracs_demo cyrodracs_demo_frontend cyrodracs_demo_docs photracs photracs_frontend photracs_tests_ui photracs_docs"
+GL_NO_SKIP="${GL_NO_SKIP:-}"
+GL_WS=""; GL_FP=""
+declare -A GL_RKEY=() GL_RHEAD=()
+
+gl_code_key() {  # repo folder -> the key of run.sh: HEAD + diff + untracked files
+  { git -C "$1" rev-parse HEAD
+    git -C "$1" diff HEAD
+    git -C "$1" ls-files --others --exclude-standard -z | (cd "$1" && xargs -0 -r sha256sum)
+  } 2>/dev/null | sha256sum | cut -c1-16
+}
+
+gl_extra() {  # name -> its content for a key
+  case "$1" in
+    demo-switch)       cat "$GL_WS/cyrodracs_demo/.mvn/maven.config" "$GL_WS/cyrodracs_demo/ui-tests/.mvn/maven.config" ;;
+    demo-override)     cat "$GL_WS/cyrodracs_demo_frontend/pubspec_overrides.yaml" ;;
+    photracs-switch)   cat "$GL_WS/photracs/.mvn/maven.config" "$GL_WS/photracs_tests_ui/.mvn/maven.config" ;;
+    photracs-override) cat "$GL_WS/photracs_frontend/pubspec_overrides.yaml" ;;
+    tags)              git -C "$GL_WS/cyrodracs" show-ref --tags; git -C "$GL_WS/cyrodracs_frontend" show-ref --tags ;;
+  esac 2>/dev/null
+  return 0
+}
+
+gl_keys_snapshot() {  # workspace flutter
+  local r d fl
+  GL_WS="$1"; fl="${2:-}"
+  for r in $GL_ALL_REPOS; do
+    d="$GL_WS/$r"
+    if [ -d "$d/.git" ]; then
+      GL_RKEY[$r]="$(gl_code_key "$d")"
+      GL_RHEAD[$r]="$(git -C "$d" rev-parse --short HEAD 2>/dev/null)$([ -n "$(git -C "$d" status --porcelain 2>/dev/null)" ] && echo +)"
+    else
+      GL_RKEY[$r]="missing"; GL_RHEAD[$r]="missing"
+    fi
+  done
+  GL_FP="$( { echo "rule $GATE_RULE_VERSION"
+              java -version 2>&1
+              [ -n "$fl" ] && git -C "$(dirname "$fl")/.." rev-parse HEAD 2>/dev/null
+              ls -1 "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" 2>/dev/null
+              cat "$GL_WS"/*/.mvn/wrapper/maven-wrapper.properties 2>/dev/null
+              python3 --version 2>&1
+            } | sha256sum | cut -c1-16)"
+}
+
+gl_suite_key() {  # suite
+  local r e
+  { echo "$GATE_RULE_VERSION $GL_FP"
+    for r in ${GL_SUITE_INPUTS[$1]}; do echo "$r ${GL_RKEY[$r]}"; done
+    for e in ${GL_SUITE_EXTRAS[$1]}; do echo "== $e"; gl_extra "$e"; done
+  } | sha256sum | cut -c1-16
+}
+gl_suite_heads() {  # suite -> "cyrodracs=1edc2ac,photracs=48bd8e3+"
+  local r out=""
+  for r in ${GL_SUITE_INPUTS[$1]}; do out="$out,$r=${GL_RHEAD[$r]}"; done
+  echo "${out#,}"
+}
+gl_suite_repokeys() {
+  local r out=""
+  for r in ${GL_SUITE_INPUTS[$1]}; do out="$out,$r=${GL_RKEY[$r]}"; done
+  echo "${out#,}"
+}
+
+gl_record_get() { awk -v s="$2" '$1 == s && NF >= 10 { line = $0 } END { print line }' "$1" 2>/dev/null; }
+
+gl_record_put() {  # records suite mode pass fail skip run
+  local f="$1" s="$2" line
+  line="$s $(gl_suite_key "$s") $3 $(gl_suite_heads "$s") $(gl_suite_repokeys "$s") ${4:--} ${5:--} ${6:--} $(date '+%Y-%m-%dT%H:%M') ${7:--}"
+  (
+    flock 9
+    { grep -v "^$s " "$f" 2>/dev/null; echo "$line"; } > "$f.tmp.$$" && mv "$f.tmp.$$" "$f"
+  ) 9> "$f.lock"
+}
+
+gl_decide() {  # records suite mode -> GL_DO, GL_WHY
+  local f="$1" s="$2" mode="$3" rec key rmode rheads rkeys rp rf rsk rdate own r h changed="" age
+  GL_DO=RUN
+  if [ -n "$GL_NO_SKIP" ]; then GL_WHY="$GL_NO_SKIP: never skips"; return; fi
+  rec="$(gl_record_get "$f" "$s")"
+  if [ -z "$rec" ]; then GL_WHY="no record of a green run"; return; fi
+  read -r _ key rmode rheads rkeys rp rf rsk rdate _ <<< "$rec"
+  if [ "$key" != "$(gl_suite_key "$s")" ]; then
+    for r in ${GL_SUITE_INPUTS[$s]}; do
+      case ",$rkeys," in *",$r=${GL_RKEY[$r]},"*) ;; *) changed="$changed, $r" ;; esac
+    done
+    if [ -n "$changed" ]; then GL_WHY="changed: ${changed#, }"
+    else GL_WHY="changed: tools, private switch, override or tags"; fi
+    return
+  fi
+  if [ "$mode" = full ] && [ "$rmode" != full ]; then
+    GL_WHY="unchanged, but the last green run was $rmode (full needs a full one)"; return
+  fi
+  if [ -n "${GATE_SKIP_MAX_AGE:-}" ]; then
+    age=$(( ( $(date +%s) - $(date -d "${rdate/T/ }" +%s 2>/dev/null || echo 0) ) / 86400 ))
+    if [ "$age" -ge "$GATE_SKIP_MAX_AGE" ]; then GL_WHY="the record is $age day(s) old (GATE_SKIP_MAX_AGE=$GATE_SKIP_MAX_AGE)"; return; fi
+  fi
+  own="${GL_SUITE_INPUTS[$s]%% *}"
+  h=""; for r in ${rheads//,/ }; do [ "${r%%=*}" = "$own" ] || h="$h, ${r%%=*} ${r#*=}"; done
+  GL_DO=SKIP
+  GL_WHY="unchanged since ${GL_RHEAD[$own]} ($own${h:+;${h#,}}; green $(date -d "${rdate/T/ }" '+%d.%m. %H:%M' 2>/dev/null || echo "$rdate")$([ "$rp" != - ] && echo ", $rp/$rf/$rsk"))"
+}
+
+gl_suite_lane() {  # records suite mode command… (inside the lane)
+  local f="$1" s="$2" mode="$3" c=""; shift 3
+  "$@"
+  if ! grep -q '^FAIL  ' "$GL_RUN/results/$GL_CUR_LANE.txt"; then
+    [ -f "$GL_RUN/results/$s.counts" ] && c="$(cat "$GL_RUN/results/$s.counts")"
+    # shellcheck disable=SC2086
+    gl_record_put "$f" "$s" "$mode" ${c:-- - -} "$(basename "$GL_RUN")"
+  fi
+}
+gl_skip_lane() { note "$1: skipped: $2"; }
+
+gl_suite() {  # records suite mode label lane log command…
+  local f="$1" s="$2" mode="$3" label="$4" lane="$5" log="$6"; shift 6
+  gl_decide "$f" "$s" "$mode"
+  if [ "$GL_DO" = SKIP ]; then
+    job "$lane" - gl_skip_lane "$label" "$GL_WHY"
+  else
+    job "$lane" "$log" gl_suite_lane "$f" "$s" "$mode" "$@"
+  fi
+}
+gl_counts() {  # suite pass fail skip: noted for the suite's record
+  [ -n "$GL_RUN" ] && echo "$2 $3 $4" > "$GL_RUN/results/$1.counts"
+  return 0
+}
+
+gl_plan_line() {  # records suite mode
+  gl_decide "$1" "$2" "$3"
+  printf 'PLAN  %-4s  %-13s %s\n' "$GL_DO" "$2" "$GL_WHY"
+}

@@ -3,7 +3,13 @@
 # Tests of the gates' shared job runner tools/gate-lib.sh (impl-speed GS1)
 # with fake lanes (sleep, echo, exit codes): result order, timings, failure
 # report, --fail-fast, GATE_JOBS, a crashed lane, TERM/INT stopping every
-# lane's processes, the gate lock. No real suite runs; about 30 s.
+# lane's processes, the gate lock, the parley check point report; and the
+# skip rule (GS2): records written by green suites (also in a red run), the
+# SKIP line, and the skip matrix: in a workspace of ten tiny git repos the
+# real gates' "full --plan" must name exactly the suites that depend on the
+# one changed repo (plan table 3); --strict and --no-skip run all. The full
+# gate is taken from ../photracs (PHOTRACS_GATE=<file> for another). No
+# real suite runs; about 30 s.
 #
 #   tools/test-gate-lib.sh        exit 0 = all green, 1 = a test failed
 set -uo pipefail
@@ -151,6 +157,101 @@ check "parley: an inner gate reports nothing" [ ! -s "$T/parley/calls" ]
 printf '#!/usr/bin/env bash\nexit 7\n' > "$T/parley/parley.sh"
 fake pbroken LANES="a:pass" PARLEY_HOME="$T/parley" PARLEY_CHECKPOINT=CPX
 check "parley: a failing parley.sh changes nothing" [ "$(rc pbroken)" = 0 ]
+
+# 7. the skip rule: a workspace of ten tiny git repos and the real gates
+W="$T/ws"; mkdir -p "$W/cyrodracs_db" "$T/flutter/bin"
+printf '#!/bin/sh\nexit 0\n' > "$T/flutter/bin/flutter"; chmod +x "$T/flutter/bin/flutter"
+REPOS10="cyrodracs cyrodracs_frontend cyrodracs_docs cyrodracs_demo cyrodracs_demo_frontend cyrodracs_demo_docs photracs photracs_frontend photracs_tests_ui photracs_docs"
+for r in $REPOS10; do
+  mkdir -p "$W/$r"
+  ( cd "$W/$r" && git init -q && printf '.cache/\n.mvn/\n' > .gitignore && echo "$r" > README \
+    && git add . && git -c user.name=t -c user.email=t@t commit -q -m init )
+done
+mkdir -p "$W/cyrodracs/tools" "$W/photracs/tools"
+cp "$HERE/gate-lib.sh" "$HERE/gate.sh" "$W/cyrodracs/tools/"
+PGATE="${PHOTRACS_GATE:-$HERE/../../photracs/tools/gate.sh}"   # the full gate (photracs repo)
+cp "$PGATE" "$W/photracs/tools/gate.sh"
+export FLUTTER="$T/flutter/bin/flutter"
+FW_SUITES="framework flutter demo demo-release demo-ui"
+P_SUITES="backend webapp release importer ui"
+records() {  # mode [suite…]: write green records of every (or the given) suite
+  local mode="$1"; shift
+  ( . "$LIB"; gl_keys_snapshot "$W" "$FLUTTER"
+    for s in ${*:-$FW_SUITES $P_SUITES}; do
+      case " $FW_SUITES " in *" $s "*) f="$W/cyrodracs/.cache/gate.suites" ;; *) f="$W/photracs/.cache/gate.suites" ;; esac
+      mkdir -p "$(dirname "$f")"; gl_record_put "$f" "$s" "$mode" 5 0 1 test
+    done )
+}
+plan() {  # args… -> the suites planned RUN, sorted, one line
+  CYRODRACS_WORKSPACE="$W" "$W/photracs/tools/gate.sh" "$@" --plan > "$T/plan.out" 2>&1
+  grep -oE 'PLAN  RUN   [a-z-]+' "$T/plan.out" | awk '{print $3}' | sort | tr '\n' ' ' | sed 's/ $//'
+}
+srt() { tr ' ' '\n' <<< "$*" | grep . | sort | tr '\n' ' ' | sed 's/ $//'; }
+check "plan: no records -> all run" [ "$(plan full)" = "$(srt $FW_SUITES $P_SUITES)" ]
+records full
+check "plan: all records -> nothing runs" [ -z "$(plan full)" ]
+check "plan: SKIP line names the own repo first" grep -qE 'PLAN  SKIP  ui +unchanged since [0-9a-f]{7}\+? \(photracs_tests_ui; cyrodracs [0-9a-f]{7}\+?, .*green [0-9]{2}\.[0-9]{2}\. [0-9:]{5}, 5/0/1\)' "$T/plan.out"
+declare -A WANT=(
+  [cyrodracs]="framework demo demo-release demo-ui backend release ui"
+  [cyrodracs_frontend]="flutter demo demo-release demo-ui backend webapp release ui"
+  [cyrodracs_docs]="framework"
+  [cyrodracs_demo]="demo demo-release demo-ui"
+  [cyrodracs_demo_frontend]="demo demo-release demo-ui"
+  [cyrodracs_demo_docs]=""
+  [photracs]="backend release importer ui"
+  [photracs_frontend]="backend webapp release ui"
+  [photracs_tests_ui]="backend release ui"
+  [photracs_docs]=""
+)
+for r in $REPOS10; do
+  echo change > "$W/$r/changed.txt"
+  got="$(plan full)"
+  check "matrix: $r changed -> ${WANT[$r]:-nothing}" [ "$got" = "$(srt ${WANT[$r]})" ]
+  [ "$got" = "$(srt ${WANT[$r]})" ] || echo "      got: $got"
+  check "matrix: $r named as changed" bash -c "[ -z '${WANT[$r]}' ] || grep -q 'changed: .*$r' '$T/plan.out'"
+  rm "$W/$r/changed.txt"
+done
+check "plan: --strict runs all" [ "$(plan full --strict)" = "$(srt $FW_SUITES $P_SUITES)" ]
+check "plan: --no-skip runs all" [ "$(plan full --no-skip)" = "$(srt $FW_SUITES $P_SUITES)" ]
+check "plan: a full record counts for fast" [ -z "$(plan fast)" ]
+check "plan: fast lists the UI suites as full only" bash -c "grep -q 'PLAN  -     ui  *full only' '$T/plan.out' && grep -q 'PLAN  -     demo-ui  *full only' '$T/plan.out'"
+records fast importer flutter
+check "plan: a fast record does not count for full" [ "$(plan full)" = "flutter importer" ]
+check "plan: ... and says so" grep -q 'importer *unchanged, but the last green run was fast' "$T/plan.out"
+check "plan: a fast record counts for fast" [ -z "$(plan fast)" ]
+records full
+git -C "$W/cyrodracs_frontend" tag v9.9.9
+check "plan: a new framework tag -> webapp and both release checks" [ "$(plan full)" = "demo-release release webapp" ]
+git -C "$W/cyrodracs_frontend" tag -d v9.9.9 > /dev/null
+mkdir -p "$W/photracs/.mvn"; echo "-Dcyrodracs.groupId=sciens" > "$W/photracs/.mvn/maven.config"
+records full
+echo "-Dcyrodracs.groupId=other" > "$W/photracs/.mvn/maven.config"
+check "plan: a changed private switch -> backend, release, ui" [ "$(plan full)" = "backend release ui" ]
+records full
+check "plan: GATE_SKIP_MAX_AGE=0 runs all" [ "$(GATE_SKIP_MAX_AGE=0 plan full)" = "$(srt $FW_SUITES $P_SUITES)" ]
+check "plan: no age limit by default" [ -z "$(plan full)" ]
+
+# 8. records from lanes: green suites are written even in a red run (G2)
+{
+  echo '#!/usr/bin/env bash'
+  echo 'set -uo pipefail'
+  echo ". '$LIB'"
+  echo "gl_keys_snapshot '$W' '$FLUTTER'"
+  echo 'gl_init "$FAKE_RUN"'
+  echo 'lane_ok()  { gl_counts importer 7 0 0; ok "importer tests: 7 passed"; }'
+  echo 'lane_bad() { bad "flutter tests: broke"; }'
+  echo "gl_suite '$T/rec' importer fast 'importer tests' importer - lane_ok"
+  echo "gl_suite '$T/rec' flutter fast 'flutter tests' flutter - lane_bad"
+  echo 'wait_jobs'
+  echo 'gl_results'
+} > "$T/suite-gate.sh"
+chmod +x "$T/suite-gate.sh"
+FAKE_RUN="$T/sg1" "$T/suite-gate.sh" > "$T/sg1.out" 2>&1
+check "records: the green suite is written in a red run" grep -qE '^importer [0-9a-f]{16} fast photracs=[0-9a-f]{7}\+? photracs=[0-9a-f]{16} 7 0 0 ' "$T/rec"
+check "records: the red suite is not" bash -c "! grep -q '^flutter ' '$T/rec'"
+FAKE_RUN="$T/sg2" "$T/suite-gate.sh" > "$T/sg2.out" 2>&1
+check "records: second run skips the green suite" grep -qE '^SKIP  importer tests: skipped: unchanged since [0-9a-f]{7}\+? \(photracs; green .*, 7/0/0\)' "$T/sg2.out"
+check "records: and runs the red one again" grep -q '^FAIL  flutter tests: broke' "$T/sg2.out"
 
 echo
 if [ $FAILS = 0 ]; then echo "test-gate-lib: $N checks, all green"; exit 0; fi
