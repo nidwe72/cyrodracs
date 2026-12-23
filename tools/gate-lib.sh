@@ -436,12 +436,14 @@ gl_decide() {  # records suite mode -> GL_DO, GL_WHY
 }
 
 gl_suite_lane() {  # records suite mode command… (inside the lane)
-  local f="$1" s="$2" mode="$3" c=""; shift 3
+  # (names with _gl_: the steps set globals like f and s, which bash's
+  # dynamic scope would let them overwrite in here)
+  local _gl_rec="$1" _gl_suite="$2" _gl_mode="$3" _gl_c=""; shift 3
   "$@"
   if ! grep -q '^FAIL  ' "$GL_RUN/results/$GL_CUR_LANE.txt"; then
-    [ -f "$GL_RUN/results/$s.counts" ] && c="$(cat "$GL_RUN/results/$s.counts")"
+    [ -f "$GL_RUN/results/$_gl_suite.counts" ] && _gl_c="$(cat "$GL_RUN/results/$_gl_suite.counts")"
     # shellcheck disable=SC2086
-    gl_record_put "$f" "$s" "$mode" ${c:-- - -} "$(basename "$GL_RUN")"
+    gl_record_put "$_gl_rec" "$_gl_suite" "$_gl_mode" ${_gl_c:-- - -} "$(basename "$GL_RUN")"
   fi
 }
 gl_skip_lane() { note "$1: skipped: $2"; }

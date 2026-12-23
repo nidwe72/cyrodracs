@@ -238,7 +238,7 @@ check "plan: no age limit by default" [ -z "$(plan full)" ]
   echo ". '$LIB'"
   echo "gl_keys_snapshot '$W' '$FLUTTER'"
   echo 'gl_init "$FAKE_RUN"'
-  echo 'lane_ok()  { gl_counts importer 7 0 0; ok "importer tests: 7 passed"; }'
+  echo 'lane_ok()  { f=0; s=0; p=7; gl_counts importer 7 0 0; ok "importer tests: 7 passed"; }   # globals like the real steps'
   echo 'lane_bad() { bad "flutter tests: broke"; }'
   echo "gl_suite '$T/rec' importer fast 'importer tests' importer - lane_ok"
   echo "gl_suite '$T/rec' flutter fast 'flutter tests' flutter - lane_bad"
