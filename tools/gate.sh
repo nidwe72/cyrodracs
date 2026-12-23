@@ -10,8 +10,10 @@
 # longer repeated there. No check may pass silently: a missing folder,
 # a suite that ran nothing or a skipped test more than last time is red.
 #
-#   tools/gate.sh fast [--strict]   during the work (about 1 min)
-#   tools/gate.sh full [--strict]   flutter test always, docs check strict
+#   tools/gate.sh fast [--strict] [--serial] [--fail-fast]   during the work (about 1 min)
+#   tools/gate.sh full [--strict] [--serial] [--fail-fast]   flutter test always, docs check strict
+#   --serial: lanes one after another (since GS1 always so); --fail-fast:
+#   the first FAIL stops the gate (the rest is listed as not run)
 #
 #   1. ./mvnw verify in cyrodracs, a Maven reactor (the unit tests of every
 #      module, summed over */target/surefire-reports, and the library jar;
@@ -45,6 +47,12 @@
 # Test counts: FAIL 0 and PASS > 0 per suite; SKIP must not exceed the last
 # green small gate (never fixed numbers).
 #
+# Every step runs as a lane of the shared job runner tools/gate-lib.sh
+# (impl-speed GS1): its result lines go to <run>/results/, its times to
+# <run>/timings.tsv (a timing table under the summary), and a failed lane's
+# last 15 log lines are printed under it. One gate at a time: the gate lock
+# cyrodracs/.cache/gate.lock (a second gate refuses with exit 2; the full
+# gate that runs this one holds it for both).
 # Exit 0 = all green, 1 = a check failed, 2 = usage / refused to run.
 # Logs: cyrodracs/.cache/gate/<run>/, counts: cyrodracs/.cache/gate.counts.
 # Environment: CYRODRACS_WORKSPACE, FLUTTER.
@@ -78,14 +86,19 @@ DEMOWEB="$WS/cyrodracs_demo_frontend"      # its web app
 DEMODOCS="$WS/cyrodracs_demo_docs"         # its docs site
 REPOS=(cyrodracs cyrodracs_frontend cyrodracs_docs cyrodracs_demo cyrodracs_demo_frontend cyrodracs_demo_docs)
 
-usage() { sed -n '3,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 MODE="${1:-}"; shift || true
 STRICT=0; STRICT_GIVEN=0
 case "$MODE" in
   fast|full)
     for a in "$@"; do
-      case "$a" in --strict) STRICT=1; STRICT_GIVEN=1 ;; *) echo "gate: unknown option $a" >&2; usage; exit 2 ;; esac
+      case "$a" in
+        --strict) STRICT=1; STRICT_GIVEN=1 ;;
+        --serial) export GL_SERIAL=1 ;;
+        --fail-fast) export GL_FAIL_FAST=1 ;;
+        *) echo "gate: unknown option $a" >&2; usage; exit 2 ;;
+      esac
     done
     [ "$MODE" = full ] && STRICT=1 ;;
   start)
@@ -108,17 +121,16 @@ code_key() {
 }
 
 # counts file: one line "<suite> <pass> <fail> <skip> <date>" per suite,
-# written only by a green run
+# written only by a green run (the lanes note them in <run>/pending.counts)
 count_get_skip() { awk -v s="$1" '$1 == s { print $4 }' "$COUNTS" 2>/dev/null; }
-PENDING_COUNTS=()
 
+# shellcheck source=gate-lib.sh
+. "$BACKEND/tools/gate-lib.sh"
+gl_lock "$CACHE/gate.lock" "small framework gate $MODE ($0)"
 RUN="$CACHE/gate/$(date +%Y-%m-%dT%H-%M-%S)"
 mkdir -p "$RUN"
-RESULTS=()
-FAILED=0
-ok()   { RESULTS+=("PASS  $1"); echo "PASS  $1"; }
-bad()  { RESULTS+=("FAIL  $1"); echo "FAIL  $1"; FAILED=1; }
-note() { RESULTS+=("SKIP  $1"); echo "SKIP  $1"; }
+gl_init "$RUN"
+PENDING="$RUN/pending.counts"; : > "$PENDING"
 
 judge_counts() {  # name pass fail skip
   local name="$1" p="$2" f="$3" s="$4" last
@@ -129,13 +141,14 @@ judge_counts() {  # name pass fail skip
     bad "$name tests: $s skipped, the last green small gate had $last"; return 1
   fi
   ok "$name tests: $p passed, 0 failed, $s skipped"
-  PENDING_COUNTS+=("$name $p $f $s")
+  echo "$name $p $f $s" >> "$PENDING"
 }
 
 echo "small framework gate $MODE$([ $STRICT = 1 ] && echo ' (strict)')  workspace $WS  logs $RUN"
 
 # --- 1. framework verify (+ schema to a scratch file) -----------------------
 SCHEMA_TMP="$RUN/schema.graphqls"
+step_framework() {
 # The repo is a Maven reactor (playground D2a): the reports of every module,
 # */target/surefire-reports, are summed.
 rm -rf "$BACKEND"/target/surefire-reports "$BACKEND"/*/target/surefire-reports
@@ -165,12 +178,14 @@ elif diff -u "$SCHEMA_DOC" "$SCHEMA_TMP" > "$RUN/schema.diff"; then
 else
   bad "schema: differs from the docs snapshot (run cyrodracs_docs/build.sh schema; see schema.diff)"
 fi
+}
+job framework "$RUN/framework-verify.log" step_framework
 
 # --- 3. flutter test (library) ----------------------------------------------
 fkey="$(code_key "$FRONTEND")"
-FLUTTER_RAN=0
+step_flutter() {
 if [ "$MODE" = full ] || [ "$(cat "$FRONT_KEY" 2>/dev/null)" != "$fkey" ]; then
-  FLUTTER_RAN=1
+  : > "$RUN/flutter.ran"
   if [ -z "$FLUTTER" ]; then
     bad "flutter tests: flutter not found (set FLUTTER)"
   else
@@ -189,8 +204,11 @@ if [ "$MODE" = full ] || [ "$(cat "$FRONT_KEY" 2>/dev/null)" != "$fkey" ]; then
 else
   note "flutter tests: library unchanged since the last green small gate (key $fkey; full always runs them)"
 fi
+}
+job flutter "$RUN/flutter-tests.log" step_flutter
 
 # --- 4. the demo: framework Spring tests on the framework's own app + release check --
+step_demo() {
 if (cd "$DEMO" && tools/ensure-framework.sh) > "$RUN/demo-ensure-framework.log" 2>&1 \
    && grep -q -- '-Dcyrodracs.groupId=sciens' "$DEMO/.mvn/maven.config" 2>/dev/null; then
   ok "demo: framework installed for the demo, private switch on ($(tr '\n' ' ' < "$DEMO/.mvn/maven.config" | sed 's/ $//'))"
@@ -215,12 +233,15 @@ PY
 else
   bad "demo: tools/ensure-framework.sh failed or wrote no private switch (see demo-ensure-framework.log)"
 fi
+}
+job demo "$RUN/demo-tests.log" step_demo
 # The demo's dump against the framework's V scripts (playground model v5 5.6,
 # DF3): db/demo.sql's ledger lacks a V script of the framework = a re-dump is
 # due (db/demo-db.sh build <db>, then dump <db>). Builds still work (build
 # applies the newer V scripts), so a note, red only with an explicit --strict.
 VDIR="$BACKEND/framework/src/main/resources/db/migrations"
 DEMO_DUMP="$DEMO/db/demo.sql"
+step_demo_ledger() {
 if [ ! -d "$VDIR" ] || [ ! -f "$DEMO_DUMP" ]; then
   bad "demo dump ledger: $VDIR or $DEMO_DUMP missing"
 else
@@ -237,8 +258,11 @@ else
     note "demo dump ledger lags behind the framework: $lag missing; a re-dump is due (db/demo-db.sh build <db>, then dump <db>); red with --strict"
   fi
 fi
+}
+job demo-ledger - step_demo_ledger
 # The demo's release check: the shared tools/app-release-check.sh (offline,
 # never JitPack); its PASS/FAIL/SKIP lines become this gate's.
+step_demo_release() {
 release_args=(--logs "$RUN/demo-release" --keys "$CACHE")
 [ "$MODE" = fast ] && release_args+=(--fast)
 [ $STRICT_GIVEN = 1 ] && release_args+=(--strict)
@@ -254,9 +278,11 @@ done < "$RUN/demo-release-check.log"
 if [ $rc != 0 ] && ! grep -q '^FAIL  ' "$RUN/demo-release-check.log"; then
   bad "demo release check: tools/app-release-check.sh failed (rc $rc, see demo-release-check.log)"
 fi
+}
+job demo-release "$RUN/demo-release-check.log" step_demo_release
 
 # --- 4u. full: the demo's browser tests ---------------------------------------
-if [ "$MODE" = full ]; then
+step_demo_ui() {
   UIMARK="$RUN/demo-ui-tests.start"; : > "$UIMARK"
   FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$DEMO/ui-tests/run.sh" > "$RUN/demo-ui-tests.log" 2>&1; rc=$?
   line="$(grep -E '^PASS [0-9]+  FAIL [0-9]+  SKIP [0-9]+' "$RUN/demo-ui-tests.log" | tail -1)"
@@ -279,9 +305,11 @@ if [ "$MODE" = full ]; then
   else
     bad "demo UI backend.log: no 'Database migrations: up to date (' line ($log)"
   fi
-fi
+}
+[ "$MODE" = full ] && job demo-ui "$RUN/demo-ui-tests.log" step_demo_ui
 
 # --- 5. docs -------------------------------------------------------------------
+step_docs() {
 (cd "$DOCS" && CYRODRACS_WORKSPACE="$WS" ./build.sh build) > "$RUN/docs-build.log" 2>&1 \
   && ok "docs build" || bad "docs build (see docs-build.log)"
 if [ $STRICT = 1 ]; then
@@ -294,7 +322,10 @@ stale="$(grep -c '^  STALE' "$RUN/docs-check.log")"
 [ $rc = 0 ] && ok "docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary" \
             || bad "docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary (see docs-check.log)"
 [ $rc = 0 ] && [ "$stale" != 0 ] && echo "      note: $stale STALE page(s); fine during the work, red with --strict"
+}
+job docs "$RUN/docs-check.log" step_docs
 # the demo's docs site (DF3): build and check, like the framework docs
+step_demo_docs() {
 (cd "$DEMODOCS" && CYRODRACS_WORKSPACE="$WS" ./build.sh build) > "$RUN/demo-docs-build.log" 2>&1 \
   && ok "demo docs build" || bad "demo docs build (see demo-docs-build.log)"
 if [ $STRICT = 1 ]; then
@@ -307,6 +338,9 @@ stale="$(grep -c '^  STALE' "$RUN/demo-docs-check.log")"
 [ $rc = 0 ] && ok "demo docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary" \
             || bad "demo docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary (see demo-docs-check.log)"
 [ $rc = 0 ] && [ "$stale" != 0 ] && echo "      note: $stale STALE demo docs page(s); fine during the work, red with --strict"
+}
+job demo-docs "$RUN/demo-docs-check.log" step_demo_docs
+wait_jobs
 
 # --- summary ------------------------------------------------------------------
 echo
@@ -315,16 +349,18 @@ for r in "${REPOS[@]}"; do
   printf '  %-20s %s%s\n' "$r" "$(git -C "$WS/$r" rev-parse --short HEAD)" \
     "$([ -n "$(git -C "$WS/$r" status --porcelain)" ] && echo ' +changes')"
 done
-printf '  %s\n' "${RESULTS[@]}"
-if [ $FAILED = 0 ]; then
-  [ $FLUTTER_RAN = 1 ] && echo "$fkey" > "$FRONT_KEY"
-  for c in "${PENDING_COUNTS[@]}"; do
+gl_results | sed 's/^/  /'
+gl_timings
+if ! gl_failed; then
+  [ -f "$RUN/flutter.ran" ] && echo "$fkey" > "$FRONT_KEY"
+  while read -r c; do
     set -- $c
     { grep -v "^$1 " "$COUNTS" 2>/dev/null; echo "$1 $2 $3 $4 $(date '+%Y-%m-%d %H:%M')"; } > "$COUNTS.tmp"
     mv "$COUNTS.tmp" "$COUNTS"
-  done
+  done < "$PENDING"
   echo "small framework gate $MODE: GREEN (the full gate is photracs/tools/gate.sh)"
   exit 0
 fi
+gl_fail_report
 echo "small framework gate $MODE: RED (logs: $RUN)"
 exit 1
