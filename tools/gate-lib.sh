@@ -32,6 +32,13 @@
 # INT/TERM: TERM to every lane's process group, KILL after 10 s, then a
 # look for listeners left on GL_PORTS. GIT_OPTIONAL_LOCKS=0 is exported, so
 # read-only git commands of parallel lanes never take a repo's index.lock.
+#
+# Check point report to parley: with PARLEY_CHECKPOINT=<id> set and
+# parley.sh present (${PARLEY_HOME:-~/development/parley}), the top-level
+# gate calls "parley.sh gate-report <id> start <what>" (gl_parley_start) and,
+# from its EXIT trap, "gate-report <id> end <exit code> <summary>" (also when
+# it fails, is interrupted or refused). A gate started by another gate
+# (GATE_PARLEY_OUTER set) reports nothing; the report never changes a result.
 
 export GIT_OPTIONAL_LOCKS=0
 
@@ -52,6 +59,36 @@ gl_now() { printf '%(%H:%M:%S)T' -1; }
 gl_dur() {  # seconds -> "1m05s" / "42s"
   local s="${1%.*}"; s="${s:-0}"
   if [ "$s" -ge 60 ]; then printf '%dm%02ds' $((s / 60)) $((s % 60)); else printf '%ds' "$s"; fi
+}
+
+GL_PARLEY=0; GL_PARLEY_WHAT=""
+gl_parley_bin() {
+  local b="${PARLEY_HOME:-$HOME/development/parley}/parley.sh"
+  [ -n "${PARLEY_CHECKPOINT:-}" ] && [ -z "${GATE_PARLEY_OUTER:-}" ] && [ -x "$b" ] && echo "$b"
+}
+gl_parley_start() {  # what (e.g. "fast", "full --strict")
+  local b; b="$(gl_parley_bin)" || return 0
+  GL_PARLEY=1; GL_PARLEY_WHAT="$1"
+  export GATE_PARLEY_OUTER=$$
+  "$b" gate-report "$PARLEY_CHECKPOINT" start "$1" > /dev/null 2>&1 || true
+}
+gl_parley_end() {  # rc summary
+  local b
+  [ "$GL_PARLEY" = 1 ] || return 0
+  GL_PARLEY=0
+  b="${PARLEY_HOME:-$HOME/development/parley}/parley.sh"
+  "$b" gate-report "$PARLEY_CHECKPOINT" end "$1" "$2" > /dev/null 2>&1 || true
+}
+gl_parley_summary() {  # rc -> "fast: 9 green, 2 skipped, 1 failed" (lanes)
+  local l g=0 sk=0 fl=0 nr=0
+  for l in "${GL_LANES[@]}"; do
+    [ "$l" = gate ] && continue
+    case "${GL_STATE[$l]:-}" in PASS) g=$((g + 1)) ;; SKIP) sk=$((sk + 1)) ;; FAIL) fl=$((fl + 1)) ;; *) nr=$((nr + 1)) ;; esac
+  done
+  [ -f "$GL_RUN/results/gate.txt" ] && grep -q '^FAIL  ' "$GL_RUN/results/gate.txt" && fl=$((fl + 1))
+  printf '%s: %s, %d lane(s) green, %d skipped, %d failed%s' "$GL_PARLEY_WHAT" \
+    "$(case "$1" in 0) echo GREEN ;; 1) echo RED ;; 130) echo interrupted ;; *) echo "exit $1" ;; esac)" \
+    "$g" "$sk" "$fl" "$([ $nr != 0 ] && echo ", $nr not run")"
 }
 
 gl_init() {
@@ -102,6 +139,9 @@ gl_lock() {  # lockfile what
     echo "REFUSED  another gate holds the gate lock $file: ${holder:-unknown holder}"
     echo "         wait for it to finish (one gate at a time)"
     exec {GL_LOCKFD}>&-; GL_LOCKFD=""
+    if gl_parley_start "$what"; [ "$GL_PARLEY" = 1 ]; then
+      gl_parley_end 2 "$what: refused, the gate lock is held (${holder:-unknown holder})"
+    fi
     exit 2
   fi
   echo "pid $$ since $(date '+%Y-%m-%d %H:%M:%S') $what" > "$file"
@@ -212,7 +252,9 @@ gl_on_signal() {
   exit 130
 }
 gl_on_exit() {
+  local rc=$?
   [ -n "$GL_RUN" ] && [ "$(gl_running)" != 0 ] && gl_kill_lanes
+  [ "$GL_PARLEY" = 1 ] && gl_parley_end "$rc" "$(gl_parley_summary "$rc")"
   return 0
 }
 

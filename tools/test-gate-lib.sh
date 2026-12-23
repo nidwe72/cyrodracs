@@ -29,6 +29,7 @@ set -uo pipefail
 . "$LIB"
 gl_lock "\$FAKE_LOCK" "fake gate \$\$"
 gl_init "\$FAKE_RUN"
+gl_parley_start fake
 lane() {
   case "\$1" in
     pass) echo "log line of \$2" >> "\$FAKE_RUN/\$2.log"; ok "\$2 works" ;;
@@ -131,6 +132,25 @@ check "lock: a wrong owner still refuses" [ "$(rc stale)" = 2 ]
 kill -TERM $hp; wait $hp 2>/dev/null
 fake after LANES="a:pass"
 check "lock: free again after the holder ended" [ "$(rc after)" = 0 ]
+
+# 6. the check point report to parley (PARLEY_CHECKPOINT, a fake parley.sh)
+mkdir -p "$T/parley"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/parley/calls"\n' "$T" > "$T/parley/parley.sh"; chmod +x "$T/parley/parley.sh"
+fake pnone LANES="a:pass"
+check "parley: no variable, no call" [ ! -f "$T/parley/calls" ]
+fake pgreen LANES="a:pass b:skip" PARLEY_HOME="$T/parley" PARLEY_CHECKPOINT=CPX
+check "parley: start reported" grep -qx 'gate-report CPX start fake' "$T/parley/calls"
+check "parley: end with exit 0 and summary" grep -qx 'gate-report CPX end 0 fake: GREEN, 1 lane(s) green, 1 skipped, 0 failed' "$T/parley/calls"
+: > "$T/parley/calls"
+fake pred LANES="a:fail" PARLEY_HOME="$T/parley" PARLEY_CHECKPOINT=CPX
+check "parley: a red gate reports exit 1" grep -q '^gate-report CPX end 1 fake: RED' "$T/parley/calls"
+check "parley: the result is unchanged" [ "$(rc pred)" = 1 ]
+: > "$T/parley/calls"
+fake pinner LANES="a:pass" PARLEY_HOME="$T/parley" PARLEY_CHECKPOINT=CPX GATE_PARLEY_OUTER=1
+check "parley: an inner gate reports nothing" [ ! -s "$T/parley/calls" ]
+printf '#!/usr/bin/env bash\nexit 7\n' > "$T/parley/parley.sh"
+fake pbroken LANES="a:pass" PARLEY_HOME="$T/parley" PARLEY_CHECKPOINT=CPX
+check "parley: a failing parley.sh changes nothing" [ "$(rc pbroken)" = 0 ]
 
 echo
 if [ $FAILS = 0 ]; then echo "test-gate-lib: $N checks, all green"; exit 0; fi

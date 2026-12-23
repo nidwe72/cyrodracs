@@ -130,6 +130,7 @@ gl_lock "$CACHE/gate.lock" "small framework gate $MODE ($0)"
 RUN="$CACHE/gate/$(date +%Y-%m-%dT%H-%M-%S)"
 mkdir -p "$RUN"
 gl_init "$RUN"
+gl_parley_start "$MODE$([ $STRICT_GIVEN = 1 ] && echo ' --strict')"   # PARLEY_CHECKPOINT set: report to parley
 PENDING="$RUN/pending.counts"; : > "$PENDING"
 
 judge_counts() {  # name pass fail skip
