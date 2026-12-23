@@ -46,7 +46,7 @@ History of the app before the split: `git log -- photracs/` here.
   framework version" in `cyrodracs_docs` (`dev/howtos.md`). Tags only on the
   user's word.
 - Framework checks: `tools/gate.sh fast` (small gate: verify, schema, library
-  `flutter test`, the demo's tests and release check, docs; `full` also the
+  `flutter test`, the demo's tests, its dump ledger and release check, docs of the framework and the demo; `full` also the
   demo's browser tests `../cyrodracs_demo/ui-tests/run.sh`); all checks:
   `../photracs/tools/gate.sh fast|full` (runs this gate first, in the same
   mode, then photracs' part). The release check of an app is
@@ -58,8 +58,8 @@ History of the app before the split: `git log -- photracs/` here.
 - V migration scripts: `framework/src/main/resources/db/migrations/`.
   photracs' DBs get them with `../photracs/tools/apply-migrations.sh <db>`;
   the demo's dump is updated with `../cyrodracs_demo/db/demo-db.sh build`
-  then `dump` (a dump lagging behind a new V script is not yet flagged by
-  the gate, model v5 5.6).
+  then `dump` (the small gate notes a dump whose ledger lags behind a new
+  V script, model v5 5.6; red only with an explicit `--strict`).
 - DB paths: `../photracs/src/{main,test}/resources/application.properties`
   and the bootstrap DB in `../cyrodracs_db/`; dev DB and the UI-test snapshot
   both get every DB change (`../photracs/tools/apply-migrations.sh <db>`).

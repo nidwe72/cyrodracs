@@ -32,12 +32,16 @@
 #      full alone; with the demo's browser tests ui-tests/ as third argument:
 #      their switch, version and offline build on the released testkit).
 #      full: its builds always, fast: when their key changed
+#   4d. the demo's dump against the V scripts (model v5 5.6, DF3): the
+#      ledger in cyrodracs_demo/db/demo.sql lacks a V script of the framework
+#      = a re-dump is due; a note, red only with an explicit --strict
 #   4u. full only: the demo's browser tests cyrodracs_demo/ui-tests/run.sh
 #      (playground D9a; ports 8191/8292, a database built from the dump) and
 #      the backend.log of that run ("Database migrations: up to date (")
 #   5. cyrodracs_docs build.sh build and check (--strict with --strict or
 #      full). The docs check reads the application repos too (photracs,
-#      photracs_tests_ui, the demo repos), so they must be there.
+#      photracs_tests_ui, the demo repos), so they must be there. Then the
+#      same for the demo's docs site cyrodracs_demo_docs (DF3).
 # Test counts: FAIL 0 and PASS > 0 per suite; SKIP must not exceed the last
 # green small gate (never fixed numbers).
 #
@@ -71,7 +75,8 @@ COUNTS="$CACHE/gate.counts"
 FRONT_KEY="$CACHE/gate.frontend.key"
 DEMO="$WS/cyrodracs_demo"                  # the framework's own application (playground)
 DEMOWEB="$WS/cyrodracs_demo_frontend"      # its web app
-REPOS=(cyrodracs cyrodracs_frontend cyrodracs_docs cyrodracs_demo cyrodracs_demo_frontend)
+DEMODOCS="$WS/cyrodracs_demo_docs"         # its docs site
+REPOS=(cyrodracs cyrodracs_frontend cyrodracs_docs cyrodracs_demo cyrodracs_demo_frontend cyrodracs_demo_docs)
 
 usage() { sed -n '3,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
@@ -210,6 +215,28 @@ PY
 else
   bad "demo: tools/ensure-framework.sh failed or wrote no private switch (see demo-ensure-framework.log)"
 fi
+# The demo's dump against the framework's V scripts (playground model v5 5.6,
+# DF3): db/demo.sql's ledger lacks a V script of the framework = a re-dump is
+# due (db/demo-db.sh build <db>, then dump <db>). Builds still work (build
+# applies the newer V scripts), so a note, red only with an explicit --strict.
+VDIR="$BACKEND/framework/src/main/resources/db/migrations"
+DEMO_DUMP="$DEMO/db/demo.sql"
+if [ ! -d "$VDIR" ] || [ ! -f "$DEMO_DUMP" ]; then
+  bad "demo dump ledger: $VDIR or $DEMO_DUMP missing"
+else
+  vfiles="$(ls -1 "$VDIR" | grep -oE '^V[0-9]{4}' | sort -u)"
+  vdump="$(grep -oE "^INSERT INTO db_migration VALUES\('V[0-9]{4}'" "$DEMO_DUMP" | grep -oE 'V[0-9]{4}' | sort -u)"
+  lag="$(comm -23 <(echo "$vfiles") <(echo "$vdump") | tr '\n' ' ' | sed 's/ $//')"
+  if [ -z "$vfiles" ]; then
+    bad "demo dump ledger: no V script found in $VDIR"
+  elif [ -z "$lag" ]; then
+    ok "demo dump ledger: holds all $(echo "$vfiles" | wc -l) framework V scripts"
+  elif [ $STRICT_GIVEN = 1 ]; then
+    bad "demo dump ledger lags behind the framework: $lag missing (re-dump: db/demo-db.sh build <db>, then dump <db>)"
+  else
+    note "demo dump ledger lags behind the framework: $lag missing; a re-dump is due (db/demo-db.sh build <db>, then dump <db>); red with --strict"
+  fi
+fi
 # The demo's release check: the shared tools/app-release-check.sh (offline,
 # never JitPack); its PASS/FAIL/SKIP lines become this gate's.
 release_args=(--logs "$RUN/demo-release" --keys "$CACHE")
@@ -267,6 +294,19 @@ stale="$(grep -c '^  STALE' "$RUN/docs-check.log")"
 [ $rc = 0 ] && ok "docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary" \
             || bad "docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary (see docs-check.log)"
 [ $rc = 0 ] && [ "$stale" != 0 ] && echo "      note: $stale STALE page(s); fine during the work, red with --strict"
+# the demo's docs site (DF3): build and check, like the framework docs
+(cd "$DEMODOCS" && CYRODRACS_WORKSPACE="$WS" ./build.sh build) > "$RUN/demo-docs-build.log" 2>&1 \
+  && ok "demo docs build" || bad "demo docs build (see demo-docs-build.log)"
+if [ $STRICT = 1 ]; then
+  (cd "$DEMODOCS" && CYRODRACS_WORKSPACE="$WS" ./build.sh check --strict) > "$RUN/demo-docs-check.log" 2>&1; rc=$?
+else
+  (cd "$DEMODOCS" && CYRODRACS_WORKSPACE="$WS" ./build.sh check) > "$RUN/demo-docs-check.log" 2>&1; rc=$?
+fi
+summary="$(grep -E '^(check|drift): (OK|FAILED)' "$RUN/demo-docs-check.log" | tr '\n' ' ')"
+stale="$(grep -c '^  STALE' "$RUN/demo-docs-check.log")"
+[ $rc = 0 ] && ok "demo docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary" \
+            || bad "demo docs check$([ $STRICT = 1 ] && echo ' --strict'): $summary (see demo-docs-check.log)"
+[ $rc = 0 ] && [ "$stale" != 0 ] && echo "      note: $stale STALE demo docs page(s); fine during the work, red with --strict"
 
 # --- summary ------------------------------------------------------------------
 echo
