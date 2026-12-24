@@ -22,20 +22,49 @@ public final class FlutterUi {
                 .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
     }
 
+    /** Wanted time between the two taps of a double tap. */
+    static final int DOUBLE_TAP_GAP_MS = 100;
+    /**
+     * Longest time between the taps that still counts as a double tap here:
+     * Flutter's limit {@code kDoubleTapTimeout} is 300 ms (first tap up to
+     * second tap down), with a margin for the time the events need.
+     */
+    static final int DOUBLE_TAP_LIMIT_MS = 250;
+
     /**
      * Double-taps an element. Playwright's {@code dblclick()} does not work:
      * the two clicks come within a few ms, and Flutter's double-tap
-     * recognizer ignores a second tap less than 40 ms after the first. Nodes
-     * without a tap handler also carry {@code pointer-events: none}, hence
-     * the forced clicks.
+     * recognizer ignores a second tap less than 40 ms after the first.
+     * Both taps are mouse clicks on the element's centre, read once: a
+     * locator click finds the element again and waits for navigations, and
+     * on a busy page (right after going back from a form) the two locator
+     * clicks came more than 300 ms apart, two single taps that open nothing
+     * (BF1c). When the taps still came too far apart they are repeated
+     * after Flutter has forgotten the first (a menu node does nothing on a
+     * single tap). testing.md T4.3.
      */
     public static void doubleTap(Page page, Locator target) {
-        Locator.ClickOptions force = new Locator.ClickOptions().setForce(true);
+        target.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
         showClick(page, target);
-        target.click(force);
-        page.waitForTimeout(100);
-        target.click(force);
-        watchPause(page);
+        long gap = 0;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) page.waitForTimeout(400); // past kDoubleTapTimeout: the next tap is a first one
+            var box = target.boundingBox();
+            if (box == null) throw new AssertionError("double tap: " + target + " has no box on the screen");
+            double x = box.x + box.width / 2;
+            double y = box.y + box.height / 2;
+            page.mouse().click(x, y);
+            long firstUp = System.nanoTime();
+            page.waitForTimeout(DOUBLE_TAP_GAP_MS);
+            page.mouse().click(x, y);
+            gap = (System.nanoTime() - firstUp) / 1_000_000;
+            if (gap <= DOUBLE_TAP_LIMIT_MS) {
+                watchPause(page);
+                return;
+            }
+        }
+        throw new AssertionError("double tap: 3 times the taps came " + gap + " ms or more apart (limit "
+                + DOUBLE_TAP_LIMIT_MS + " ms): the page is too busy for a double tap on " + target);
     }
 
     /** In a headed run: pause so a person can follow (see UiTestConfig.watchDelayMs). */

@@ -131,8 +131,17 @@ public final class EntityForm {
         return save;
     }
 
-    /** Goes back along the editor path (0 = the list). */
+    /**
+     * Goes back along the editor path (0 = the list) and waits until this
+     * form has left the page (the screen before it is back) or the
+     * "Unsaved changes" dialog asks, then for the frames that draw it
+     * (BF1c: the next action must not land on a screen still being built).
+     */
     public void back(int depth) {
+        Locator self = page.getByTestId(TestIds.form(form));
+        Locator dialog = page.getByTestId(TestIds.DIALOG_CONFIRM);
         FlutterUi.click(page.getByTestId(TestIds.path(depth)));
+        page.waitForCondition(() -> self.count() == 0 || dialog.count() > 0);
+        FlutterUi.nextFrames(page);
     }
 }
