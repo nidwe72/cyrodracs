@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Request;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import cyrodracs.testkit.ScreenConfig.Element;
 import cyrodracs.testkit.ScreenConfig.Form;
@@ -17,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,12 +39,17 @@ public final class WalkThrough {
     private final ScreenConfig config;
     private final FieldValues values;
     private final KnownGaps gaps;
+    /** GraphQL requests of the page still waiting for their answer (see {@link #settle()}). */
+    private final Set<Request> pending = ConcurrentHashMap.newKeySet();
 
     public WalkThrough(Page page, ScreenConfig config, FieldValues values, KnownGaps gaps) {
         this.page = page;
         this.config = config;
         this.values = values;
         this.gaps = gaps;
+        page.onRequest(r -> { if (r.url().endsWith("/graphql")) pending.add(r); });
+        page.onRequestFinished(pending::remove);
+        page.onRequestFailed(pending::remove);
     }
 
     /**
@@ -83,7 +90,7 @@ public final class WalkThrough {
         KnownGaps.Outcome outcome = gaps.outcome();
         EntityList list = EntityList.open(page, view.code());
         int before = list.total();
-        String opened = list.clickAdd();
+        String opened = evaluated(list::clickAdd);
         outcome.require("addForm:" + view.code(), view.dataFormRef().equals(opened),
                 "'+' opens form " + opened + ", expected " + view.dataFormRef());
         Form form = form(opened);
@@ -135,7 +142,7 @@ public final class WalkThrough {
         table.grid().waitFor(ATTACHED);
         Set<String> before = new HashSet<>(table.rowIds(column));
 
-        String opened = table.clickAdd();
+        String opened = evaluated(table::clickAdd);
         outcome.require("addForm:" + grid.scope(), opened.equals(grid.element().dataFormRef()),
                 "'+' opens form " + opened + ", expected " + grid.element().dataFormRef());
         Form rowForm = form(opened);
@@ -203,44 +210,100 @@ public final class WalkThrough {
     private String openRow(String view, String pk) {
         Locator edit = page.getByTestId(TestIds.rowAction(view, pk, "edit"));
         edit.waitFor(ATTACHED);
-        FlutterUi.waitForGraphQl(page, "LoadFormData", () -> FlutterUi.click(edit));
-        return EntityForm.waitForForm(page, null);
+        return evaluated(() -> {
+            FlutterUi.waitForGraphQl(page, "LoadFormData", () -> FlutterUi.click(edit));
+            return EntityForm.waitForForm(page, null);
+        });
     }
 
     /**
-     * Every element (except those a visibility rule may hide) has its
-     * field, no binding is broken, no element type unknown, and no field
-     * bound to an own attribute is locked; {@code skip}: fields locked on
-     * purpose (the parent reference of a row form).
+     * Opens a form and waits for its first evaluation (query Evaluate, sent
+     * by every form once it is built): until it answers, a field with a
+     * visibility rule is shown whatever its rule says. Returns the code of
+     * the form that opened.
+     */
+    private String evaluated(java.util.function.Supplier<String> open) {
+        String[] opened = new String[1];
+        FlutterUi.waitForGraphQl(page, "Evaluate", () -> opened[0] = open.get());
+        return opened[0];
+    }
+
+    /**
+     * Every element without a visibility rule has its field, and so has
+     * every element with one that its rule shows once the form's evaluation
+     * has answered; no binding is broken, no element type unknown, and no
+     * field bound to an own attribute is locked, unless it is locked on
+     * purpose: Editable false, an editability rule, or in {@code skip} (the
+     * parent reference of a row form).
      */
     private void checkFields(KnownGaps.Outcome outcome, Form form, Set<String> skip) {
         EntityForm editor = EntityForm.current(page, form.code());
         for (Element e : form.elements()) {
             if (e.hasVisibilityRule() || skip.contains(e.code())) continue;
-            String id = TestIds.field(form.code(), e.code());
-            page.getByTestId(id).waitFor(ATTACHED);
-            assertEquals(0, page.getByTestId(id + ".brokenBinding").count(), id + ": broken data binding");
-            assertEquals(0, page.getByTestId(id + ".unknownType").count(), id + ": unknown element type");
-            if (e.isGrid() || !e.hasOwnBinding() || e.hasEditabilityRule()) continue;
-            outcome.check("locked:" + form.code() + "." + e.code(), editor.field(e.code()).isLocked(),
-                    "the field is locked although it is bound to the form's own attribute " + e.dataBinding());
+            page.getByTestId(TestIds.field(form.code(), e.code())).waitFor(ATTACHED);
+            checkField(outcome, editor, form, e);
         }
+        settle();
+        for (Element e : form.elements()) {
+            if (!e.hasVisibilityRule() || skip.contains(e.code()) || !shown(form, e)) continue;
+            checkField(outcome, editor, form, e);
+        }
+    }
+
+    private void checkField(KnownGaps.Outcome outcome, EntityForm editor, Form form, Element e) {
+        String id = TestIds.field(form.code(), e.code());
+        assertEquals(0, page.getByTestId(id + ".brokenBinding").count(), id + ": broken data binding");
+        assertEquals(0, page.getByTestId(id + ".unknownType").count(), id + ": unknown element type");
+        if (e.isGrid() || !e.hasOwnBinding() || !e.editable() || e.hasEditabilityRule()) return;
+        outcome.check("locked:" + form.code() + "." + e.code(), editor.field(e.code()).isLocked(),
+                "the field is locked although it is bound to the form's own attribute " + e.dataBinding());
+    }
+
+    /** Whether the form shows the element's field now (a field its visibility rule hides is not on the page). */
+    private boolean shown(Form form, Element e) {
+        return page.getByTestId(TestIds.field(form.code(), e.code())).count() > 0;
+    }
+
+    /**
+     * Waits until every GraphQL request of the page has its answer and the
+     * frames that draw it are drawn: after a choice the form's evaluation
+     * (query Evaluate) decides which fields a visibility rule shows.
+     */
+    private void settle() {
+        page.waitForCondition(pending::isEmpty);
+        FlutterUi.nextFrames(page);
     }
 
     /**
      * Fills the mandatory and hinted fields of an open form, and every
      * choice field bound to an enum (it has options from the server), so
      * enum dropdowns and radio groups are saved and checked after
-     * reopening; returns element → value shown.
+     * reopening; returns element → value shown. A field with a visibility
+     * rule is filled when the form shows it: after each round of filling
+     * the form's evaluation is awaited, and the next round fills the fields
+     * it has shown, until a round finds nothing new. A filled field that a
+     * later choice hid again is not in the result (it is not saved).
      */
     private Map<String, String> fill(EntityForm editor, Form form, Set<String> skip) {
         Map<String, String> entered = new LinkedHashMap<>();
-        for (Element e : form.elements()) {
-            if (e.isGrid() || !e.editable() || e.hasVisibilityRule() || skip.contains(e.code())) continue;
-            if (!e.mandatory() && !values.hasHint(form.code(), e.code()) && e.options().isEmpty()) continue;
-            String v = values.fill(editor, e);
-            if (v != null) entered.put(e.code(), v);
+        Set<String> done = new HashSet<>();
+        boolean filled = true;
+        while (filled) {
+            filled = false;
+            for (Element e : form.elements()) {
+                if (done.contains(e.code())) continue;
+                if (e.isGrid() || !e.editable() || skip.contains(e.code())) continue;
+                if (!e.mandatory() && !values.hasHint(form.code(), e.code()) && e.options().isEmpty()) continue;
+                if (e.hasVisibilityRule() && !shown(form, e)) continue;
+                done.add(e.code());
+                filled = true;
+                String v = values.fill(editor, e);
+                if (v != null) entered.put(e.code(), v);
+            }
+            settle();
         }
+        entered.keySet().removeIf(code -> form.element(code).orElseThrow().hasVisibilityRule()
+                && !shown(form, form.element(code).orElseThrow()));
         return entered;
     }
 
@@ -284,15 +347,26 @@ public final class WalkThrough {
                     view.code() + ": new record " + id + " not found by the filter " + el.dataBinding() + " = " + e.getValue());
             return;
         }
-        // A chosen reference: filter a text column of the referenced record
-        // (e.g. model.name for the reference model) by the option's text up
-        // to its first " (" (the renderer's additions), shortest key first
+        // A chosen reference: the list's column of the reference itself, by
+        // the candidate of its filter with the option's text; else a column
+        // of the referenced record (e.g. model.name for the reference model)
+        // by the option's text up to its first " (" (the renderer's
+        // additions), shortest key first. A column that is a reference itself
+        // filters by candidates, not by text, and is left out there.
+        Map<String, String> filterTypes = filterTypes(view);
         for (Map.Entry<String, String> e : entered.entrySet()) {
             Element el = form.element(e.getKey()).orElseThrow();
             if (!el.type().equals("ENTITY_SELECT") || el.dataBinding() == null) continue;
+            if ("ENTITY_REF".equals(filterTypes.get(el.dataBinding()))) {
+                if (list.chooseFilter(el.dataBinding(), e.getValue())) {
+                    if (list.rowIds(firstColumn).contains(pk)) return;
+                    list.clearFilters();
+                }
+            }
             String term = e.getValue().contains(" (") ? e.getValue().substring(0, e.getValue().indexOf(" (")) : e.getValue();
             List<String> keys = view.columns().stream().map(ScreenConfig.Column::key)
                     .filter(k -> k.startsWith(el.dataBinding() + "."))
+                    .filter(k -> !"ENTITY_REF".equals(filterTypes.get(k)))
                     .sorted(java.util.Comparator.comparingInt(String::length)).toList();
             for (String key : keys) {
                 list.filter(key, term);
@@ -307,6 +381,19 @@ public final class WalkThrough {
 
     private Form form(String code) {
         return config.form(code).orElseThrow(() -> new AssertionError("form not in the configuration: " + code));
+    }
+
+    /** The filter type of each column of the list (query columnFilterMetadata), e.g. ENTITY_REF or STRING. */
+    private static Map<String, String> filterTypes(View view) {
+        Map<String, String> out = new LinkedHashMap<>();
+        JsonObject data = GraphQl.query("""
+                query ($code: String) { columnFilterMetadata(scope: { viewNodeCode: $code }) { columnKey filterType } }""",
+                Map.of("code", view.code()));
+        for (JsonElement m : data.getAsJsonArray("columnFilterMetadata")) {
+            JsonObject o = m.getAsJsonObject();
+            out.put(o.get("columnKey").getAsString(), o.get("filterType").getAsString());
+        }
+        return out;
     }
 
     /** The list's total from the backend (expected value, testing.md T6). */

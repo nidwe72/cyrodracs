@@ -68,6 +68,48 @@ public final class EntityList {
         FlutterUi.typeInto(page, page.getByTestId(TestIds.filter(view, column)), text, "ViewData");
     }
 
+    /**
+     * Filters a reference column (its filter offers candidates, not a text
+     * match) by the candidate with exactly this text, chosen with the
+     * keyboard, and waits for the filtered data. The search term is the
+     * text up to its first " (" (the renderer's additions), one word
+     * shorter each time no candidate has the text (a candidate's search
+     * covers only some of its fields). Returns false when no term finds it:
+     * the candidate list is closed again, the filter unchanged.
+     */
+    public boolean chooseFilter(String column, String optionText) {
+        Locator box = page.getByTestId(TestIds.filter(view, column));
+        int bracket = optionText.indexOf(" (");
+        String base = (bracket > 0 ? optionText.substring(0, bracket) : optionText).strip();
+        FlutterUi.focusInput(page, box);
+        for (String term = base; !term.isEmpty(); term = shorterByOneWord(term)) {
+            String fragment = "\"term\":\"" + term.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+            String typed = term;
+            com.microsoft.playwright.Response answer = page.waitForResponse(
+                    r -> r.url().endsWith("/graphql") && r.request().postData() != null
+                            && r.request().postData().contains("query EntityRefPickerCandidates")
+                            && r.request().postData().contains(fragment),
+                    () -> FlutterUi.replaceText(page, typed));
+            List<String> labels = new java.util.ArrayList<>();
+            com.google.gson.JsonParser.parseString(answer.text()).getAsJsonObject().getAsJsonObject("data")
+                    .getAsJsonObject("entityRefPickerCandidates").getAsJsonArray("items")
+                    .forEach(i -> labels.add(i.getAsJsonObject().get("label").getAsString()));
+            int index = labels.indexOf(optionText);
+            if (index < 0) continue;
+            FlutterUi.nextFrames(page); // the list shows the answer, its first candidate highlighted
+            for (int k = 0; k < index; k++) page.keyboard().press("ArrowDown");
+            FlutterUi.waitForGraphQl(page, "ViewData", () -> page.keyboard().press("Enter"));
+            return true;
+        }
+        page.keyboard().press("Escape");
+        return false;
+    }
+
+    private static String shorterByOneWord(String term) {
+        int space = term.lastIndexOf(' ');
+        return space < 0 ? "" : term.substring(0, space).strip();
+    }
+
     /** Clicks the column label (cycles none → ascending → descending) and waits for the data. */
     public void toggleSort(String column) {
         Locator label = page.getByTestId(TestIds.sort(view, column));
