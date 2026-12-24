@@ -9,7 +9,9 @@
 # SKIP line, and the skip matrix: in a workspace of ten tiny git repos the
 # real gates' "full --plan" must name exactly the suites that depend on the
 # one changed repo (plan table 3); --strict and --no-skip run all; and the
-# proof tool gate-compare.py (GS7) on made-up old/new console outputs. The full
+# proof tool gate-compare.py (GS7) on made-up old/new console outputs; and
+# tools/app-jar.sh (BF1a): a changed installed framework jar deletes the old
+# app jar before package and changes the build key. The full
 # gate is taken from ../photracs (PHOTRACS_GATE=<file> for another). No
 # real suite runs; about 30 s.
 #
@@ -416,6 +418,56 @@ check "compare: reads 'not run (stage A is red)'" contains "$T/cmp3.out" "new: n
 check "compare: a not-run lane of the timing table" contains "$T/cmp3.out" "new: lanes not run: ui"
 "$CMP" "$T/cmp/old" "$T/cmp/red-new.log" > "$T/cmp4.out" 2>&1
 check "compare: green against red is different" bash -c "[ \$? = 0 ] || true; grep -q 'verdict: old GREEN, new RED' '$T/cmp4.out'"
+
+# 10. tools/app-jar.sh (BF1a = A): a fake app whose ./mvnw package, like
+# Maven without clean, keeps an existing target jar; it puts the installed
+# framework jar into BOOT-INF/lib only when it writes a new jar
+AJ="$HERE/app-jar.sh"
+A="$T/app"; M="$T/m2"; FJ="$M/sciens/cyrodracs/9.9.9/cyrodracs-9.9.9.jar"
+mkdir -p "$A/.mvn" "$A/target" "$(dirname "$FJ")"
+printf '%s\n' -Dcyrodracs.groupId=sciens -Dcyrodracs.version=9.9.9 > "$A/.mvn/maven.config"
+cat > "$A/mvnw" <<EOF
+#!/usr/bin/env bash
+j=target/fake-0.0.1.jar
+[ -f "\$j" ] && exit 0
+python3 -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w"); z.write(sys.argv[2], "BOOT-INF/lib/cyrodracs-9.9.9.jar"); z.close()' "\$j" "\${FAKE_WRONG_JAR:-$FJ}"
+touch "\$j.original"
+EOF
+chmod +x "$A/mvnw"
+echo framework-A > "$FJ"
+export MAVEN_REPO="$M"
+hA="$("$AJ" hash "$A")"
+"$AJ" package "$A" fake > "$T/aj1.out" 2>&1
+check "app-jar: first build green" [ $? = 0 ]
+check "app-jar: the jar holds the installed framework jar" "$AJ" check "$A/target/fake-0.0.1.jar" "$A"
+"$AJ" package "$A" fake > "$T/aj2.out" 2>&1
+check "app-jar: unchanged framework jar -> the target jar is kept" lacks "$T/aj2.out" "deleted before package"
+echo framework-B > "$FJ"
+hB="$("$AJ" hash "$A")"
+check "app-jar: a changed framework jar changes the hash (the runners' build key)" [ "$hA" != "$hB" ] && [ ${#hB} = 16 ]
+check "app-jar: check sees the old jar as stale" bash -c "! '$AJ' check '$A/target/fake-0.0.1.jar' '$A'"
+"$AJ" package "$A" fake > "$T/aj3.out" 2>&1
+check "app-jar: changed framework jar -> rebuild green" [ $? = 0 ]
+check "app-jar: ... the old target jar was deleted first" contains "$T/aj3.out" "fake-0.0.1.jar holds another framework jar than the installed one: deleted before package"
+check "app-jar: ... the new jar holds the new framework jar" "$AJ" check "$A/target/fake-0.0.1.jar" "$A"
+echo framework-C > "$FJ"; echo other > "$T/other.jar"; rm -f "$A/target/fake-0.0.1.jar"
+FAKE_WRONG_JAR="$T/other.jar" "$AJ" package "$A" fake > "$T/aj4.out" 2>&1
+check "app-jar: a build on another framework jar is red" [ $? = 1 ]
+rm -f "$FJ"
+"$AJ" package "$A" fake > "$T/aj5.out" 2>&1
+check "app-jar: no installed framework jar -> exit 2" [ $? = 2 ]
+check "app-jar: hash says none" [ "$("$AJ" hash "$A")" = none ]
+unset MAVEN_REPO
+# the five scripts that build an app jar use it, and their build keys hold the hash
+WSR="$HERE/../.."
+for s in photracs/dev-app.sh photracs_tests_ui/run.sh cyrodracs_demo/dev-app.sh cyrodracs_demo/ui-tests/run.sh; do
+  [ -f "$WSR/$s" ] || continue
+  check "app-jar: $s builds through app-jar.sh package" grep -q '"$APP_JAR" package ' "$WSR/$s"
+  check "app-jar: $s has the framework jar hash in its backend key" grep -q '^backend_key() {.*"$APP_JAR" hash ' "$WSR/$s"
+  check "app-jar: $s has no plain package build left" bash -c "! grep -q 'mvnw -q package' '$WSR/$s'"
+done
+[ -f "$WSR/cyrodracs_demo/db/demo-db.sh" ] \
+  && check "app-jar: cyrodracs_demo/db/demo-db.sh builds through app-jar.sh package" grep -q 'tools/app-jar.sh" package ' "$WSR/cyrodracs_demo/db/demo-db.sh"
 
 echo
 if [ $FAILS = 0 ]; then echo "test-gate-lib: $N checks, all green"; exit 0; fi
