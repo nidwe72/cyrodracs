@@ -72,7 +72,8 @@
 # demo-ui-build stops the gate (the run stage is listed as not run). The run
 # stage starts its lanes side by side, the longest first: demo-ui
 # (run.sh --no-build on 8191/8292), demo, then demo-release (after demo),
-# flutter, docs, demo-docs, demo-ledger; GATE_JOBS caps them. The summary
+# flutter, docs, demo-docs, demo-ledger; GATE_JOBS caps them (default in
+# full: 2, demo-ui and one other lane; fast: no cap). The summary
 # keeps the order of the steps below. One gate at a time: the gate lock
 # cyrodracs/.cache/gate.lock (a second gate refuses with exit 2; the full
 # gate that runs this one holds it for both).
@@ -245,6 +246,10 @@ fi
 # --- stage run (parallel lanes) ---------------------------------------------------
 if [ $STAGE != prepare ]; then
 [ "${GL_SERIAL:-0}" = 1 ] || GL_PARALLEL=1
+# full: demo-ui and one other lane at a time unless GATE_JOBS says otherwise
+# (the others still end long before demo-ui; less load beside the full
+# gate's UI shards)
+[ "$MODE" = full ] && GATE_JOBS="${GATE_JOBS:-2}"
 
 # --- 3. flutter test (library) ----------------------------------------------
 # (the old key file gate.frontend.key is now the suite record of flutter)
