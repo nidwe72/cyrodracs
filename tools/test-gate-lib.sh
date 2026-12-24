@@ -112,6 +112,9 @@ check "gl_after: b starts when a has ended" bash -c "awk -F'\t' '\$1==\"a\"{ae=\
 check "gl_after: c does not wait" bash -c "awk -F'\t' '\$1==\"a\"{ae=\$3} \$1==\"c\"{cs=\$2} END{exit !(cs < ae)}' '$T/after/timings.tsv'"
 fake afterfail LANES="a:fail b:pass" GL_PARALLEL=1 FAKE_AFTER="b:a"
 check "gl_after: a failed dep still lets b run" contains "$T/afterfail.out" "PASS  b works"
+fake nodep LANES="a:pass" GL_PARALLEL=1 FAKE_AFTER="a:nolane"
+check "gl_after: a dep that is not a lane (fast: no ui) does not wait" [ "$(rc nodep)" = 0 ]
+check "full gate: framework-gate runs after ui (G6 = A)" grep -q '^gl_after framework-gate ui' "${PHOTRACS_GATE:-$HERE/../../photracs/tools/gate.sh}"
 fake cycle LANES="a:pass b:pass" GL_PARALLEL=1 FAKE_AFTER="a:b b:a"
 check "gl_after: a cycle does not hang" [ "$(rc cycle)" = 0 ]
 fake prepok FAKE_PREP="p:pass q:none" LANES="a:slow1 b:slow1" GL_PARALLEL=1
