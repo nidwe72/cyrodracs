@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The shared label renderer (`viewIntegration.md` V6): no HTML escaping, the
  * template runs on the record (getters, methods, real yes/no), one compiled
- * template per text, jmustache's default for null. The places that use it are
+ * template per text, an empty value as empty text (BF1b). The places that use it are
  * tested in the demo ({@code LabelRenderingTest}).
  */
 class LabelRendererTest {
@@ -53,11 +53,17 @@ class LabelRendererTest {
     }
 
     @Test
-    void nullThrowsInAVariableAndIsEmptyInASection() {
+    void anEmptyValueIsEmptyTextAndEmptyInASection() {
         Company alone = new Company("Alone", null, null);
-        assertThrows(MustacheException.class, () -> renderer.render("{{parent.name}}", alone));
-        assertThrows(MustacheException.class, () -> renderer.render("{{listed}}", alone));
+        assertEquals("Alone ()", renderer.render("{{name}} ({{parent.name}})", alone), "behind an empty reference");
+        assertEquals("Alone: ", renderer.render("{{name}}: {{listed}}", alone), "an empty value");
         assertEquals("Alone (no parent)",
                 renderer.render("{{name}}{{#parent}} ({{name}}){{/parent}}{{^parent}} (no parent){{/parent}}", alone));
+    }
+
+    @Test
+    void aNameTheRecordDoesNotHaveStillThrows() {
+        Company alone = new Company("Alone", null, null);
+        assertThrows(MustacheException.class, () -> renderer.render("{{nmae}}", alone));
     }
 }

@@ -23,11 +23,12 @@ import java.util.concurrent.ConcurrentHashMap;
  *       matters (FB3), getters and other no-argument methods
  *       ({@code {{displayName}}}) and {@code {{id}}} work, and a section over
  *       {@code false} is hidden (FB6).</li>
- *   <li>Null: jmustache's default. A null value in a variable tag
- *       ({@code {{website}}}, also behind a null reference
- *       {@code {{partOf.name}}}) throws, as it did before in every place; a
- *       section over null is empty, an inverted section shows. Guard optional
- *       values with a section: {@code {{#partOf}} ({{name}}){{/partOf}}}.</li>
+ *   <li>Null (V6.4, BF1b = A): an empty value renders as empty text
+ *       ({@code nullValue("")}), also behind an empty reference
+ *       ({@code {{partOf.name}}}), so one record with an empty value never
+ *       breaks a whole list, table or select. A section over null is empty,
+ *       an inverted section shows; a name the record does not have (a typo)
+ *       still throws.</li>
  * </ul>
  *
  * Compiled templates are kept by their text (a template edited in the config
@@ -36,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class LabelRenderer {
 
-    private static final Mustache.Compiler COMPILER = Mustache.compiler().escapeHTML(false);
+    private static final Mustache.Compiler COMPILER = Mustache.compiler().escapeHTML(false).nullValue("");
 
     private final Map<String, Template> compiled = new ConcurrentHashMap<>();
 
