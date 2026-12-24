@@ -44,7 +44,7 @@ public final class EntityForm {
     public String code() { return form; }
 
     public Field field(String element) {
-        return new Field(page, page.getByTestId(TestIds.field(form, element)), TestIds.field(form, element));
+        return new Field(page, page.getByTestId(TestIds.field(form, element)), TestIds.field(form, element), form);
     }
 
     /** A GRID element of this form. */
@@ -123,11 +123,29 @@ public final class EntityForm {
     /**
      * The save button, wheeled into the window first: on a long form the
      * button at its end lies below the window, and a forced click there
-     * misses.
+     * misses. The wheel turns beside the form, not over it (a table in the
+     * form takes the wheel for itself), until the button is inside the
+     * window or stops moving (the form's end; the form builds what comes
+     * near the window, so one big turn is not enough). Wheeling over the
+     * form's middle up to 60 px above the window's edge, which the last
+     * button of a long form never reaches, took about 15 s (TK5).
      */
     private Locator saveButton() {
         Locator save = page.getByTestId(TestIds.formSave(form));
-        for (int i = 0; i < 3; i++) FlutterUi.scrollIntoWindow(save, page.getByTestId(TestIds.form(form)));
+        save.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        var at = page.getByTestId(TestIds.form(form)).boundingBox();
+        var size = page.viewportSize();
+        if (at == null || size == null) return save;
+        page.mouse().move(Math.min(at.x + at.width + 40, size.width - 30), size.height / 2.0);
+        double last = Double.NaN;
+        for (int i = 0; i < 30; i++) {
+            var box = save.boundingBox();
+            if (box == null || box.y + box.height <= size.height) break;
+            if (box.y == last) break;
+            last = box.y;
+            page.mouse().wheel(0, 800);
+            page.waitForTimeout(150);
+        }
         return save;
     }
 

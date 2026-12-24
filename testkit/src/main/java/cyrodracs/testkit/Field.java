@@ -1,9 +1,12 @@
 package cyrodracs.testkit;
 
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.WaitForSelectorState;
 
 /** A form field, found by its test ID {@code field.<form>.<element>}. */
@@ -11,11 +14,14 @@ public final class Field {
     private final Page page;
     private final Locator root;
     private final String id;
+    /** The code of the field's form (its test ID {@code form.<code>}). */
+    private final String form;
 
-    Field(Page page, Locator root, String id) {
+    Field(Page page, Locator root, String id, String form) {
         this.page = page;
         this.root = root;
         this.id = id;
+        this.form = form;
     }
 
     public Locator locator() { return root; }
@@ -294,6 +300,227 @@ public final class Field {
         if (target != shown) moveYearGrid((target - shown) / 10);
         FlutterUi.click(page.getByTestId(id + ".year." + year));
         page.waitForCondition(() -> page.getByTestId(id + ".years").count() == 0);
+    }
+
+    // ── CHECKBOX, TOGGLE, SLIDER, RATING, the picker dialogs (TK4, from the
+    // demo's browser tests; library basic/form_renderer_view.dart). What they
+    // show on the web, read from the semantics tree:
+    //  - CHECKBOX / TOGGLE: a node with role checkbox / switch and aria-checked;
+    //  - SLIDER: an input type=range whose group is labelled "<label>: <value>";
+    //    Flutter's slider leaves 24 px at both ends of the input before its
+    //    track starts;
+    //  - RATING: one button per star without a text (which stars are filled is
+    //    not in the semantics tree: check the saved value instead);
+    //  - DATE_PICKER, TIME_PICKER, DATE_TIME_PICKER: a read-only text input that
+    //    opens a dialog on a tap, and a clear button (✕) while it holds a value.
+    //    DATE_PICKER opens the calendar of date_picker_plus (a tap on a day
+    //    closes it), DATE_TIME_PICKER Material's date dialog (day, then OK) and
+    //    then its time dialog, as TIME_PICKER does. The day buttons are labelled
+    //    "15, Saturday, December 15, 1990"; the time dialog is filled in its
+    //    text mode. ─────────────────────────────────────────────────────────
+
+    /** The field's node, wheeled into the window first (a click outside it misses). */
+    private Locator shown() {
+        root.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.scrollIntoWindow(root, page.getByTestId(TestIds.form(form)));
+        return root;
+    }
+
+    private Locator box() {
+        Locator box = shown().locator("flt-semantics[role='checkbox'], flt-semantics[role='switch']").first();
+        box.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        return box;
+    }
+
+    /** Whether a CHECKBOX or TOGGLE is ticked. */
+    public boolean isChecked() {
+        return "true".equals(box().getAttribute("aria-checked"));
+    }
+
+    /** The role of a CHECKBOX's or TOGGLE's box: {@code checkbox} or {@code switch}. */
+    public String boxRole() {
+        return box().getAttribute("role");
+    }
+
+    /** Clicks a CHECKBOX or TOGGLE and waits until it shows the other state; returns the new state. */
+    public boolean toggle() {
+        Locator box = box();
+        String before = box.getAttribute("aria-checked");
+        FlutterUi.click(box);
+        page.waitForCondition(() -> !before.equals(box.getAttribute("aria-checked")));
+        return "true".equals(box.getAttribute("aria-checked"));
+    }
+
+    /** Flutter's slider: the track starts and ends this far inside the input (the thumb's overlay). */
+    static final double SLIDER_INSET = 24;
+
+    private static final Pattern SLIDER_LABEL = Pattern.compile(":\\s*(-?\\d+)\\s*$");
+
+    /** The value in a slider's label ("workload: 25" gives 25), null when it has none. */
+    static Integer sliderValueOf(String label) {
+        Matcher m = SLIDER_LABEL.matcher(label == null ? "" : label);
+        return m.find() ? Integer.parseInt(m.group(1)) : null;
+    }
+
+    /** Where on a slider's input of this position and width {@code percent} of its track lies. */
+    static double sliderX(double inputX, double inputWidth, int percent) {
+        return inputX + SLIDER_INSET + (inputWidth - 2 * SLIDER_INSET) * percent / 100.0;
+    }
+
+    /** The value a SLIDER shows in its label ("workload: 25" gives 25). */
+    public int sliderValue() {
+        Locator group = shown().locator("flt-semantics[role='group']").first();
+        group.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        String label = group.getAttribute("aria-label");
+        Integer v = sliderValueOf(label);
+        if (v == null) throw new AssertionError(id + ": no value in the slider's label '" + label + "'");
+        return v;
+    }
+
+    /**
+     * Clicks a SLIDER's track at {@code percent} of its length (slider 0-100:
+     * the value {@code percent}) and waits until its label shows that value;
+     * returns the value shown.
+     */
+    public int slideTo(int percent) {
+        Locator input = shown().locator("input[type='range']").first();
+        input.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        var box = input.boundingBox();
+        page.mouse().click(sliderX(box.x, box.width, percent), box.y + box.height / 2);
+        page.waitForCondition(() -> sliderValue() == percent);
+        FlutterUi.watchPause(page);
+        return sliderValue();
+    }
+
+    /** The star buttons of a RATING. */
+    public Locator stars() {
+        Locator stars = shown().locator("flt-semantics[role='button']");
+        stars.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        return stars;
+    }
+
+    /** Clicks the {@code n}-th star of a RATING (1-based; the current star again clears it). */
+    public void rate(int n) {
+        FlutterUi.click(stars().nth(n - 1));
+    }
+
+    /**
+     * The text a picker field shows: "yyyy-MM-dd", "HH:mm" or "yyyy-MM-dd
+     * HH:mm", "" when empty. Read like a text field ({@link #value}): a focus
+     * is no tap, so the dialog stays closed.
+     */
+    public String pickerText() {
+        shown();
+        return value();
+    }
+
+    private Locator dialog() {
+        return page.locator("flt-semantics[role='dialog']");
+    }
+
+    private Locator dialogButton(String name) {
+        return dialog().last().getByRole(AriaRole.BUTTON,
+                new Locator.GetByRoleOptions().setName(name).setExact(true));
+    }
+
+    /** Taps a picker field: its dialog opens. */
+    public void openPicker() {
+        Locator input = shown().locator("input").first();
+        FlutterUi.click(input);
+        dialog().first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.nextFrames(page);
+    }
+
+    /** In an open calendar: taps the day {@code day} of the month it shows. */
+    private void tapDay(int day) {
+        Locator button = dialog().last().locator("flt-semantics[role='button']")
+                .filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + day + ", ")));
+        button.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.click(button.first());
+    }
+
+    /** Clicks OK in the open dialog. */
+    private void ok() {
+        Locator ok = dialogButton("OK");
+        ok.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.click(ok);
+    }
+
+    /** Waits until no dialog is open. */
+    private void dialogClosed() {
+        page.waitForCondition(() -> dialog().count() == 0);
+        FlutterUi.nextFrames(page);
+    }
+
+    /** The hour as a 12-hour dial shows it (0 and 12 as 12). */
+    static int twelveHour(int hour) {
+        return hour % 12 == 0 ? 12 : hour % 12;
+    }
+
+    /**
+     * In an open time dialog: switches to its text mode, types hour and
+     * minute and, when the dialog has AM/PM (a 12-hour locale), picks the
+     * half of the day; then OK. The text mode shows hour and minute as two
+     * boxes in a fixed layout that are not in the semantics tree: they are
+     * clicked at their place inside the dialog's picker (280 x 216 px).
+     */
+    private void enterTime(int hour, int minute) {
+        Locator textMode = dialogButton("Switch to text input mode");
+        textMode.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.click(textMode);
+        dialogButton("Switch to dial picker mode").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.nextFrames(page);
+        Locator am = dialog().last().getByRole(AriaRole.RADIO,
+                new Locator.GetByRoleOptions().setName("AM").setExact(true));
+        boolean twelveHours = am.count() > 0;
+        int shownHour = twelveHours ? twelveHour(hour) : hour;
+        var picker = dialog().last().locator("flt-semantics[role='group']").first().boundingBox();
+        typeAt(picker.x + 48, picker.y + 72, String.valueOf(shownHour));
+        typeAt(picker.x + 168, picker.y + 72, String.format("%02d", minute));
+        if (twelveHours) {
+            FlutterUi.click(dialog().last().getByRole(AriaRole.RADIO,
+                    new Locator.GetByRoleOptions().setName(hour < 12 ? "AM" : "PM").setExact(true)));
+        }
+        ok();
+    }
+
+    private void typeAt(double x, double y, String text) {
+        page.mouse().click(x, y);
+        page.waitForTimeout(150);
+        FlutterUi.replaceText(page, text);
+    }
+
+    /** DATE_PICKER: picks the day {@code day} of the month the calendar opens on (the field's date). */
+    public void pickDay(int day) {
+        openPicker();
+        tapDay(day);
+        dialogClosed();
+    }
+
+    /** TIME_PICKER: sets the time through its dialog. */
+    public void pickTime(int hour, int minute) {
+        openPicker();
+        enterTime(hour, minute);
+        dialogClosed();
+    }
+
+    /** DATE_TIME_PICKER: the day of the month the calendar opens on (OK), then the time. */
+    public void pickDayAndTime(int day, int hour, int minute) {
+        openPicker();
+        tapDay(day);
+        ok();
+        // the time dialog follows the date dialog
+        dialogButton("Switch to text input mode").waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        enterTime(hour, minute);
+        dialogClosed();
+    }
+
+    /** Clicks a picker's clear button (✕, shown while the field holds a value) and waits until it is empty. */
+    public void clearPicker() {
+        Locator clear = shown().locator("flt-semantics[role='button']").first();
+        clear.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.click(clear);
+        page.waitForCondition(() -> pickerText().isEmpty());
     }
 
     /** The radio buttons of a RADIO_GROUP (none for other fields). */
