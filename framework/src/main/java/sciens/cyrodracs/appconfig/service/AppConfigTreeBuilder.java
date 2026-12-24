@@ -308,7 +308,9 @@ public class AppConfigTreeBuilder {
                 node.setExpressionRefNodeId(child.getId());
             } else if ("FilterNode".equals(childTypeCode)) {
                 // Recursive: child FilterNodes for AND_GROUP / OR_GROUP
-                node.getChildren().add(buildFilterNode(child, ctx));
+                FilterNode condition = buildFilterNode(child, ctx);
+                condition.setParentId(node.getId());
+                node.getChildren().add(condition);
             }
         }
         return node;
@@ -400,7 +402,9 @@ public class AppConfigTreeBuilder {
                 node.setAllowAddNodeId(child.getId());
             } else if ("ViewNode".equals(childTypeCode)) {
                 // Recursive: child ViewNodes (GROUP children)
-                node.getChildren().add(buildViewNode(child, ctx));
+                ViewNode nested = buildViewNode(child, ctx);
+                nested.setParentId(node.getId());
+                node.getChildren().add(nested);
             } else if ("TableColumn".equals(childTypeCode)) {
                 node.getTableColumns().add(buildTableColumn(child, ctx,
                         "TableColumnKey", "TableColumnHeader", "TableColumnRendererRef",

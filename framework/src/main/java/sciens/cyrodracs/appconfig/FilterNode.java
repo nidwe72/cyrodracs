@@ -19,6 +19,16 @@ public class FilterNode implements Coded {
     private String expressionRef;
     private Long expressionRefNodeId;
     private List<FilterNode> children = new ArrayList<>();
+    /**
+     * Id of the group this condition is nested in; null for a provider's
+     * top filter node. Lets a client build the filter tree of any depth from
+     * the flat list {@code EntityProvider.filterNodes} (B3, `appConfig.md`
+     * AC1).
+     */
+    private Long parentId;
+
+    public Long getParentId() { return parentId; }
+    public void setParentId(Long parentId) { this.parentId = parentId; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

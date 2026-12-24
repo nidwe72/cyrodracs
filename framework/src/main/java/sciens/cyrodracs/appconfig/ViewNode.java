@@ -22,6 +22,15 @@ public class ViewNode implements Coded {
     private Long allowAddNodeId;
     private List<ViewNode> children = new ArrayList<>();
     private List<TableColumn> tableColumns = new ArrayList<>();
+    /**
+     * Id of the view node this one is nested in; null on the top level.
+     * Lets a client build the tree of any depth from the flat list
+     * {@code AppConfig.viewNodes} (B3, `appConfig.md` AC1).
+     */
+    private Long parentId;
+
+    public Long getParentId() { return parentId; }
+    public void setParentId(Long parentId) { this.parentId = parentId; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

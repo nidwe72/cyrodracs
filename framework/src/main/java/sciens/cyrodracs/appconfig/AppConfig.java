@@ -32,8 +32,30 @@ public class AppConfig implements Coded {
     public Map<String, EntityRenderer> getEntityRenderers() { return entityRenderers; }
     public void setEntityRenderers(Map<String, EntityRenderer> entityRenderers) { this.entityRenderers = entityRenderers; }
 
+    /**
+     * The top-level view nodes, each with its children nested. GraphQL
+     * clients can only ask for a fixed number of levels of it; kept for web
+     * apps on library 0.3.0 (deprecated in `graphql.md`), the library reads
+     * {@link #getViewNodes()} since 0.4.0.
+     */
     public Map<String, ViewNode> getViewTree() { return viewTree; }
     public void setViewTree(Map<String, ViewNode> viewTree) { this.viewTree = viewTree; }
+
+    /**
+     * Every view node of the tree, at every depth, as one flat list: a node
+     * before its children, siblings in their order ({@code parentId} names
+     * the parent; B3, `appConfig.md` AC1). A client builds the tree from it.
+     */
+    public java.util.List<ViewNode> getViewNodes() {
+        java.util.List<ViewNode> result = new java.util.ArrayList<>();
+        for (ViewNode root : viewTree.values()) addWithChildren(root, result);
+        return result;
+    }
+
+    private static void addWithChildren(ViewNode node, java.util.List<ViewNode> out) {
+        out.add(node);
+        for (ViewNode child : node.getChildren()) addWithChildren(child, out);
+    }
 
     public String getVersion() { return version; }
     public void setVersion(String version) { this.version = version; }
