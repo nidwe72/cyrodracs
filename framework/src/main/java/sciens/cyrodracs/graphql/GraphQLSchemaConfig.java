@@ -89,6 +89,7 @@ public class GraphQLSchemaConfig {
                 appConfigTypes: [AppConfigTypeEntity]
                 appConfigTypeEnumValues(typeCode: String!): [String]
                 dataFormData(dataFormCode: String!, entityId: Int!): DataFormData
+                dataFormDefaults(dataFormCode: String!): DataFormData
                 evaluateDataForm(input: EvaluateInput!): EvaluateResult
                 checkDataForm(input: DataFormDataInput!): [ValidityResult!]!
                 bindingProposals(entityType: String!, prefix: String): BindingProposalResponse

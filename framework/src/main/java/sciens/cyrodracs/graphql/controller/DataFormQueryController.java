@@ -60,6 +60,12 @@ public class DataFormQueryController {
         return persistenceService.load(dataFormCode, entityId);
     }
 
+    /** The values a new record starts with: the entity's defaults (FB2, `dataForms.md` DF1.1). */
+    @QueryMapping
+    public DataFormData dataFormDefaults(@Argument String dataFormCode) {
+        return persistenceService.loadDefaults(dataFormCode);
+    }
+
     @QueryMapping
     public Map<String, Object> evaluateDataForm(@Argument Map<String, Object> input) {
         String dataFormCode = (String) input.get("dataFormCode");

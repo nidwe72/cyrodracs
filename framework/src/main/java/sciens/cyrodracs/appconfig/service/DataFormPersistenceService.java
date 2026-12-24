@@ -455,7 +455,28 @@ public class DataFormPersistenceService {
         DataFormData data = new DataFormData();
         data.setDataFormCode(dataFormCode);
         data.setEntityId(entityId);
+        putValues(form, entity, data);
+        return data;
+    }
 
+    /**
+     * The values a new record of the form starts with (FB2, `dataForms.md`
+     * DF1.1): the entity's own defaults, read from a fresh instance (no-arg
+     * constructor) the same way {@link #load} reads a stored record. A field
+     * without a default is null. Nothing is persisted.
+     */
+    @Transactional(readOnly = true)
+    public DataFormData loadDefaults(String dataFormCode) {
+        DataForm form = resolveDataForm(dataFormCode);
+        Object entity = newInstance(resolveEntityClass(form));
+        DataFormData data = new DataFormData();
+        data.setDataFormCode(dataFormCode);
+        putValues(form, entity, data);
+        return data;
+    }
+
+    /** The form's values of a record, by element code; GRID elements have none. */
+    private void putValues(DataForm form, Object entity, DataFormData data) {
         for (var entry : form.getElements().entrySet()) {
             // Skip GRID elements — they don't bind to entity fields
             if (entry.getValue().getType() == DataFormElementType.GRID) continue;
@@ -466,7 +487,6 @@ public class DataFormPersistenceService {
                     columnRenderer.resolveValue(entity, entry.getValue().bindingPath()));
             data.getValues().put(fieldCode, value);
         }
-        return data;
     }
 
     private DataForm resolveDataForm(String dataFormCode) {
