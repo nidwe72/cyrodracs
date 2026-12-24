@@ -3,7 +3,8 @@
 # Tests of the gates' shared job runner tools/gate-lib.sh (impl-speed GS1)
 # with fake lanes (sleep, echo, exit codes): result order, timings, failure
 # report, --fail-fast, GATE_JOBS, a crashed lane, TERM/INT stopping every
-# lane's processes, the gate lock, the parley check point report; and the
+# lane's processes, the parallel stages (gl_first, gl_after, a red prepare
+# stage, the counts lock of the full gate), the gate lock, the parley check point report; and the
 # skip rule (GS2): records written by green suites (also in a red run), the
 # SKIP line, and the skip matrix: in a workspace of ten tiny git repos the
 # real gates' "full --plan" must name exactly the suites that depend on the
@@ -45,9 +46,20 @@ lane() {
     crash) kill -9 \$BASHPID ;;
     hang) echo started > "\$FAKE_RUN/\$2.started"; sleep 30.4242 ; ok "\$2 never" ;;
     stubborn) trap '' TERM; echo started > "\$FAKE_RUN/\$2.started"; sleep 30.4343 ; ok "\$2 never" ;;
+    none) sleep 0.1 ;;
   esac
 }
+# FAKE_PREP: lanes of a serial prepare stage first; a FAIL there stops the rest
+if [ -n "\${FAKE_PREP:-}" ]; then
+  par="\$GL_PARALLEL"; GL_PARALLEL=0
+  for spec in \$FAKE_PREP; do job "\${spec%%:*}" "\$FAKE_RUN/\${spec%%:*}.log" lane "\${spec#*:}" "\${spec%%:*}"; done
+  wait_jobs
+  if gl_failed; then GL_STOP=1; GL_STOP_WHY="the prepare stage is red"; fi
+  GL_PARALLEL="\$par"
+fi
 for spec in \$LANES; do job "\${spec%%:*}" "\$FAKE_RUN/\${spec%%:*}.log" lane "\${spec#*:}" "\${spec%%:*}"; done
+[ -n "\${FAKE_FIRST:-}" ] && gl_first \$FAKE_FIRST
+for a in \${FAKE_AFTER:-}; do gl_after "\${a%%:*}" \${a#*:}; done
 wait_jobs
 echo "== results"; gl_results
 gl_timings
@@ -89,6 +101,38 @@ fake jobs1 LANES="a:slow5 b:slow5 c:slow5" GL_PARALLEL=1 GATE_JOBS=1
 check "GATE_JOBS=1: one after another" bash -c "s=\$(awk -F'\t' 'NR>1{print \$2, \$3}' '$T/jobs1/timings.tsv' | sort -n | awk 'NR>1 && \$1 < pe {bad=1} {pe=\$2} END{print bad+0}'); [ \$s = 0 ]"
 fake serial2 LANES="a:slow3 b:slow1" GL_PARALLEL=1 GL_SERIAL=1
 check "--serial: start order = end order" bash -c "grep 'done  ' '$T/serial2.out' | awk '{print \$3}' | tr '\n' ' ' | grep -qx 'a b '"
+
+# 2b. parallel stages (GS5/GS6): start order, dependencies, a red prepare stage
+starts() { awk -F'\t' 'NR>1 {print $2, $1}' "$T/$1/timings.tsv" | sort -n | awk '{print $2}' | tr '\n' ' '; }
+fake first LANES="a:slow2 b:slow2 c:slow2" GL_PARALLEL=1 GATE_JOBS=1 FAKE_FIRST="c b"
+check "gl_first: c, b start first" [ "$(starts first)" = "c b a " ]
+check "gl_first: summary keeps the queue order" [ "$(order first)" = "a b c " ]
+fake after LANES="a:slow5 b:slow1 c:slow1" GL_PARALLEL=1 FAKE_AFTER="b:a"
+check "gl_after: b starts when a has ended" bash -c "awk -F'\t' '\$1==\"a\"{ae=\$3} \$1==\"b\"{bs=\$2} END{exit !(bs >= ae)}' '$T/after/timings.tsv'"
+check "gl_after: c does not wait" bash -c "awk -F'\t' '\$1==\"a\"{ae=\$3} \$1==\"c\"{cs=\$2} END{exit !(cs < ae)}' '$T/after/timings.tsv'"
+fake afterfail LANES="a:fail b:pass" GL_PARALLEL=1 FAKE_AFTER="b:a"
+check "gl_after: a failed dep still lets b run" contains "$T/afterfail.out" "PASS  b works"
+fake cycle LANES="a:pass b:pass" GL_PARALLEL=1 FAKE_AFTER="a:b b:a"
+check "gl_after: a cycle does not hang" [ "$(rc cycle)" = 0 ]
+fake prepok FAKE_PREP="p:pass q:none" LANES="a:slow1 b:slow1" GL_PARALLEL=1
+check "prepare: green, the run stage runs" [ "$(order prepok)" = "p a b " ]
+check "prepare: a lane without result lines is DONE" contains "$T/prepok.out" "done  q  DONE"
+check "prepare: run lanes start after it" bash -c "awk -F'\t' '\$1==\"q\"{qe=\$3} \$1==\"a\"{as=\$2} END{exit !(as >= qe)}' '$T/prepok/timings.tsv'"
+check "timings: start column" grep -qE '^  a +[0-9.]+  PASS  start +\+[0-9]+ ' "$T/prepok.out"
+fake prepred FAKE_PREP="p:fail" LANES="a:pass b:pass" GL_PARALLEL=1
+check "prepare: red stops the run stage" contains "$T/prepred.out" "not run (the prepare stage is red): a b"
+check "prepare: ... exit 1" [ "$(rc prepred)" = 1 ]
+fake serial3 LANES="a:slow1 b:slow1 c:slow1" GL_PARALLEL=1 GL_SERIAL=1 FAKE_FIRST="c" FAKE_AFTER="a:c"
+check "--serial: queue order, gl_first ignored" [ "$(starts serial3)" = "a b c " ]
+
+# 2c. the full gate's counts file under a lock (lanes write it in parallel)
+sed -n '/^count_set() {/,/^}/p' "${PHOTRACS_GATE:-$HERE/../../photracs/tools/gate.sh}" > "$T/count_set.sh"
+(
+  COUNTS="$T/gate.counts"; . "$T/count_set.sh"
+  for i in $(seq 1 24); do count_set "suite$i" "$i" 0 0 & done; wait
+)
+check "counts: 24 parallel writers, 24 lines" [ "$(wc -l < "$T/gate.counts")" = 24 ]
+check "counts: count_set takes a lock" grep -q flock "$T/count_set.sh"
 
 # 3. crashed lane, --fail-fast
 fake crash LANES="a:crash b:pass"
@@ -230,6 +274,9 @@ check "plan: a changed private switch -> backend, release, ui" [ "$(plan full)" 
 records full
 check "plan: GATE_SKIP_MAX_AGE=0 runs all" [ "$(GATE_SKIP_MAX_AGE=0 plan full)" = "$(srt $FW_SUITES $P_SUITES)" ]
 check "plan: no age limit by default" [ -z "$(plan full)" ]
+CYRODRACS_WORKSPACE="$W" "$W/cyrodracs/tools/gate.sh" full --stage bogus > "$T/stage.out" 2>&1
+check "--stage: a wrong stage is refused (exit 2)" [ $? = 2 ]
+check "--stage: prepare and run are planned like the whole gate" bash -c "CYRODRACS_WORKSPACE='$W' '$W/cyrodracs/tools/gate.sh' full --stage run --plan | grep -q 'PLAN  SKIP  demo-ui'"
 
 # 8. records from lanes: green suites are written even in a red run (G2)
 {

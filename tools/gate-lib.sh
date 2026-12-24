@@ -24,11 +24,21 @@
 #   gl_timings                      the timing table (lane, seconds, result, log)
 #   gl_fail_report                  the last 15 lines of each failed lane's log
 #
-# Lanes run one after another unless the caller sets GL_PARALLEL=1 (since
-# GS1 both gates are serial: same results, same order as before). With
-# GL_PARALLEL=1, GATE_JOBS=<n> caps the lanes running at once; GL_SERIAL=1
-# (the gates' --serial) forces one after another. GL_FAIL_FAST=1 (--fail-fast):
-# the first FAIL stops the running lanes and starts no new one.
+#   gl_after <lane> <dep…>          parallel: the lane starts after its deps
+#   gl_first <lane…>                parallel: start order (heavy lanes first)
+#
+# Lanes run one after another unless the caller sets GL_PARALLEL=1 (GS1:
+# both gates serial; since GS5/GS6 the gates set it for their run stage).
+# With GL_PARALLEL=1, job only queues the lane and wait_jobs starts the
+# queued lanes: gl_first's lanes first, then in queue order, each when its
+# gl_after deps have ended (also when they failed), at most GATE_JOBS=<n> at
+# once (default: no cap). The canonical order of the result lines stays the
+# order of the job calls. GL_SERIAL=1 (the gates' --serial) forces one after
+# another in that order. GL_FAIL_FAST=1 (--fail-fast): the first FAIL stops
+# the running lanes and starts no new one; a gate may also set GL_STOP=1
+# itself (GL_STOP_WHY names the reason in the timing table, e.g. a red
+# prepare stage). The timing table shows each lane's start (seconds after
+# the gate's start), so parallel lanes are visible.
 # INT/TERM: TERM to every lane's process group, KILL after 10 s, then a
 # look for listeners left on GL_PORTS. GIT_OPTIONAL_LOCKS=0 is exported, so
 # read-only git commands of parallel lanes never take a repo's index.lock.
@@ -45,6 +55,9 @@ export GIT_OPTIONAL_LOCKS=0
 GL_RUN=""
 GL_CUR_LANE="gate"
 GL_LANES=()              # canonical order
+GL_QUEUE=()              # parallel: lanes queued, not started yet
+GL_FIRST=()              # parallel: start these first (gl_first)
+GL_STOP_WHY="--fail-fast"
 GL_NOTRUN=()             # lanes not started (--fail-fast)
 GL_STOP=0
 GL_PORTS="${GL_PORTS:-}"
@@ -53,7 +66,7 @@ GL_SERIAL="${GL_SERIAL:-0}"
 GL_FAIL_FAST="${GL_FAIL_FAST:-0}"
 GL_LOCKFD=""
 GL_T0=""
-declare -A GL_LOG=() GL_PID=() GL_START=() GL_SECS=() GL_STATE=()
+declare -A GL_LOG=() GL_PID=() GL_START=() GL_SECS=() GL_STATE=() GL_CMD=() GL_AFTER=()
 
 gl_now() { printf '%(%H:%M:%S)T' -1; }
 gl_dur() {  # seconds -> "1m05s" / "42s"
@@ -83,7 +96,7 @@ gl_parley_summary() {  # rc -> "fast: 9 green, 2 skipped, 1 failed" (lanes)
   local l g=0 sk=0 fl=0 nr=0
   for l in "${GL_LANES[@]}"; do
     [ "$l" = gate ] && continue
-    case "${GL_STATE[$l]:-}" in PASS) g=$((g + 1)) ;; SKIP) sk=$((sk + 1)) ;; FAIL) fl=$((fl + 1)) ;; *) nr=$((nr + 1)) ;; esac
+    case "${GL_STATE[$l]:-}" in PASS|DONE) g=$((g + 1)) ;; SKIP) sk=$((sk + 1)) ;; FAIL) fl=$((fl + 1)) ;; *) nr=$((nr + 1)) ;; esac
   done
   [ -f "$GL_RUN/results/gate.txt" ] && grep -q '^FAIL  ' "$GL_RUN/results/gate.txt" && fl=$((fl + 1))
   printf '%s: %s, %d lane(s) green, %d skipped, %d failed%s' "$GL_PARLEY_WHAT" \
@@ -152,16 +165,26 @@ gl_lock() {  # lockfile what
 gl_running() { local n=0 l; for l in "${!GL_PID[@]}"; do n=$((n + 1)); done; echo $n; }
 
 job() {  # lane log command…
-  local name="$1" log="$2"; shift 2
+  local name="$1" log="$2" _gl_q; shift 2
   GL_LANES+=("$name"); GL_LOG[$name]="$log"
   : > "$GL_RUN/results/$name.txt"
   if [ "$GL_STOP" = 1 ]; then GL_NOTRUN+=("$name"); return 0; fi
-  if [ "$GL_PARALLEL" != 1 ] || [ "$GL_SERIAL" = 1 ]; then
-    wait_jobs
-  elif [ -n "${GATE_JOBS:-}" ]; then
-    while [ "$(gl_running)" -ge "$GATE_JOBS" ]; do gl_wait_one; done
+  if [ "$GL_PARALLEL" = 1 ] && [ "$GL_SERIAL" != 1 ]; then
+    # parallel: queued; wait_jobs starts it (gl_first order, gl_after, GATE_JOBS)
+    printf -v _gl_q '%q ' "$@"
+    GL_CMD[$name]="$_gl_q"
+    GL_QUEUE+=("$name")
+    return 0
   fi
+  wait_jobs
   if [ "$GL_STOP" = 1 ]; then GL_NOTRUN+=("$name"); return 0; fi
+  gl_launch "$name" "$@"
+  wait_jobs
+  return 0
+}
+
+gl_launch() {  # lane command… : start the lane in the background
+  local name="$1"; shift
   echo "[$(gl_now)] start $name"
   GL_START[$name]="${EPOCHREALTIME/,/.}"
   rm -f "$GL_RUN/lanes/$name.rc"
@@ -177,7 +200,47 @@ job() {  # lane log command…
     echo $? > "$GL_RUN/lanes/$name.rc"
   ) &
   GL_PID[$name]=$!
-  if [ "$GL_PARALLEL" != 1 ] || [ "$GL_SERIAL" = 1 ]; then wait_jobs; fi
+}
+
+gl_after() {  # lane dep… : the queued lane starts only when every dep has ended
+  local name="$1"; shift
+  GL_AFTER[$name]="$*"
+}
+gl_first() {  # lane… : start order of the queued lanes (heavy lanes first); the
+  GL_FIRST=("$@")   # others follow in the order they were queued
+}
+gl_pending() {  # lane -> true while it is queued or running
+  local q
+  [ -n "${GL_PID[$1]:-}" ] && return 0
+  for q in "${GL_QUEUE[@]}"; do [ "$q" = "$1" ] && return 0; done
+  return 1
+}
+gl_start_ready() {  # start every queued lane whose deps have ended, up to GATE_JOBS
+  local cand=() l q d ready started=0 rest=()
+  [ ${#GL_QUEUE[@]} = 0 ] && return 0
+  if [ "$GL_STOP" = 1 ]; then GL_NOTRUN+=("${GL_QUEUE[@]}"); GL_QUEUE=(); return 0; fi
+  for l in "${GL_FIRST[@]}"; do
+    for q in "${GL_QUEUE[@]}"; do [ "$q" = "$l" ] && cand+=("$l"); done
+  done
+  for q in "${GL_QUEUE[@]}"; do
+    case " ${cand[*]} " in *" $q "*) ;; *) cand+=("$q") ;; esac
+  done
+  for l in "${cand[@]}"; do
+    [ -n "${GATE_JOBS:-}" ] && [ "$(gl_running)" -ge "$GATE_JOBS" ] && break
+    ready=1
+    for d in ${GL_AFTER[$l]:-}; do gl_pending "$d" && ready=0; done
+    [ $ready = 1 ] || continue
+    rest=(); for q in "${GL_QUEUE[@]}"; do [ "$q" = "$l" ] || rest+=("$q"); done
+    GL_QUEUE=("${rest[@]}")
+    # shellcheck disable=SC2086
+    gl_launch "$l" eval "${GL_CMD[$l]}"
+    started=1
+  done
+  # nothing runs and nothing is ready (a dependency cycle): start the first
+  if [ $started = 0 ] && [ "$(gl_running)" = 0 ] && [ ${#GL_QUEUE[@]} != 0 ]; then
+    l="${GL_QUEUE[0]}"; GL_QUEUE=("${GL_QUEUE[@]:1}")
+    gl_launch "$l" eval "${GL_CMD[$l]}"
+  fi
   return 0
 }
 
@@ -208,7 +271,8 @@ gl_reap() {  # lane rc
   fi
   if grep -q '^FAIL  ' "$GL_RUN/results/$name.txt"; then state=FAIL
   elif grep -q '^PASS  ' "$GL_RUN/results/$name.txt"; then state=PASS
-  else state=SKIP; fi
+  elif grep -q '^SKIP  ' "$GL_RUN/results/$name.txt"; then state=SKIP
+  else state=DONE; fi   # a lane without result lines (a build step) that ended well
   GL_SECS[$name]="$secs"; GL_STATE[$name]="$state"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "${GL_START[$name]}" "$end" "$secs" "$rc" "$state" >> "$GL_RUN/timings.tsv"
   echo "[$(gl_now)] done  $name  $state  $(gl_dur "$secs")"
@@ -220,7 +284,13 @@ gl_reap() {  # lane rc
   fi
 }
 
-wait_jobs() { while [ "$(gl_running)" != 0 ]; do gl_wait_one; done; }
+wait_jobs() {  # start the queued lanes as they become ready; wait for all
+  while :; do
+    gl_start_ready
+    [ "$(gl_running)" = 0 ] && [ ${#GL_QUEUE[@]} = 0 ] && return 0
+    gl_wait_one
+  done
+}
 
 gl_kill_lanes() {  # TERM to every running lane's group, KILL after 10 s (any process of the group left)
   local l pid i alive
@@ -262,17 +332,18 @@ gl_on_exit() {
 gl_timings() {
   local l total
   total="$(awk -v a="$GL_T0" -v b="${EPOCHREALTIME/,/.}" 'BEGIN { printf "%.0f", b - a }')"
-  echo "timings (seconds; $GL_RUN/timings.tsv):"
+  echo "timings (seconds; start = seconds after the gate's start; $GL_RUN/timings.tsv):"
   for l in "${GL_LANES[@]}"; do
     [ "$l" = gate ] && continue
     if [ -n "${GL_SECS[$l]:-}" ]; then
-      printf '  %-22s %7s  %-4s  %s\n' "$l" "${GL_SECS[$l]}" "${GL_STATE[$l]}" "${GL_LOG[$l]#"$GL_RUN"/}"
+      printf '  %-22s %7s  %-4s  start %5s  %s\n' "$l" "${GL_SECS[$l]}" "${GL_STATE[$l]}" \
+        "$(awk -v a="$GL_T0" -v b="${GL_START[$l]}" 'BEGIN { printf "+%.0f", b - a }')" "${GL_LOG[$l]#"$GL_RUN"/}"
     else
       printf '  %-22s %7s  %-4s\n' "$l" "-" "not run"
     fi
   done
   printf '  %-22s %7s\n' "wall time" "$total"
-  [ ${#GL_NOTRUN[@]} != 0 ] && echo "  not run (--fail-fast): ${GL_NOTRUN[*]}"
+  [ ${#GL_NOTRUN[@]} != 0 ] && echo "  not run ($GL_STOP_WHY): ${GL_NOTRUN[*]}"
   return 0
 }
 

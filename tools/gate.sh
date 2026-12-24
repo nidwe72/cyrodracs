@@ -10,13 +10,18 @@
 # longer repeated there. No check may pass silently: a missing folder,
 # a suite that ran nothing or a skipped test more than last time is red.
 #
-#   tools/gate.sh fast [--strict] [--no-skip] [--plan] [--serial] [--fail-fast]
-#   tools/gate.sh full [--strict] [--no-skip] [--plan] [--serial] [--fail-fast]
+#   tools/gate.sh fast|full [--strict] [--no-skip] [--plan] [--serial]
+#                           [--fail-fast] [--stage prepare|run]
 #   fast: during the work (about 1 min); full: + the demo's browser tests,
-#   docs check strict. A suite unchanged since its last green run is skipped
-#   ("skipped: unchanged since <hash>"); --strict and --no-skip never skip;
-#   --plan prints RUN/SKIP per suite and runs nothing. --serial: lanes one
-#   after another (so far always so); --fail-fast: the first FAIL stops it
+#   docs check strict (about 4-4.5 min). A suite unchanged since its last
+#   green run is skipped ("skipped: unchanged since <hash>"); --strict and
+#   --no-skip never skip; --plan prints RUN/SKIP per suite and runs nothing.
+#   Two stages (impl-speed GS5): prepare (serial: step 1, the demo's
+#   framework install, full: the demo's UI build) and run (the other steps
+#   as parallel lanes); a red build in prepare stops the gate. Alone it does
+#   both; --stage runs one (the full gate photracs/tools/gate.sh runs
+#   prepare in its stage A and run as one lane of its stage B). --serial:
+#   lanes one after another; --fail-fast: the first FAIL stops it
 #
 #   1. ./mvnw verify in cyrodracs, a Maven reactor (the unit tests of every
 #      module, summed over */target/surefire-reports, and the library jar;
@@ -57,7 +62,18 @@
 # Every step runs as a lane of the shared job runner tools/gate-lib.sh
 # (impl-speed GS1): its result lines go to <run>/results/, its times to
 # <run>/timings.tsv (a timing table under the summary), and a failed lane's
-# last 15 log lines are printed under it. One gate at a time: the gate lock
+# last 15 log lines are printed under it. Stages (GS5): prepare runs, one
+# after another, framework (step 1-2), demo-install (the demo's
+# tools/ensure-framework.sh, when demo or demo-ui runs; nothing else
+# installs the framework afterwards) and, in full when demo-ui runs,
+# demo-ui-build (ui-tests/run.sh --build-only: jar, web build, test-compile;
+# it writes cyrodracs_demo/target and rewrites, then restores, the demo web
+# app's lock, so nothing else may run meanwhile). A FAIL of demo-install or
+# demo-ui-build stops the gate (the run stage is listed as not run). The run
+# stage starts its lanes side by side, the longest first: demo-ui
+# (run.sh --no-build on 8191/8292), demo, then demo-release (after demo),
+# flutter, docs, demo-docs, demo-ledger; GATE_JOBS caps them. The summary
+# keeps the order of the steps below. One gate at a time: the gate lock
 # cyrodracs/.cache/gate.lock (a second gate refuses with exit 2; the full
 # gate that runs this one holds it for both).
 # Exit 0 = all green, 1 = a check failed, 2 = usage / refused to run.
@@ -92,14 +108,18 @@ DEMOWEB="$WS/cyrodracs_demo_frontend"      # its web app
 DEMODOCS="$WS/cyrodracs_demo_docs"         # its docs site
 REPOS=(cyrodracs cyrodracs_frontend cyrodracs_docs cyrodracs_demo cyrodracs_demo_frontend cyrodracs_demo_docs)
 
-usage() { sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 MODE="${1:-}"; shift || true
-STRICT=0; STRICT_GIVEN=0; NO_SKIP=0; PLAN=0
+STRICT=0; STRICT_GIVEN=0; NO_SKIP=0; PLAN=0; STAGE=both
 case "$MODE" in
   fast|full)
-    for a in "$@"; do
+    while [ $# -gt 0 ]; do
+      a="$1"; shift
       case "$a" in
+        --stage)
+          STAGE="${1:-}"; shift || true
+          case "$STAGE" in prepare|run|both) ;; *) echo "gate: --stage prepare|run|both, not '$STAGE'" >&2; exit 2 ;; esac ;;
         --strict) STRICT=1; STRICT_GIVEN=1 ;;
         --no-skip) NO_SKIP=1 ;;
         --plan) PLAN=1 ;;
@@ -138,7 +158,7 @@ if [ $PLAN = 1 ]; then
   exit 0
 fi
 gl_lock "$CACHE/gate.lock" "small framework gate $MODE ($0)"
-RUN="$CACHE/gate/$(date +%Y-%m-%dT%H-%M-%S)"
+RUN="$CACHE/gate/$(date +%Y-%m-%dT%H-%M-%S)$([ $STAGE != both ] && echo "-$STAGE")"
 mkdir -p "$RUN"
 gl_init "$RUN"
 # the UI runners' ports (the demo; photracs' shards 1-3 when the full gate
@@ -160,7 +180,8 @@ judge_counts() {  # name pass fail skip
   gl_counts "$name" "$p" "$f" "$s"
 }
 
-echo "small framework gate $MODE$([ $STRICT = 1 ] && echo ' (strict)')  workspace $WS  logs $RUN"
+STAGE_TXT="$([ $STAGE != both ] && echo " ($STAGE stage)")"
+echo "small framework gate $MODE$([ $STRICT = 1 ] && echo ' (strict)')$STAGE_TXT  workspace $WS  logs $RUN"
 
 # --- 1. framework verify (+ schema to a scratch file) -----------------------
 SCHEMA_TMP="$RUN/schema.graphqls"
@@ -195,7 +216,35 @@ else
   bad "schema: differs from the docs snapshot (run cyrodracs_docs/build.sh schema; see schema.diff)"
 fi
 }
-gl_suite "$SUITES" framework "$MODE" "framework tests and schema" framework "$RUN/framework-verify.log" step_framework
+# --- stage prepare (serial) ------------------------------------------------------
+# the demo's framework install and UI build (GS5): nothing in the run stage
+# writes cyrodracs/*/target, ~/.m2's framework, cyrodracs_demo/target or the
+# demo web app's lock afterwards
+step_demo_install() {
+  (cd "$DEMO" && tools/ensure-framework.sh) > "$RUN/demo-install.log" 2>&1 \
+    || bad "demo: tools/ensure-framework.sh failed in the prepare stage (see demo-install.log)"
+}
+step_demo_ui_build() {
+  FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$DEMO/ui-tests/run.sh" --build-only > "$RUN/demo-ui-build.log" 2>&1 \
+    || bad "demo UI tests: run.sh --build-only failed in the prepare stage (see demo-ui-build.log)"
+}
+if [ $STAGE != run ]; then
+  GL_PARALLEL=0
+  gl_suite "$SUITES" framework "$MODE" "framework tests and schema" framework "$RUN/framework-verify.log" step_framework
+  gl_decide "$SUITES" demo "$MODE"; demo_do="$GL_DO"; demo_ui_do=SKIP
+  if [ "$MODE" = full ]; then gl_decide "$SUITES" demo-ui "$MODE"; demo_ui_do="$GL_DO"; fi
+  [ "$demo_do" = RUN ] || [ "$demo_ui_do" = RUN ] && job demo-install "$RUN/demo-install.log" step_demo_install
+  [ "$demo_ui_do" = RUN ] && job demo-ui-build "$RUN/demo-ui-build.log" step_demo_ui_build
+  wait_jobs
+  if cat "$RUN/results/demo-install.txt" "$RUN/results/demo-ui-build.txt" 2>/dev/null | grep -q '^FAIL  '; then
+    echo "prepare: red, the run stage does not start"
+    GL_STOP=1; GL_STOP_WHY="the prepare stage is red"
+  fi
+fi
+
+# --- stage run (parallel lanes) ---------------------------------------------------
+if [ $STAGE != prepare ]; then
+[ "${GL_SERIAL:-0}" = 1 ] || GL_PARALLEL=1
 
 # --- 3. flutter test (library) ----------------------------------------------
 # (the old key file gate.frontend.key is now the suite record of flutter)
@@ -296,7 +345,8 @@ gl_suite "$SUITES" demo-release "$MODE" "demo release check" demo-release "$RUN/
 # --- 4u. full: the demo's browser tests ---------------------------------------
 step_demo_ui() {
   UIMARK="$RUN/demo-ui-tests.start"; : > "$UIMARK"
-  FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$DEMO/ui-tests/run.sh" > "$RUN/demo-ui-tests.log" 2>&1; rc=$?
+  # built in the prepare stage (GS5): test only
+  FLUTTER="$FLUTTER" CYRODRACS_WORKSPACE="$WS" "$DEMO/ui-tests/run.sh" --no-build > "$RUN/demo-ui-tests.log" 2>&1; rc=$?
   line="$(grep -E '^PASS [0-9]+  FAIL [0-9]+  SKIP [0-9]+' "$RUN/demo-ui-tests.log" | tail -1)"
   read -r _ p _ f _ s _ <<< "$line"
   if [ -z "$line" ]; then
@@ -355,11 +405,14 @@ stale="$(grep -c '^  STALE' "$RUN/demo-docs-check.log")"
 [ $rc = 0 ] && [ "$stale" != 0 ] && echo "      note: $stale STALE demo docs page(s); fine during the work, red with --strict"
 }
 job demo-docs "$RUN/demo-docs-check.log" step_demo_docs
+gl_after demo-release demo
+gl_first demo-ui demo demo-release flutter docs demo-docs demo-ledger
+fi
 wait_jobs
 
 # --- summary ------------------------------------------------------------------
 echo
-echo "small framework gate $MODE summary  ($(date '+%Y-%m-%d %H:%M'))"
+echo "small framework gate $MODE$STAGE_TXT summary  ($(date '+%Y-%m-%d %H:%M'))"
 for r in "${REPOS[@]}"; do
   printf '  %-20s %s%s\n' "$r" "$(git -C "$WS/$r" rev-parse --short HEAD)" \
     "$([ -n "$(git -C "$WS/$r" status --porcelain)" ] && echo ' +changes')"
@@ -372,9 +425,9 @@ if ! gl_failed; then
     { grep -v "^$1 " "$COUNTS" 2>/dev/null; echo "$1 $2 $3 $4 $(date '+%Y-%m-%d %H:%M')"; } > "$COUNTS.tmp"
     mv "$COUNTS.tmp" "$COUNTS"
   done < "$PENDING"
-  echo "small framework gate $MODE: GREEN (the full gate is photracs/tools/gate.sh)"
+  echo "small framework gate $MODE$STAGE_TXT: GREEN (the full gate is photracs/tools/gate.sh)"
   exit 0
 fi
 gl_fail_report
-echo "small framework gate $MODE: RED (logs: $RUN)"
+echo "small framework gate $MODE$STAGE_TXT: RED (logs: $RUN)"
 exit 1
