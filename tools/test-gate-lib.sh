@@ -8,7 +8,8 @@
 # skip rule (GS2): records written by green suites (also in a red run), the
 # SKIP line, and the skip matrix: in a workspace of ten tiny git repos the
 # real gates' "full --plan" must name exactly the suites that depend on the
-# one changed repo (plan table 3); --strict and --no-skip run all. The full
+# one changed repo (plan table 3); --strict and --no-skip run all; and the
+# proof tool gate-compare.py (GS7) on made-up old/new console outputs. The full
 # gate is taken from ../photracs (PHOTRACS_GATE=<file> for another). No
 # real suite runs; about 30 s.
 #
@@ -302,6 +303,119 @@ check "records: the red suite is not" bash -c "! grep -q '^flutter ' '$T/rec'"
 FAKE_RUN="$T/sg2" "$T/suite-gate.sh" > "$T/sg2.out" 2>&1
 check "records: second run skips the green suite" grep -qE '^SKIP  importer tests: skipped: unchanged since [0-9a-f]{7}\+? \(photracs; green .*, 7/0/0\)' "$T/sg2.out"
 check "records: and runs the red one again" grep -q '^FAIL  flutter tests: broke' "$T/sg2.out"
+
+# 9. tools/gate-compare.py (GS7): an old (serial, one UI run) and a new
+# (parallel, sharded) console output; the new lines are accepted, times,
+# hashes and paths masked; a count, a check or a test name that differs is
+# found; the failure-path lines of a red run are read
+CMP="$HERE/gate-compare.py"
+mkdir -p "$T/cmp/old/reports/ui" "$T/cmp/new/reports/ui" "$T/cmp/bad/reports/ui"
+cat > "$T/cmp/old/console.log" <<'EOF'
+gate full (strict)  workspace /w  logs /w/photracs/.cache/gate/2026-12-24T01-00-00
+PASS  port 8090: free
+PASS  backend tests: 227 passed, 0 failed, 0 skipped
+
+gate full summary  (2026-12-24 01:30)
+  cyrodracs            b870ec6
+  cyrodracs_docs       c8d7ff3 +changes
+  PASS  port 8090: free
+  PASS  framework gate: framework tests: 98 passed, 0 failed, 0 skipped
+  PASS  framework gate: demo backend release build: cyrodracs_demo 4cbcb7a builds offline
+  PASS  backend tests: 227 passed, 0 failed, 0 skipped (as at start)
+  SKIP  backend: photracs not pushed (no origin/main); framework tag on GitHub not checked
+  PASS  ui tests: 174 passed, 0 failed, 0 skipped
+  PASS  UI backend.log: Database migrations: up to date (68 scripts)
+gate full: GREEN
+EOF
+cat > "$T/cmp/new/console.log" <<'EOF'
+gate full (strict)  workspace /w  logs /w/photracs/.cache/gate/2026-12-24T02-00-00
+[02:00:01] start framework-prepare
+PASS  framework gate: framework tests: 98 passed, 0 failed, 0 skipped
+
+gate full summary  (2026-12-24 02:16)
+  cyrodracs            1234abc
+  cyrodracs_docs       c8d7ff3 +changes
+  PASS  port 8090: free
+  PASS  framework gate: framework tests: 98 passed, 0 failed, 0 skipped
+  PASS  framework gate: demo backend release build: cyrodracs_demo 9f9f9f9 builds offline
+  PASS  backend tests: 227 passed, 0 failed, 0 skipped
+  SKIP  backend: photracs not pushed (no origin/main); framework tag on GitHub not checked
+  PASS  UI shards: 2 shards at the same time (s1 125/0/0 in 719 s, s2 49/0/0 in 726 s), each of the 32 test classes ran in one shard
+  PASS  ui tests: 174 passed, 0 failed, 0 skipped
+  PASS  UI backend.log: Database migrations: up to date (68 scripts) (2 shards)
+timings (seconds; start = seconds after the gate's start; /w/photracs/.cache/gate/x/timings.tsv):
+  framework-prepare         12.0  PASS  start    +0  framework-gate-prepare.log
+  photracs-install           2.0  DONE  start   +12  photracs-install.log
+  ui-build                   4.3  DONE  start   +14  ui-build.log
+  ui                       737.0  PASS  start   +18  ui-tests.log
+  wall time                  977
+framework gate lanes (/w/cyrodracs/.cache/gate/x-run/timings.tsv):
+  fw:demo-ui                220.9  PASS  start  +755
+gate full: GREEN
+EOF
+ui_report() {  # file class case… (a case "name:skip" is skipped, "name:fail" failed)
+  local f="$1" cl="$2" c; shift 2
+  { echo "<testsuite name=\"$cl\" tests=\"$#\">"
+    for c in "$@"; do
+      case "$c" in
+        *:skip) echo "<testcase classname=\"$cl\" name=\"${c%:skip}\"><skipped/></testcase>" ;;
+        *:fail) echo "<testcase classname=\"$cl\" name=\"${c%:fail}\"><failure/></testcase>" ;;
+        *) echo "<testcase classname=\"$cl\" name=\"$c\"/>" ;;
+      esac
+    done
+    echo "</testsuite>"; } > "$f"
+}
+ui_report "$T/cmp/old/reports/ui/TEST-a.ATest.xml" a.ATest one two
+ui_report "$T/cmp/old/reports/ui/TEST-a.BTest.xml" a.BTest three four:skip
+ui_report "$T/cmp/new/reports/ui/TEST-a.ATest.xml" a.ATest two one   # shard 1
+ui_report "$T/cmp/new/reports/ui/TEST-a.BTest.xml" a.BTest three four:skip   # shard 2
+"$CMP" "$T/cmp/old" "$T/cmp/new" > "$T/cmp1.out" 2>&1
+check "compare: old serial and new sharded run are the same (exit 0)" [ $? = 0 ]
+check "compare: says SAME with the test cases" contains "$T/cmp1.out" "gate-compare: SAME (verdict GREEN, 7 checks, 3 suites with counts, test cases compared)"
+check "compare: the UI shards line is listed, not compared" contains "$T/cmp1.out" "shard line (new, not compared): PASS  UI shards: 2 shards"
+check "compare: the DONE build lanes of the timing table are read" contains "$T/cmp1.out" "new: build lanes DONE: photracs-install ui-build"
+check "compare: the UI test cases are the union of the shards" contains "$T/cmp1.out" "tests ui: the same 4 test cases with the same outcomes"
+# a different count, a missing check, a test case with another outcome and one missing
+sed -e 's/ui tests: 174 passed/ui tests: 173 passed/' -e '/SKIP  backend: photracs not pushed/d' "$T/cmp/new/console.log" > "$T/cmp/bad/console.log"
+ui_report "$T/cmp/bad/reports/ui/TEST-a.ATest.xml" a.ATest one:fail
+ui_report "$T/cmp/bad/reports/ui/TEST-a.BTest.xml" a.BTest three four:skip
+"$CMP" "$T/cmp/old" "$T/cmp/bad" > "$T/cmp2.out" 2>&1
+check "compare: differences give exit 1" [ $? = 1 ]
+check "compare: the count of the suite ui differs" contains "$T/cmp2.out" "counts ui: old 174/0/0, new 173/0/0"
+check "compare: a check only in old" contains "$T/cmp2.out" "check only in old: SKIP  backend: photracs not pushed"
+check "compare: a test case only in old" contains "$T/cmp2.out" "test only in old (ui): a.ATest#two"
+check "compare: a test case with another outcome" contains "$T/cmp2.out" "test outcome (ui): a.ATest#one: old pass, new failure"
+# red runs: the failure-path lines of both gates
+cat > "$T/cmp/red-old.log" <<'EOF'
+gate full summary  (2026-12-24 01:30)
+  FAIL  framework gate: cyrodracs/tools/gate.sh full failed or refused (rc 1, see framework-gate.log)
+  FAIL  backend tests: 226 passed, 1 failed, 0 skipped
+gate full: RED (logs: /w/photracs/.cache/gate/2026-12-24T01-00-00)
+EOF
+cat > "$T/cmp/red-new.log" <<'EOF'
+prepare: red, the run stage does not start
+stage A: red, stage B does not start
+
+gate full summary  (2026-12-24 02:30)
+  FAIL  framework gate: cyrodracs/tools/gate.sh full --stage prepare failed or refused (rc 1, see framework-gate-prepare.log)
+  FAIL  backend tests: 226 passed, 1 failed, 0 skipped
+timings (seconds; start = seconds after the gate's start; /w/t.tsv):
+  framework-prepare         12.0  FAIL  start    +0  framework-gate-prepare.log
+  ui                           -  not run
+  wall time                   15
+  not run (stage A is red): ui webapp
+--- backend failed: last 15 lines of /w/photracs-tests.log
+    [ERROR] Tests run: 227, Failures: 1
+gate full: RED (logs: /w/photracs/.cache/gate/2026-12-24T02-30-00)
+EOF
+"$CMP" "$T/cmp/red-old.log" "$T/cmp/red-new.log" > "$T/cmp3.out" 2>&1
+check "compare: two red runs with the same failures are the same (--stage, rc, log masked)" [ $? = 0 ]
+check "compare: reads 'stage A: red'" contains "$T/cmp3.out" "new: stage A: red, stage B does not start"
+check "compare: reads 'prepare: red'" contains "$T/cmp3.out" "new: prepare: red"
+check "compare: reads 'not run (stage A is red)'" contains "$T/cmp3.out" "new: not run (stage A is red): ui webapp"
+check "compare: a not-run lane of the timing table" contains "$T/cmp3.out" "new: lanes not run: ui"
+"$CMP" "$T/cmp/old" "$T/cmp/red-new.log" > "$T/cmp4.out" 2>&1
+check "compare: green against red is different" bash -c "[ \$? = 0 ] || true; grep -q 'verdict: old GREEN, new RED' '$T/cmp4.out'"
 
 echo
 if [ $FAILS = 0 ]; then echo "test-gate-lib: $N checks, all green"; exit 0; fi
