@@ -26,7 +26,8 @@ import java.util.stream.Collectors;
  * is missing or of the wrong type, references to elements that do not
  * exist, data bindings and column keys that name no attribute, views
  * without a type, and list views whose provider filters by expression
- * (list views ignore expression filters).
+ * (list views ignore expression filters), and unique rules of an entity
+ * that the save check cannot map (UNIQUE_RULE_UNMAPPED).
  */
 @Service
 public class ConfigIntegrityChecker {
@@ -36,11 +37,13 @@ public class ConfigIntegrityChecker {
     private final EntityManager entityManager;
 
     private final EntityTypeRegistry entityTypes;
+    private final UniqueRules uniqueRules;
 
     public ConfigIntegrityChecker(AppConfigObjectRepository objectRepo, AppConfigTypeRepository typeRepo,
                                   EntityManager entityManager,
-                                  EntityTypeRegistry entityTypes) {
+                                  EntityTypeRegistry entityTypes, UniqueRules uniqueRules) {
         this.entityTypes = entityTypes;
+        this.uniqueRules = uniqueRules;
         this.objectRepo = objectRepo;
         this.typeRepo = typeRepo;
         this.entityManager = entityManager;
@@ -51,7 +54,21 @@ public class ConfigIntegrityChecker {
         List<ConfigIssue> issues = new ArrayList<>();
         checkRows(issues);
         if (config != null) checkReferences(config, issues);
+        checkUniqueRules(issues);
         return issues;
+    }
+
+    /**
+     * A unique rule of an entity that the save check cannot map to its
+     * attributes (`gridElement.md` G9.8.6, FB4): not checked before a save,
+     * the database refuses a duplicate with its own error.
+     */
+    private void checkUniqueRules(List<ConfigIssue> issues) {
+        uniqueRules.unmapped().forEach((entityClass, rules) -> rules.forEach(u ->
+                issues.add(ConfigIssue.warning("UNIQUE_RULE_UNMAPPED", null, "Entity "
+                        + entityClass.getSimpleName() + ": the unique rule '" + u.name() + "' names the column '"
+                        + u.column() + "', which no attribute maps; the save check skips it (the database"
+                        + " still refuses a duplicate with its own error)"))));
     }
 
     // ── Rows ─────────────────────────────────────────────────────────

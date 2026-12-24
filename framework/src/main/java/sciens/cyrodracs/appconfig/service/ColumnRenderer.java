@@ -1,5 +1,7 @@
 package sciens.cyrodracs.appconfig.service;
 
+import sciens.cyrodracs.appconfig.value.FormValues;
+
 import com.samskivert.mustache.Template;
 import org.springframework.stereotype.Component;
 
@@ -52,6 +54,8 @@ public class ColumnRenderer {
             }
             return getId(value);
         }
+        // A decimal as text, with its scale (12.50, dataForms.md DF2)
+        if (value instanceof java.math.BigDecimal d) return FormValues.decimal(d);
         return value;
     }
 

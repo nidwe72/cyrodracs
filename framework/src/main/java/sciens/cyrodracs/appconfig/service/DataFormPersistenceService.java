@@ -25,8 +25,6 @@ import sciens.cyrodracs.appconfig.value.InvalidValueException;
 import sciens.cyrodracs.expression.ValidityOutcome;
 import sciens.cyrodracs.expression.ExpressionContext;
 
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 
 import java.lang.reflect.Method;
 import java.time.YearMonth;
@@ -55,12 +53,14 @@ public class DataFormPersistenceService {
     private final GridRowCounter gridRowCounter;
 
     private final EntityTypeRegistry entityTypes;
+    private final UniqueRules uniqueRules;
 
     public DataFormPersistenceService(AppConfigStore appConfigStore, EntityManager entityManager,
                                       FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
                                       GridSurfaceResolver gridSurfaces, GridRowCounter gridRowCounter,
-                                      EntityTypeRegistry entityTypes) {
+                                      EntityTypeRegistry entityTypes, UniqueRules uniqueRules) {
         this.entityTypes = entityTypes;
+        this.uniqueRules = uniqueRules;
         this.gridSurfaces = gridSurfaces;
         this.gridRowCounter = gridRowCounter;
         this.appConfigStore = appConfigStore;
@@ -671,39 +671,30 @@ public class DataFormPersistenceService {
     }
 
     /**
-     * Application-level unique constraint enforcement. Checks @UniqueConstraint annotations
-     * on the entity class and queries the DB via JPQL to verify no duplicate exists.
-     * Needed because SQLite with ddl-auto=update cannot add constraints to existing tables.
+     * Application-level unique check before a save (`gridElement.md`
+     * G9.8.1, G9.8.6; FB4): every unique rule of the entity
+     * ({@link UniqueRules}: unique constraints, unique indexes, unique
+     * columns, mapped through the metamodel) is counted against the stored
+     * records; a match answers "Duplicate: …" instead of the database's
+     * raw constraint error. A rule with an empty value is skipped (SQLite:
+     * NULLs are distinct). Pending rows of one save are written one after
+     * the other before the next is checked (IDENTITY inserts at once), so
+     * the count of a later row sees the earlier ones.
      */
     private void checkUniqueConstraints(Object entity, Class<?> entityClass, Long existingId) {
-        Table tableAnn = entityClass.getAnnotation(Table.class);
-        if (tableAnn == null) return;
-        for (UniqueConstraint uc : tableAnn.uniqueConstraints()) {
-            String[] columnNames = uc.columnNames();
-            if (columnNames.length == 0) continue;
-
+        for (UniqueRules.Rule rule : uniqueRules.of(entityClass).rules()) {
             List<String> fieldNames = new ArrayList<>();
             List<Object> paramValues = new ArrayList<>();
             boolean allResolved = true;
 
-            for (String colName : columnNames) {
-                String fieldName = mapColumnToField(entityClass, colName);
-                if (fieldName == null) { allResolved = false; break; }
-
+            for (int a = 0; a < rule.attributes().size(); a++) {
+                String fieldName = rule.attributes().get(a);
                 Object value = getProperty(entity, fieldName);
                 if (value == null) { allResolved = false; break; }
-
-                // For @ManyToOne relationships, the getter returns the entity or its ID.
-                // Extract the ID for comparison.
-                boolean isRelationship = false;
-                try {
-                    java.lang.reflect.Field f = entityClass.getDeclaredField(fieldName);
-                    isRelationship = f.isAnnotationPresent(jakarta.persistence.ManyToOne.class);
-                } catch (NoSuchFieldException ignored) {}
-
-                if (isRelationship) {
-                    // value might be a JPA entity or a raw Long (depending on timing)
+                if (rule.references().get(a)) {
+                    // getProperty gives the referenced record's id (or a raw id)
                     Object refId = (value instanceof Long) ? value : getId(value);
+                    if (refId == null) { allResolved = false; break; }
                     fieldNames.add(fieldName + ".id");
                     paramValues.add(refId);
                 } else {
@@ -716,7 +707,7 @@ public class DataFormPersistenceService {
 
             // Build JPQL: SELECT COUNT(e) FROM Entity e WHERE e.field1 = :p0 AND e.field2 = :p1 ...
             StringBuilder jpql = new StringBuilder("SELECT COUNT(e) FROM ")
-                    .append(entityClass.getSimpleName()).append(" e WHERE ");
+                    .append(entityManager.getMetamodel().entity(entityClass).getName()).append(" e WHERE ");
             for (int i = 0; i < fieldNames.size(); i++) {
                 if (i > 0) jpql.append(" AND ");
                 jpql.append("e.").append(fieldNames.get(i)).append(" = :p").append(i);
@@ -741,25 +732,11 @@ public class DataFormPersistenceService {
 
             Long count = query.getSingleResult();
             if (count > 0) {
-                // Build user-friendly field names (strip .id suffix)
-                List<String> labels = fieldNames.stream()
-                        .map(f -> f.endsWith(".id") ? f.substring(0, f.length() - 3) : f)
-                        .toList();
                 throw new IllegalArgumentException(
                         "Duplicate: an entry with the same " +
-                        String.join(" and ", labels) + " already exists");
+                        String.join(" and ", rule.attributes()) + " already exists");
             }
         }
-    }
-
-    private String mapColumnToField(Class<?> entityClass, String columnName) {
-        for (java.lang.reflect.Field field : entityClass.getDeclaredFields()) {
-            jakarta.persistence.JoinColumn jc = field.getAnnotation(jakarta.persistence.JoinColumn.class);
-            if (jc != null && columnName.equals(jc.name())) return field.getName();
-            jakarta.persistence.Column col = field.getAnnotation(jakarta.persistence.Column.class);
-            if (col != null && columnName.equals(col.name())) return field.getName();
-        }
-        return null;
     }
 
     /**
