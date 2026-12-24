@@ -12,6 +12,7 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
+import sciens.cyrodracs.expression.ExpressionResolver;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -202,10 +203,32 @@ public class ConfigIntegrityChecker {
         if (node == null) return;
         ref(issues, node.getId(), where + ", filter '" + node.getCode() + "'", "expression",
                 node.getExpressionRef(), config.getExpressions());
+        checkListValue(issues, where, node, config);
         if (node.getField() != null) {
             path(issues, node.getId(), where + ", filter '" + node.getCode() + "': field", entity, node.getField());
         }
         for (FilterNode child : node.getChildren()) checkFilter(issues, where, child, entity, config);
+    }
+
+    /**
+     * The operator IN takes the list of a LIST_VALUE expression; every other operator takes one value
+     * (bug fix FB8, `expressions.md`). A LIST_VALUE expression on another operator is joined with commas
+     * into one value; any other expression on IN gives a list of one value.
+     */
+    private static void checkListValue(List<ConfigIssue> issues, String where, FilterNode node, AppConfig config) {
+        Expression expr = node.getExpressionRef() == null ? null : config.getExpressions().get(node.getExpressionRef());
+        if (expr == null || node.getOperator() == null) return;
+        boolean list = ExpressionResolver.isListValue(expr);
+        String filter = where + ", filter '" + node.getCode() + "'";
+        if (list && node.getOperator() != FilterOperator.IN) {
+            issues.add(ConfigIssue.warning("LIST_VALUE_WITHOUT_IN", node.getId(), filter + ": the LIST_VALUE expression '"
+                    + expr.getCode() + "' gives a list, but the operator " + node.getOperator()
+                    + " compares with one value (the list is joined with commas); use IN"));
+        } else if (!list && node.getOperator() == FilterOperator.IN) {
+            issues.add(ConfigIssue.warning("IN_WITHOUT_LIST_VALUE", node.getId(), filter + ": the operator IN takes a list,"
+                    + " but the expression '" + expr.getCode() + "' gives one value (IN then compares with that one"
+                    + " value); use a LIST_VALUE expression"));
+        }
     }
 
     private void checkViews(List<ConfigIssue> issues, Collection<ViewNode> views, AppConfig config) {

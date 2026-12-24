@@ -8,6 +8,7 @@ import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.FilterNodeType;
+import sciens.cyrodracs.appconfig.FilterOperator;
 import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.SortDirection;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
@@ -247,9 +248,16 @@ public class FilterExecutor {
     private FilterNode resolveFilterExpressions(FilterNode node, ExpressionContext context) {
         if (node == null || expressionResolver == null) return node;
         if (node.getExpressionRef() != null) {
-            String resolved = expressionResolver.resolve(node.getExpressionRef(), context);
             FilterNode copy = copyFilterNode(node);
-            copy.setValue(resolved);
+            if (node.getOperator() == FilterOperator.IN) {
+                // IN reads the list of values: the expression's list goes there (FB8);
+                // null or an empty list matches no row
+                List<String> resolved = expressionResolver.resolveList(node.getExpressionRef(), context);
+                copy.setValues(resolved == null ? List.of() : resolved);
+                copy.setValue(null);
+            } else {
+                copy.setValue(expressionResolver.resolve(node.getExpressionRef(), context));
+            }
             copy.setExpressionRef(null);
             return copy;
         }
@@ -323,7 +331,10 @@ public class FilterExecutor {
                     (Comparable) convertValue(node.getValue(), javaType));
             case IS_NULL -> cb.isNull(path);
             case IS_NOT_NULL -> cb.isNotNull(path);
-            case IN -> path.in(node.getValues().stream()
+            // no values (none stored, an expression gave null or an empty list): no row,
+            // never an empty "in ()" (FB8)
+            case IN -> node.getValues() == null || node.getValues().isEmpty() ? cb.disjunction()
+                    : path.in(node.getValues().stream()
                     .map(v -> convertValue(v, javaType))
                     .toList());
             // Backslash escapes a literal % or _ (the column filters send
@@ -341,8 +352,11 @@ public class FilterExecutor {
      * {@code producer}, renderer {@code producerName} with sort field
      * {@code name}) becomes the renderer's sort fields under the column key
      * ({@code producer.name}). A descending user sort reverses the
-     * renderer's directions. Other sort fields stay as they are; a column
-     * without renderer sort fields still sorts by the related record's id.
+     * renderer's directions. A renderer without sort fields orders by the
+     * attributes its template shows ({@link #shownTextSortFields}). Other
+     * sort fields stay as they are; only a renderer that names neither sort
+     * fields nor template attributes leaves the sort by the column key (the
+     * related record's id).
      */
     public List<SortField> sortByShownText(List<SortField> userSort, List<TableColumn> columns,
                                            java.util.Map<String, EntityRenderer> renderers) {

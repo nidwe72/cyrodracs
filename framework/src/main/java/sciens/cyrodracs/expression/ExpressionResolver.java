@@ -33,6 +33,28 @@ public class ExpressionResolver {
     }
 
     /**
+     * Resolve an expression to a list of values, for the operator IN of a filter condition (bug fix
+     * FB8, `expressions.md`). A LIST_VALUE expression gives its list as it is (no comma split); any
+     * other expression gives its one value as a list of one (a config warning names that case,
+     * {@code IN_WITHOUT_LIST_VALUE}). A null result gives null: the condition then matches no row.
+     */
+    public java.util.List<String> resolveList(String expressionCode, ExpressionContext context) {
+        Expression expr = getExpression(expressionCode);
+        if (isListValue(expr)) {
+            return injectableExecutor.executeList(expr, context);
+        }
+        String value = resolve(expressionCode, context);
+        return value == null ? null : java.util.List.of(value);
+    }
+
+    /** True for an injectable expression with the base class LIST_VALUE. */
+    public static boolean isListValue(Expression expr) {
+        return expr.getBaseClass() == InjectableBaseClass.LIST_VALUE
+                && (expr.getType() == sciens.cyrodracs.appconfig.ExpressionType.INJECTABLE_SNIPPET
+                    || expr.getType() == sciens.cyrodracs.appconfig.ExpressionType.INJECTABLE_CLASS);
+    }
+
+    /**
      * Resolve an expression to a FilterNode tree.
      * The referenced expression MUST have baseClass: FILTER.
      */

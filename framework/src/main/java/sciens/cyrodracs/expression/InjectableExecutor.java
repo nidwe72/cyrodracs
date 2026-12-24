@@ -71,6 +71,21 @@ public class InjectableExecutor {
         return executeAndExtractString(expr, compiled, rawContext);
     }
 
+    /**
+     * Runs a LIST_VALUE expression and returns its list as it is (bug fix FB8): the values are not
+     * joined, so a value may contain a comma. The operator IN of a filter condition reads it.
+     */
+    public java.util.List<String> executeList(Expression expr, ExpressionContext rawContext) {
+        boolean isClassBody = (expr.getType() == ExpressionType.INJECTABLE_CLASS);
+        Class<?> compiled = getOrCompile(expr, isClassBody);
+        IInjectable injectable = instantiateAndExecute(expr, compiled, rawContext);
+        if (injectable instanceof ListValueInjectable l) {
+            return l.getResult();
+        }
+        throw new IllegalStateException(
+            "Expression '" + expr.getCode() + "' is not a ListValueInjectable");
+    }
+
     public FilterNode executeFilter(Expression expr, ExpressionContext rawContext) {
         boolean isClassBody = (expr.getType() == ExpressionType.INJECTABLE_CLASS);
         Class<?> compiled = getOrCompile(expr, isClassBody);

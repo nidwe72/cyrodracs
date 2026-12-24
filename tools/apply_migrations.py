@@ -30,6 +30,16 @@ Same rule as MigrationLedger.problems() (R5-Q1, CQ, L1):
 .sql: run with `sqlite3 -bail` inside one transaction together with its ledger
       row (the script itself must not contain BEGIN/COMMIT).
 .py:  run as `python3 <script> <db>`; the script writes its own ledger row.
+      One named exception, rule V0067 (bug fix FB5, 0.4.0): V0067__entity_type_kinds_text.py
+      checks "number 0066 in the ledger" as its predecessor, but 0066 is an
+      application's script (photracs' A0066), so on any other application's
+      database it stops with "needs 0066". The file can never change (sha256),
+      so for exactly this file the runner loads it as a module, calls its
+      migrate(conn, report) in one transaction (it accepts the old and the new
+      java_type and checks its own result) and writes the ledger row itself
+      (V0067, the file's sha256). Every other .py runs as above. New .py
+      scripts check the previous script of their own side (how-to, "Rules for
+      a new script").
 
 Before the first pending script the database is backed up (sqlite3 .backup)
 into $BACKUPS (default <workspace>/cyrodracs_db/backups; workspace locator:
@@ -173,9 +183,43 @@ def backup(db, s):
     return target
 
 
+# Rule V0067 (header): this script runs in-process, without its predecessor check
+IN_PROCESS = {'V0067__entity_type_kinds_text.py'}
+
+
+def apply_in_process(conn, s, row, backed_up):
+    """Loads the script as a module, runs its migrate(conn, report) in one
+    transaction with the ledger row (rule V0067)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f'migration_{s["id"]}', s['path'])
+    module = importlib.util.module_from_spec(spec)
+    dont_write = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = dont_write
+    report = []
+    conn.execute('BEGIN')
+    try:
+        module.migrate(conn, report)
+        conn.execute("INSERT INTO db_migration(version, name, sha256, applied_at) VALUES (?, ?, ?, datetime('now'))",
+                     (row, s['name'], s['sha']))
+        conn.execute('COMMIT')
+    except BaseException as e:
+        conn.execute('ROLLBACK')
+        if isinstance(e, getattr(module, 'Stop', ())):
+            raise Stop(f'{s["file"]} failed: {e}; nothing of it was applied (restore: {backed_up})', 2)
+        raise
+    for line in report:
+        print(f'  {line}')
+
+
 def apply_one(conn, db, s, legacy, backed_up):
     row = row_name(s, legacy)
-    if s['kind'] == 'sql':
+    if s['file'] in IN_PROCESS:
+        apply_in_process(conn, s, row, backed_up)
+    elif s['kind'] == 'sql':
         with open(s['path'], encoding='utf-8') as fh:
             body = fh.read()
         sql = (f"BEGIN;\n{body}\n;\nINSERT INTO db_migration(version, name, sha256, applied_at) "
