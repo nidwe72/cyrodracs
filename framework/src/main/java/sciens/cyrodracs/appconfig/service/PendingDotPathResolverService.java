@@ -1,6 +1,5 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -47,13 +46,15 @@ public class PendingDotPathResolverService {
     private final FilterExecutor filterExecutor;
 
     private final EntityTypeRegistry entityTypes;
+    private final LabelRenderer labelRenderer;
 
     public PendingDotPathResolverService(AppConfigStore appConfigStore,
                                          EntityManager entityManager,
                                          FilterExecutor filterExecutor,
                                          GridSurfaceResolver gridSurfaces,
-                                         EntityTypeRegistry entityTypes) {
+                                         EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
         this.entityTypes = entityTypes;
+        this.labelRenderer = labelRenderer;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -216,8 +217,7 @@ public class PendingDotPathResolverService {
     private Template resolveTemplate(AppConfig config, String rendererRef) {
         if (rendererRef == null || rendererRef.isBlank()) return null;
         EntityRenderer renderer = config.getEntityRenderers().get(rendererRef);
-        if (renderer == null || renderer.getTemplate() == null) return null;
-        return Mustache.compiler().compile(renderer.getTemplate());
+        return labelRenderer.compile(renderer);
     }
 
     private Long extractId(Object entity) {

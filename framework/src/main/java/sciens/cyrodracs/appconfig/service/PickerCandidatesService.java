@@ -1,6 +1,5 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -76,13 +75,15 @@ public class PickerCandidatesService {
     private final FilterExecutor filterExecutor;
 
     private final EntityTypeRegistry entityTypes;
+    private final LabelRenderer labelRenderer;
 
     public PickerCandidatesService(AppConfigStore appConfigStore,
                                    EntityManager entityManager,
                                    FilterExecutor filterExecutor,
                                    GridSurfaceResolver gridSurfaces,
-                                   EntityTypeRegistry entityTypes) {
+                                   EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
         this.entityTypes = entityTypes;
+        this.labelRenderer = labelRenderer;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -254,10 +255,8 @@ public class PickerCandidatesService {
         typedQuery.setMaxResults(pageSize);
         List<Object> rows = typedQuery.getResultList();
 
-        // Render each candidate's label via the renderer's Mustache template.
-        Template template = (renderer != null && renderer.getTemplate() != null)
-                ? Mustache.compiler().compile(renderer.getTemplate())
-                : null;
+        // Render each candidate's label via the renderer's template (one LabelRenderer, viewIntegration.md V6).
+        Template template = labelRenderer.compile(renderer);
 
         List<PickerCandidate> items = new ArrayList<>(rows.size());
         for (Object entity : rows) {

@@ -1,10 +1,7 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.metamodel.EntityType;
-import jakarta.persistence.metamodel.SingularAttribute;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.AppConfig;
@@ -24,7 +21,6 @@ import sciens.cyrodracs.expression.ExpressionContext;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,11 +33,13 @@ public class EntitySelectService {
     private final EditorEntityBuilder editorEntityBuilder;
 
     private final EntityTypeRegistry entityTypes;
+    private final LabelRenderer labelRenderer;
 
     public EntitySelectService(AppConfigStore appConfigStore, EntityManager entityManager,
                                FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder,
-                               EntityTypeRegistry entityTypes) {
+                               EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
         this.entityTypes = entityTypes;
+        this.labelRenderer = labelRenderer;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -131,13 +129,13 @@ public class EntitySelectService {
             paged = filterExecutor.executePagedQuery(provider, entityClass, 0, limit, search, null);
         }
 
-        Template template = Mustache.compiler().compile(renderer.getTemplate());
+        // The label runs on the record itself (one LabelRenderer, viewIntegration.md V6)
+        Template template = labelRenderer.compile(renderer.getTemplate());
 
         List<EntityOption> options = new ArrayList<>();
         for (Object entity : paged.items()) {
             Long id = getId(entity);
-            Map<String, Object> context = buildContext(entity, entityClass);
-            String label = template.execute(context);
+            String label = template.execute(entity);
             options.add(new EntityOption(id, label));
         }
         return new EntitySelectCandidates(options, paged.totalCount());
@@ -203,51 +201,7 @@ public class EntitySelectService {
         Class<?> entityClass = resolveClass(provider.getEntityType());
         Object entity = entityManager.find(entityClass, id);
         if (entity == null) return java.util.Optional.empty();
-        return java.util.Optional.of(Mustache.compiler().compile(renderer.getTemplate())
-                .execute(buildContext(entity, entityClass)));
-    }
-
-    private Map<String, Object> buildContext(Object entity, Class<?> entityClass) {
-        Map<String, Object> context = new LinkedHashMap<>();
-        EntityType<?> metamodel = entityManager.getMetamodel().entity(entityClass);
-        for (SingularAttribute<?, ?> attr : metamodel.getSingularAttributes()) {
-            if ("id".equals(attr.getName())) continue;
-            Object value = getProperty(entity, attr.getName());
-            if (value != null) {
-                if (isJpaEntity(value.getClass())) {
-                    // Nested relationship: build a sub-context for Mustache {{relation.field}}
-                    context.put(attr.getName(), buildContext(value, value.getClass()));
-                } else {
-                    context.put(attr.getName(), value.toString());
-                }
-            }
-        }
-        return context;
-    }
-
-    private boolean isJpaEntity(Class<?> clazz) {
-        Class<?> current = clazz;
-        while (current != null && current != Object.class) {
-            if (current.isAnnotationPresent(jakarta.persistence.Entity.class)) {
-                return true;
-            }
-            current = current.getSuperclass();
-        }
-        return false;
-    }
-
-    private Object getProperty(Object entity, String fieldName) {
-        String getterName = "get" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
-        for (Method method : entity.getClass().getMethods()) {
-            if (method.getName().equals(getterName) && method.getParameterCount() == 0) {
-                try {
-                    return method.invoke(entity);
-                } catch (ReflectiveOperationException e) {
-                    return null;
-                }
-            }
-        }
-        return null;
+        return java.util.Optional.of(labelRenderer.render(renderer.getTemplate(), entity));
     }
 
     private Long getId(Object entity) {

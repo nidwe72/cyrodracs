@@ -1,6 +1,5 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
@@ -23,6 +22,7 @@ public class GridDataService {
     private final FilterExecutor filterExecutor;
     private final EditorEntityBuilder editorEntityBuilder;
     private final ColumnRenderer columnRenderer;
+    private final LabelRenderer labelRenderer;
     private final ReferenceGuard referenceGuard;
 
     private final EntityTypeRegistry entityTypes;
@@ -31,8 +31,9 @@ public class GridDataService {
                            FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder,
                            ColumnRenderer columnRenderer, ReferenceGuard referenceGuard,
                            GridSurfaceResolver gridSurfaces,
-                           EntityTypeRegistry entityTypes) {
+                           EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
         this.entityTypes = entityTypes;
+        this.labelRenderer = labelRenderer;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -114,7 +115,7 @@ public class GridDataService {
             if (col.getEntityRendererRef() != null) {
                 EntityRenderer renderer = config.getEntityRenderers().get(col.getEntityRendererRef());
                 if (renderer != null && renderer.getTemplate() != null) {
-                    columnRenderers.put(col.getKey(), Mustache.compiler().compile(renderer.getTemplate()));
+                    columnRenderers.put(col.getKey(), labelRenderer.compile(renderer.getTemplate()));
                 }
             }
         }

@@ -1,6 +1,5 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
@@ -28,6 +27,7 @@ public class ViewDataService {
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
     private final ColumnRenderer columnRenderer;
+    private final LabelRenderer labelRenderer;
     private final ReferenceGuard referenceGuard;
 
     private final EntityTypeRegistry entityTypes;
@@ -35,8 +35,9 @@ public class ViewDataService {
     public ViewDataService(AppConfigStore appConfigStore, EntityManager entityManager,
                            FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
                            ReferenceGuard referenceGuard,
-                           EntityTypeRegistry entityTypes) {
+                           EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
         this.entityTypes = entityTypes;
+        this.labelRenderer = labelRenderer;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -90,7 +91,7 @@ public class ViewDataService {
             if (col.getEntityRendererRef() != null) {
                 EntityRenderer renderer = config.getEntityRenderers().get(col.getEntityRendererRef());
                 if (renderer != null && renderer.getTemplate() != null) {
-                    columnRenderers.put(col.getKey(), Mustache.compiler().compile(renderer.getTemplate()));
+                    columnRenderers.put(col.getKey(), labelRenderer.compile(renderer.getTemplate()));
                 }
             }
         }

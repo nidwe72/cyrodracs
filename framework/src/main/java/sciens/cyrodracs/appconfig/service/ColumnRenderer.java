@@ -1,31 +1,21 @@
 package sciens.cyrodracs.appconfig.service;
 
 import com.samskivert.mustache.Template;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.metamodel.EntityType;
-import jakarta.persistence.metamodel.SingularAttribute;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Shared utility for resolving column values from JPA entities.
  * Supports dot-separated paths (e.g., "author.name") and
- * Mustache rendering via EntityRenderer templates.
+ * label rendering via EntityRenderer templates (compiled by
+ * {@link LabelRenderer}, run on the referenced record itself).
  *
  * Used by both ViewDataService (ENTITY_LIST tables) and
  * GridDataService (GRID elements).
  */
 @Component
 public class ColumnRenderer {
-
-    private final EntityManager entityManager;
-
-    public ColumnRenderer(EntityManager entityManager) {
-        this.entityManager = entityManager;
-    }
 
     /**
      * Resolves a value from an entity using a dot-separated path.
@@ -48,8 +38,9 @@ public class ColumnRenderer {
     }
 
     /**
-     * Resolves a column value and applies a Mustache template if the final
-     * value is a JPA entity. Returns a display-ready Object.
+     * Resolves a column value and, if the final value is a JPA entity, runs
+     * the renderer's template (from {@link LabelRenderer}) on that record.
+     * Returns a display-ready Object.
      */
     public Object resolveAndRender(Object entity, String dotPath, Template rendererTemplate) {
         Object value = resolveValue(entity, dotPath);
@@ -57,31 +48,11 @@ public class ColumnRenderer {
 
         if (isJpaEntity(value.getClass())) {
             if (rendererTemplate != null) {
-                return rendererTemplate.execute(buildEntityContext(value));
+                return rendererTemplate.execute(value);
             }
             return getId(value);
         }
         return value;
-    }
-
-    /**
-     * Builds a Mustache context map from a JPA entity's basic attributes.
-     */
-    public Map<String, Object> buildEntityContext(Object entity) {
-        Map<String, Object> context = new LinkedHashMap<>();
-        EntityType<?> metamodel = entityManager.getMetamodel().entity(resolveEntityClass(entity));
-        for (SingularAttribute<?, ?> attr : metamodel.getSingularAttributes()) {
-            if ("id".equals(attr.getName())) continue;
-            Object value = getProperty(entity, attr.getName());
-            if (value == null) continue;
-            if (isJpaEntity(value.getClass())) {
-                // Nested relationship: build a sub-context for Mustache {{relation.field}}
-                context.put(attr.getName(), buildEntityContext(value));
-            } else {
-                context.put(attr.getName(), value.toString());
-            }
-        }
-        return context;
     }
 
     public Long getId(Object entity) {
