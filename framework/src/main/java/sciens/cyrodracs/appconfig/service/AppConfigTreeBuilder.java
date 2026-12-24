@@ -511,6 +511,8 @@ public class AppConfigTreeBuilder {
         private final Map<Long, List<AppConfigObjectEntity>> childrenByParentId;
         final List<ConfigIssue> issues = new ArrayList<>();
         final java.util.Set<String> viewCodes = new java.util.HashSet<>();
+        /** Rows already reported as MISSING_TYPE: a row can pass typeOf several times (FB11). */
+        final java.util.Set<Long> missingTypeReported = new java.util.HashSet<>();
 
         BuildContext(EntityTypeRegistry entityTypes, Map<Long, List<AppConfigObjectEntity>> childrenByParentId) {
             this.entityTypes = entityTypes;
@@ -521,11 +523,13 @@ public class AppConfigTreeBuilder {
             return childrenByParentId.getOrDefault(parentId, List.of());
         }
 
-        /** The row's type code, or "" (reported) when the type row is missing. */
+        /** The row's type code, or "" (reported once per row) when the type row is missing. */
         String typeOf(AppConfigObjectEntity row) {
             if (row.getType() == null || row.getType().getCode() == null) {
-                issues.add(ConfigIssue.warning("MISSING_TYPE", row.getId(),
-                        "Row " + row.getId() + " ('" + row.getCode() + "') has no type; ignored"));
+                if (missingTypeReported.add(row.getId())) {
+                    issues.add(ConfigIssue.warning("MISSING_TYPE", row.getId(),
+                            "Row " + row.getId() + " ('" + row.getCode() + "') has no type; ignored"));
+                }
                 return "";
             }
             return row.getType().getCode();

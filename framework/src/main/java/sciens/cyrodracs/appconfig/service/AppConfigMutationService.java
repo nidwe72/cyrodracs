@@ -115,6 +115,7 @@ public class AppConfigMutationService {
     public void setChildValues(Long nodeId, String newCode, List<ChildValue> values) {
         AppConfigObjectEntity node = objectRepo.findById(nodeId)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + nodeId));
+        requireType(node);
         if (newCode != null && !newCode.equals(node.getCode())) {
             updateNode(nodeId, new UpdateNodeRequest(newCode, null));
         }
@@ -214,6 +215,7 @@ public class AppConfigMutationService {
     public void updateNode(Long id, UpdateNodeRequest request) {
         AppConfigObjectEntity entity = objectRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
+        requireType(entity);
 
         checkEntityTypeValue(entity.getType(), request.enumValue());
         String oldCode = entity.getCode();
@@ -246,10 +248,10 @@ public class AppConfigMutationService {
                                                 String oldCode, String newCode) {
         List<AppConfigObjectEntity> siblings = objectRepo.findByParentObject(parentForm);
         for (AppConfigObjectEntity sibling : siblings) {
-            if (!"DataFormElement".equals(sibling.getType().getCode())) continue;
+            if (sibling.getType() == null || !"DataFormElement".equals(sibling.getType().getCode())) continue;
             List<AppConfigObjectEntity> children = objectRepo.findByParentObject(sibling);
             for (AppConfigObjectEntity child : children) {
-                if ("ReloadOnChangeOf".equals(child.getType().getCode())
+                if (child.getType() != null && "ReloadOnChangeOf".equals(child.getType().getCode())
                         && oldCode.equals(child.getCode())) {
                     child.setCode(newCode);
                     objectRepo.save(child);
@@ -269,6 +271,7 @@ public class AppConfigMutationService {
     private AppConfigObjectEntity copyRecursive(AppConfigObjectEntity source,
                                                  AppConfigObjectEntity newParent,
                                                  String overrideCode) {
+        requireType(source);
         AppConfigObjectEntity copy = new AppConfigObjectEntity();
         copy.setType(source.getType());
         copy.setCode(overrideCode != null ? overrideCode : source.getCode());
@@ -281,6 +284,17 @@ public class AppConfigMutationService {
             copyRecursive(child, copy, null);
         }
         return copy;
+    }
+
+    /**
+     * A row whose type row is missing (MISSING_TYPE, FB11) can only be deleted: editing or copying it
+     * is refused, so its dangling type number stays for whoever repairs the database.
+     */
+    private static void requireType(AppConfigObjectEntity row) {
+        if (row.getType() == null) {
+            throw new IllegalArgumentException("Row " + row.getId() + " ('" + row.getCode()
+                    + "') has no type (its type row is missing); it can only be deleted");
+        }
     }
 
     private void deleteRecursive(AppConfigObjectEntity entity) {

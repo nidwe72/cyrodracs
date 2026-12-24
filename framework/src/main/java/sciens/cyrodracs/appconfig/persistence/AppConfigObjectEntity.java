@@ -1,6 +1,8 @@
 package sciens.cyrodracs.appconfig.persistence;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.NotFound;
+import org.hibernate.annotations.NotFoundAction;
 
 @Entity
 @Table(name = "APP_CONFIG_OBJECT")
@@ -10,8 +12,14 @@ public class AppConfigObjectEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /**
+     * The row's type. A type id that names no type row reads as null (FB11): the tree builder then
+     * reports the row as MISSING_TYPE and leaves it out instead of failing the whole load. The column
+     * is never updated, so saving such a row cannot overwrite the dangling number with NULL.
+     */
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "type_id", nullable = false)
+    @NotFound(action = NotFoundAction.IGNORE)
+    @JoinColumn(name = "type_id", nullable = false, updatable = false)
     private AppConfigTypeEntity type;
 
     @Column(name = "code", nullable = false)

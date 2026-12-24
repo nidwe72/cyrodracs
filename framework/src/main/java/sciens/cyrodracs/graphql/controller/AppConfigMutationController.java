@@ -103,7 +103,8 @@ public class AppConfigMutationController {
             mutationService.addNode(new AddNodeRequest(parentFormId, "DataFormElement", code, null));
             var parent = objectRepo.findById(parentFormId).orElseThrow();
             var element = objectRepo.findByParentObject(parent).stream()
-                    .filter(e -> "DataFormElement".equals(e.getType().getCode()) && code.equals(e.getCode()))
+                    .filter(e -> e.getType() != null && "DataFormElement".equals(e.getType().getCode())
+                            && code.equals(e.getCode()))
                     .reduce((first, second) -> second).orElse(null);
             if (element == null) return;
             if (type != null) {

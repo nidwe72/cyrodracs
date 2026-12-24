@@ -103,7 +103,9 @@ public class EntitySelectService {
         FilterNode search = searchFilter(renderer, term);
 
         FilterExecutor.PagedResult paged;
-        if (provider.getFilterInjectableRef() != null && dataFormCode != null) {
+        // The form context goes to every provider that filters by expression: an injectable
+        // filter or an expression in a filter condition (FB10, filteredEntitySelect.md)
+        if (ConfigIntegrityChecker.usesExpression(provider) && dataFormCode != null) {
             DataForm dataForm = config.getDataForms().get(dataFormCode);
             if (dataForm == null) {
                 throw new IllegalArgumentException("DataForm not found: " + dataFormCode);

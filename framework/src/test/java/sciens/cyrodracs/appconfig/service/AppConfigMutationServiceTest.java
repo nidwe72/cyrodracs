@@ -151,7 +151,7 @@ class AppConfigMutationServiceTest {
 
     @Test
     void updatesCodeAndEnumValue() {
-        AppConfigObjectEntity entity = objectEntity(7L, null, "oldCode");
+        AppConfigObjectEntity entity = objectEntity(7L, typeEntity(4L, "DataFormElementType"), "oldCode");
         entity.setEnumValue("OLD_VALUE");
         when(objectRepo.findById(7L)).thenReturn(Optional.of(entity));
         when(objectRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -165,7 +165,7 @@ class AppConfigMutationServiceTest {
 
     @Test
     void updateIgnoresNullFields() {
-        AppConfigObjectEntity entity = objectEntity(8L, null, "original");
+        AppConfigObjectEntity entity = objectEntity(8L, typeEntity(4L, "DataFormElementType"), "original");
         entity.setEnumValue("EXISTING");
         when(objectRepo.findById(8L)).thenReturn(Optional.of(entity));
         when(objectRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -174,6 +174,18 @@ class AppConfigMutationServiceTest {
 
         assertEquals("original", entity.getCode());
         assertEquals("EXISTING", entity.getEnumValue());
+    }
+
+    @Test
+    void refusesToUpdateARowWithoutType() {
+        // FB11: a row whose type row is missing is never saved over (its type number stays)
+        AppConfigObjectEntity entity = objectEntity(9L, null, "typeless");
+        when(objectRepo.findById(9L)).thenReturn(Optional.of(entity));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.updateNode(9L, new UpdateNodeRequest("renamed", null)));
+        assertTrue(e.getMessage().contains("has no type"), e.getMessage());
+        verify(objectRepo, never()).save(any());
     }
 
     @Test

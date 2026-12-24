@@ -91,7 +91,9 @@ public class ConfigIntegrityChecker {
                 if (group.getValue().size() < 2) continue;
                 AppConfigObjectEntity parent = byId.get(entry.getKey());
                 List<Long> ids = group.getValue().stream().map(AppConfigObjectEntity::getId).toList();
-                issues.add(ConfigIssue.warning("DUPLICATE_VALUE_ROW", ids.get(0), parent.getType().getCode()
+                // a parent without type (MISSING_TYPE) is named by its code only
+                issues.add(ConfigIssue.warning("DUPLICATE_VALUE_ROW", ids.get(0),
+                        (parent.getType() == null ? "Row" : parent.getType().getCode())
                         + " '" + parent.getCode() + "' stores " + group.getKey() + " " + ids.size()
                         + " times (rows " + ids + "); the newest is used"));
             }
@@ -370,7 +372,8 @@ public class ConfigIntegrityChecker {
                             + "; the table shows no rows"));
             return;
         }
-        boolean plus = grid.getDataFormRef() != null && grid.isAllowAdd();
+        // the table's own rule: a read-only table (Editable false, G9.8.4) has no '+' (FB9)
+        boolean plus = grid.getDataFormRef() != null && grid.isAllowAdd() && !grid.readOnlyGrid();
         if (ref.contains(".") && plus) {
             issues.add(ConfigIssue.warning("PARENT_REFERENCE_DOTTED_WITH_ADD", grid.getParentReferenceNodeId(),
                     what + " '" + ref + "' is a dotted path; a new row cannot be linked through it, so '+' saves rows that do not show"));
