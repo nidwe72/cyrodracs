@@ -97,11 +97,16 @@ public final class Field {
 
     /**
      * Clicks into this field's text input, so the focus leaves the field
-     * that had it, and waits for the check call that leaving a changed
-     * field starts (validity.md VR7.1).
+     * that had it, and waits for the check that leaving a changed field
+     * starts (validity.md VR7.1), by the form's "checking" marker
+     * (widgetLibrary.md WG10.5).
      */
     public void focusAndWaitForCheck() {
-        FlutterUi.waitForGraphQl(page, "CheckDataForm", () -> FlutterUi.focusInput(page, root));
+        if (form == null) {
+            FlutterUi.waitForGraphQl(page, "CheckDataForm", () -> FlutterUi.focusInput(page, root));
+            return;
+        }
+        FlutterUi.waitForChecks(page, form, false, () -> FlutterUi.focusInput(page, root));
     }
 
     /** Whether the field is shown locked (not editable); {@link #value} reads its text then. */

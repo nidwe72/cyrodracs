@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
-import com.microsoft.playwright.Request;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import cyrodracs.testkit.ScreenConfig.Element;
 import cyrodracs.testkit.ScreenConfig.Form;
@@ -18,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,17 +37,12 @@ public final class WalkThrough {
     private final ScreenConfig config;
     private final FieldValues values;
     private final KnownGaps gaps;
-    /** GraphQL requests of the page still waiting for their answer (see {@link #settle()}). */
-    private final Set<Request> pending = ConcurrentHashMap.newKeySet();
 
     public WalkThrough(Page page, ScreenConfig config, FieldValues values, KnownGaps gaps) {
         this.page = page;
         this.config = config;
         this.values = values;
         this.gaps = gaps;
-        page.onRequest(r -> { if (r.url().endsWith("/graphql")) pending.add(r); });
-        page.onRequestFinished(pending::remove);
-        page.onRequestFailed(pending::remove);
     }
 
     /**
@@ -206,26 +199,27 @@ public final class WalkThrough {
 
     // --- steps ------------------------------------------------------------
 
-    /** Clicks a row's edit icon, waits for the form's data and returns the code of the form that opened. */
+    /** Clicks a row's edit icon, waits for the form's data and first evaluation and returns the code of the form that opened. */
     private String openRow(String view, String pk) {
         Locator edit = page.getByTestId(TestIds.rowAction(view, pk, "edit"));
         edit.waitFor(ATTACHED);
         return evaluated(() -> {
-            FlutterUi.waitForGraphQl(page, "LoadFormData", () -> FlutterUi.click(edit));
+            FlutterUi.click(edit);
             return EntityForm.waitForForm(page, null);
         });
     }
 
     /**
-     * Opens a form and waits for its first evaluation (query Evaluate, sent
-     * by every form once it is built): until it answers, a field with a
+     * Opens a form and waits for its first evaluation (sent by every form
+     * once it is built; the form's "checking" marker, widgetLibrary.md
+     * WG10.5, shows it until it has answered): until then a field with a
      * visibility rule is shown whatever its rule says. Returns the code of
      * the form that opened.
      */
     private String evaluated(java.util.function.Supplier<String> open) {
-        String[] opened = new String[1];
-        FlutterUi.waitForGraphQl(page, "Evaluate", () -> opened[0] = open.get());
-        return opened[0];
+        String opened = open.get();
+        FlutterUi.waitForFormChecked(page, opened);
+        return opened;
     }
 
     /**
@@ -265,13 +259,13 @@ public final class WalkThrough {
     }
 
     /**
-     * Waits until every GraphQL request of the page has its answer and the
-     * frames that draw it are drawn: after a choice the form's evaluation
-     * (query Evaluate) decides which fields a visibility rule shows.
+     * Waits until no form checks (its "checking" marker, widgetLibrary.md
+     * WG10.5) and the frames that draw the answers are drawn: after a
+     * choice the form's evaluation decides which fields a visibility rule
+     * shows.
      */
     private void settle() {
-        page.waitForCondition(pending::isEmpty);
-        FlutterUi.nextFrames(page);
+        FlutterUi.waitForNoChecks(page);
     }
 
     /**

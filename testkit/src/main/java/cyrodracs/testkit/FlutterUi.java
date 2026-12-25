@@ -206,6 +206,89 @@ public final class FlutterUi {
     }
 
     /**
+     * The state of a form's "checking" marker (widgetLibrary.md WG10.5,
+     * testing.md T4.2): {@code [checks ended, checking 1/0]}, or null when
+     * the marker is not in the page (the form is not open, or a menu or a
+     * dialog on top hides it). Of several, the last in the page.
+     */
+    private static final String CHECK_STATE = "f => { const p = 'form.' + f + '.check';"
+            + " const els = Array.from(document.querySelectorAll('[flt-semantics-identifier^=\"' + p + '\"]'))"
+            + "   .map(e => e.getAttribute('flt-semantics-identifier'))"
+            + "   .filter(i => i === p + 'ing' || /^\\d+$/.test(i.slice((p + 'ed.').length)) && i.startsWith(p + 'ed.'));"
+            + " if (els.length === 0) return null; const i = els[els.length - 1];"
+            + " return i === p + 'ing' ? [-1, 1] : [parseInt(i.slice((p + 'ed.').length), 10), 0]; }";
+
+    /**
+     * Waits until no form of the page shows its "checking" marker
+     * (widgetLibrary.md WG10.5): no check, evaluation, load or save of a
+     * form is in flight. Frames first, so a call started just before is
+     * drawn; frames after, so its answer is drawn; again while a follow-up
+     * call checks.
+     */
+    public static void waitForNoChecks(Page page) {
+        String busy = "() => document.querySelector('[flt-semantics-identifier^=\"form.\"][flt-semantics-identifier$=\".checking\"]') !== null";
+        nextFrames(page);
+        for (int i = 0; i < 20; i++) {
+            page.waitForFunction("() => !(" + busy + ")()");
+            nextFrames(page);
+            if (!Boolean.TRUE.equals(page.evaluate(busy))) return;
+        }
+    }
+
+    /**
+     * Runs {@code action} and waits for the checks it causes in form
+     * {@code form} to end, by the form's "checking" marker
+     * (widgetLibrary.md WG10.5) instead of GraphQL operation names: until
+     * the marker shows more ended checks than before the action and no
+     * check in flight; then the frames that draw the answer, and again
+     * while a follow-up call checks. A form that is not open before the
+     * action (a form being opened) is waited for until it is open and its
+     * first evaluation has answered. With {@code orGone}, the form leaving
+     * the page ends the wait too (a saved form closes).
+     */
+    public static void waitForChecks(Page page, String form, boolean orGone, Runnable action) {
+        int before = checksEnded(page, form);
+        action.run();
+        waitForChecked(page, form, before, orGone);
+    }
+
+    /**
+     * Waits until form {@code form} is open and its "checking" marker
+     * shows no check in flight (widgetLibrary.md WG10.5): for a form just
+     * opened, until its first evaluation has answered.
+     */
+    public static void waitForFormChecked(Page page, String form) {
+        waitForChecked(page, form, -1, false);
+    }
+
+    private static void waitForChecked(Page page, String form, int before, boolean orGone) {
+        String formId = TestIds.form(form);
+        page.waitForFunction("([f, before, orGone, formId]) => {"
+                + " const s = (" + CHECK_STATE + ")(f);"
+                + " if (s === null) return orGone && !document.querySelector('[flt-semantics-identifier=\"' + formId + '\"]');"
+                + " return s[1] === 0 && s[0] > before; }",
+                List.of(form, before, orGone, formId));
+        nextFrames(page);
+        for (int i = 0; i < 20; i++) {
+            Object s = page.evaluate(CHECK_STATE, form);
+            if (!(s instanceof List<?> l) || ((Number) l.get(1)).intValue() == 0) break;
+            page.waitForFunction("f => { const s = (" + CHECK_STATE + ")(f); return s === null || s[1] === 0; }", form);
+            nextFrames(page);
+        }
+        watchPause(page);
+    }
+
+    /**
+     * How many checks of form {@code form} have ended (its marker); -1 when
+     * it checks now or its marker is not in the page.
+     */
+    static int checksEnded(Page page, String form) {
+        Object s = page.evaluate(CHECK_STATE, form);
+        if (!(s instanceof List<?> l)) return -1;
+        return ((Number) l.get(0)).intValue();
+    }
+
+    /**
      * Visible text of an element: its text content, or else its aria-label.
      * Grid cells carry their text twice (cell + tooltip); the first line is
      * returned.

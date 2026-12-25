@@ -39,6 +39,14 @@ public final class TestIds {
     public static String form(String form) { return "form." + form; }
     public static String formSave(String form) { return "form." + form + ".save"; }
     public static String field(String form, String element) { return "field." + form + "." + element; }
+    /**
+     * The form's marker while it checks (widgetLibrary.md WG10.5): a check,
+     * an evaluation, a load or a save in flight, or the first evaluation
+     * not answered yet.
+     */
+    public static String checking(String form) { return "form." + form + ".checking"; }
+    /** The form's marker when it does not check: this prefix and the number of checks ended so far. */
+    public static String checkedPrefix(String form) { return "form." + form + ".checked."; }
 
     /** Admin tab, "Config issues": one entry, the "no issues" text, the reload button. */
     public static String configIssue(int index) { return "configIssues.item." + index; }

@@ -59,34 +59,55 @@ public final class EntityForm {
     }
 
     /**
-     * Clicks the save button and waits for the save to reach the backend;
-     * returns the body of the response (it holds the record's id).
+     * Clicks the save button and waits until the form has checked and
+     * saved, by its "checking" marker (widgetLibrary.md WG10.5: Save's
+     * check and save are one check of the marker; the form closes after a
+     * save); returns the body of the save's response (it holds the
+     * record's id). Fails when no save was sent (a message blocked it).
      */
     public String save() {
         Locator save = saveButton();
-        return FlutterUi.waitForGraphQl(page, "SaveFormData", () -> FlutterUi.click(save));
+        List<com.microsoft.playwright.Response> saves = new java.util.ArrayList<>();
+        java.util.function.Consumer<com.microsoft.playwright.Response> watch = r -> {
+            if (isSave(r.request())) saves.add(r);
+        };
+        page.onResponse(watch);
+        try {
+            FlutterUi.waitForChecks(page, form, true, () -> FlutterUi.click(save));
+            if (saves.isEmpty()) {
+                try {
+                    // the answer reached the app, its event may still be on its way here
+                    page.waitForCondition(() -> !saves.isEmpty(), new Page.WaitForConditionOptions().setTimeout(5000));
+                } catch (com.microsoft.playwright.TimeoutError none) {
+                    throw new AssertionError(form + ": Save sent no save; under the button: '" + result() + "'");
+                }
+            }
+            return saves.get(saves.size() - 1).text();
+        } finally {
+            page.offResponse(watch);
+        }
+    }
+
+    private static boolean isSave(com.microsoft.playwright.Request r) {
+        String body = r.postData();
+        return r.url().endsWith("/graphql") && body != null && body.contains("SaveFormData");
     }
 
     /**
      * Clicks the save button when the check is expected to block it
-     * (validity.md VR7.3): waits for the check call and fails if a save
-     * request follows.
+     * (validity.md VR7.3): waits for Save's check by the form's "checking"
+     * marker (widgetLibrary.md WG10.5; a save would be part of the same
+     * check) and fails if a save request was sent.
      */
     public void saveBlocked() {
         java.util.List<String> saves = new java.util.ArrayList<>();
         java.util.function.Consumer<com.microsoft.playwright.Request> watch = r -> {
-            String body = r.postData();
-            if (r.url().endsWith("/graphql") && body != null && body.contains("SaveFormData")) saves.add(body);
+            if (isSave(r)) saves.add(r.postData());
         };
         page.onRequest(watch);
         try {
             Locator save = saveButton();
-            FlutterUi.waitForGraphQl(page, "CheckDataForm", () -> FlutterUi.click(save));
-            // A save would be sent right where the check's answer arrives (the
-            // form saves when the awaited check gave no message): after the
-            // frames that draw the answer its request would have been seen
-            FlutterUi.nextFrames(page);
-            FlutterUi.nextFrames(page);
+            FlutterUi.waitForChecks(page, form, true, () -> FlutterUi.click(save));
             if (!saves.isEmpty()) throw new AssertionError(form + ": saved although the check gave a message: " + saves);
         } finally {
             page.offRequest(watch);

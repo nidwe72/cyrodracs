@@ -166,10 +166,14 @@ public final class EntityList {
         return EntityForm.waitForForm(page, null);
     }
 
-    /** Opens the record in its form (edit icon) and waits for its data. */
+    /**
+     * Opens the record in its form (edit icon) and waits until it is open
+     * with its data and its first evaluation has answered (the form's
+     * "checking" marker, widgetLibrary.md WG10.5).
+     */
     public EntityForm edit(Object pk, String formCode) {
         Locator edit = page.getByTestId(TestIds.rowAction(view, pk, "edit"));
-        FlutterUi.waitForGraphQl(page, "LoadFormData", () -> FlutterUi.click(edit));
+        FlutterUi.waitForChecks(page, formCode, false, () -> FlutterUi.click(edit));
         return EntityForm.current(page, formCode);
     }
 
