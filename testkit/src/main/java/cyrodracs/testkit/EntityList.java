@@ -25,7 +25,7 @@ public final class EntityList {
     public static EntityList open(Page page, String view) {
         Locator node = FlutterUi.menuNode(page, view);
         FlutterUi.scrollMenuIntoWindow(node);
-        FlutterUi.waitForGraphQl(page, "ViewData", () -> FlutterUi.doubleTap(page, node));
+        FlutterUi.waitForGraphQl(page, "ViewData", () -> FlutterUi.doubleTap(page, node, "ViewData"));
         EntityList list = new EntityList(page, view);
         list.grid().waitFor(ATTACHED);
         return list;

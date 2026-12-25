@@ -22,14 +22,46 @@ public final class FlutterUi {
                 .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
     }
 
-    /** Wanted time between the two taps of a double tap. */
-    static final int DOUBLE_TAP_GAP_MS = 100;
     /**
-     * Longest time between the taps that still counts as a double tap here:
-     * Flutter's limit {@code kDoubleTapTimeout} is 300 ms (first tap up to
-     * second tap down), with a margin for the time the events need.
+     * Wanted time between the two taps of a double tap: Flutter's
+     * double-tap recognizer ignores a second tap less than
+     * {@code kDoubleTapMinTime} (40 ms) after the first, and the second must
+     * come before {@code kDoubleTapTimeout} (300 ms); as short as the first
+     * rule allows, since on a busy machine the clicks themselves take time
+     * (a Flutter timing rule, kept as a pause).
+     */
+    static final int DOUBLE_TAP_GAP_MS = 60;
+    /**
+     * Pause before a new attempt of a double tap: longer than Flutter's
+     * {@code kDoubleTapTimeout} (300 ms), after which it has forgotten the
+     * first tap of the failed attempt and the next tap is a first one (a
+     * Flutter timing rule, kept as a pause).
+     */
+    static final int DOUBLE_TAP_RESET_MS = 400;
+    /**
+     * Longest time between the taps, from the first pointer up to the
+     * second pointer down as the browser stamped them, that still counts as
+     * a double tap here: Flutter's limit {@code kDoubleTapTimeout} is 300
+     * ms, with a margin.
      */
     static final int DOUBLE_TAP_LIMIT_MS = 250;
+    /** How long a double tap may take to show an effect before it is repeated (TK6). */
+    static final int DOUBLE_TAP_REACTION_MS = 5000;
+
+    /**
+     * Before a double tap: records the browser's time stamps of the pointer
+     * events and whether the semantics tree changes (nodes come or go,
+     * labels or IDs change) from now on.
+     */
+    private static final String WATCH_TAPS = "() => { const w = window.__tkTaps = {downs: [], ups: [], changed: false};"
+            + " const down = e => w.downs.push(e.timeStamp), up = e => w.ups.push(e.timeStamp);"
+            + " window.addEventListener('pointerdown', down, true); window.addEventListener('pointerup', up, true);"
+            + " w.stop = () => { window.removeEventListener('pointerdown', down, true);"
+            + "   window.removeEventListener('pointerup', up, true); };"
+            + " const host = document.querySelector('flt-semantics-host') || document.body;"
+            + " w.observer = new MutationObserver(() => { w.changed = true; });"
+            + " w.observer.observe(host, {subtree: true, childList: true, characterData: true,"
+            + "   attributeFilter: ['aria-label', 'flt-semantics-identifier', 'aria-selected', 'aria-expanded']}); }";
 
     /**
      * Double-taps an element. Playwright's {@code dblclick()} does not work:
@@ -39,32 +71,92 @@ public final class FlutterUi {
      * locator click finds the element again and waits for navigations, and
      * on a busy page (right after going back from a form) the two locator
      * clicks came more than 300 ms apart, two single taps that open nothing
-     * (BF1c). When the taps still came too far apart they are repeated
-     * after Flutter has forgotten the first (a menu node does nothing on a
-     * single tap). testing.md T4.3.
+     * (BF1c). The gap is read from the browser's own time stamps of the
+     * pointer events (on a busy machine the time measured in the test
+     * differs from what Flutter sees, TK6), and the double tap must show an
+     * effect: a GraphQL request or a change of the semantics tree (a list,
+     * a page or a dialog opens; a menu node does nothing on a single tap).
+     * A pair without an effect is repeated after Flutter has forgotten the
+     * first tap, at most three times; the gap (taps less than 40 ms or more
+     * than {@value #DOUBLE_TAP_LIMIT_MS} ms apart) only explains a miss in the message. testing.md T4.3, T8.1.
      */
     public static void doubleTap(Page page, Locator target) {
+        doubleTap(page, target, null);
+    }
+
+    /**
+     * Double-taps an element (see {@link #doubleTap(Page, Locator)}); with
+     * an {@code operation}, the only effect that counts is a GraphQL request
+     * of that operation (e.g. {@code ViewData} when a menu node opens a
+     * list): a list still being built changes the semantics tree by itself.
+     */
+    static void doubleTap(Page page, Locator target, String operation) {
         target.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
         showClick(page, target);
-        long gap = 0;
-        for (int attempt = 0; attempt < 3; attempt++) {
-            if (attempt > 0) page.waitForTimeout(400); // past kDoubleTapTimeout: the next tap is a first one
-            var box = target.boundingBox();
-            if (box == null) throw new AssertionError("double tap: " + target + " has no box on the screen");
-            double x = box.x + box.width / 2;
-            double y = box.y + box.height / 2;
-            page.mouse().click(x, y);
-            long firstUp = System.nanoTime();
-            page.waitForTimeout(DOUBLE_TAP_GAP_MS);
-            page.mouse().click(x, y);
-            gap = (System.nanoTime() - firstUp) / 1_000_000;
-            if (gap <= DOUBLE_TAP_LIMIT_MS) {
-                watchPause(page);
-                return;
+        int[] requests = {0};
+        java.util.function.Consumer<com.microsoft.playwright.Request> count = r -> {
+            if (!r.url().endsWith("/graphql")) return;
+            String body = r.postData();
+            if (operation == null || (body != null && (body.contains("query " + operation)
+                    || body.contains("mutation " + operation)))) requests[0]++;
+        };
+        page.onRequest(count);
+        String why = "";
+        java.util.function.BooleanSupplier reacted = () -> requests[0] > 0 || (operation == null
+                && Boolean.TRUE.equals(page.evaluate("() => !!window.__tkTaps && window.__tkTaps.changed")));
+        try {
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                if (attempt > 1) {
+                    page.waitForTimeout(DOUBLE_TAP_RESET_MS);
+                    // a late effect of the last pair (a slow machine): no new pair, the target may be covered now
+                    if (reacted.getAsBoolean()) break;
+                }
+                var box = target.boundingBox();
+                if (box == null) throw new AssertionError("double tap: " + target + " has no box on the screen");
+                double x = box.x + box.width / 2;
+                double y = box.y + box.height / 2;
+                page.evaluate(WATCH_TAPS);
+                requests[0] = 0;
+                page.mouse().click(x, y);
+                page.waitForTimeout(DOUBLE_TAP_GAP_MS);
+                page.mouse().click(x, y);
+                // The effect decides, not the gap: Flutter's own timing on a busy
+                // machine is not known here; the gap is for the message
+                double gap = tapGap(page);
+                try {
+                    page.waitForCondition(reacted, new Page.WaitForConditionOptions().setTimeout(DOUBLE_TAP_REACTION_MS));
+                    why = "";
+                    break;
+                } catch (com.microsoft.playwright.TimeoutError none) {
+                    why = "nothing happened within " + DOUBLE_TAP_REACTION_MS + " ms, the taps "
+                            + (gap == Double.MAX_VALUE ? "did not both reach the page" : Math.round(gap) + " ms apart"
+                            + (gap < 40 || gap > DOUBLE_TAP_LIMIT_MS ? " (outside 40.." + DOUBLE_TAP_LIMIT_MS + " ms)" : ""));
+                }
+            }
+        } finally {
+            page.offRequest(count);
+            try {
+                page.evaluate("() => { const w = window.__tkTaps; if (w) { w.stop(); w.observer.disconnect(); } }");
+            } catch (RuntimeException ignored) {
+                // the page is gone (a reload)
             }
         }
-        throw new AssertionError("double tap: 3 times the taps came " + gap + " ms or more apart (limit "
-                + DOUBLE_TAP_LIMIT_MS + " ms): the page is too busy for a double tap on " + target);
+        if (why.isEmpty()) {
+            watchPause(page);
+            return;
+        }
+        throw new AssertionError("double tap: 3 attempts, the last: " + why + ", on " + target);
+    }
+
+    /** The gap of the last double tap: first pointer up to second pointer down, by the browser's time stamps. */
+    @SuppressWarnings("unchecked")
+    private static double tapGap(Page page) {
+        java.util.Map<String, Object> t = (java.util.Map<String, Object>) page.evaluate(
+                "() => ({downs: window.__tkTaps.downs, ups: window.__tkTaps.ups})");
+        List<Number> downs = (List<Number>) t.get("downs");
+        List<Number> ups = (List<Number>) t.get("ups");
+        if (downs.size() < 2 || ups.isEmpty()) return Double.MAX_VALUE; // a tap did not reach the page
+        return downs.get(1).doubleValue() - ups.get(0).doubleValue();
     }
 
     /** In a headed run: pause so a person can follow (see UiTestConfig.watchDelayMs). */
@@ -154,9 +246,21 @@ public final class FlutterUi {
             var at = anchor.boundingBox();
             double x = at != null ? at.x + at.width / 2 : size.width / 2.0;
             page.mouse().move(x, size.height / 2.0);
-            page.mouse().wheel(0, below ? 150 : -150);
-            page.waitForTimeout(200);
+            wheel(page, below ? 150 : -150);
         }
+    }
+
+    /**
+     * Turns the mouse wheel and waits for the frames that draw the scrolled
+     * view: Flutter moves a scroll view on the wheel event itself (no
+     * animation) and builds and lays out what comes into the window in its
+     * next frame, so the frames after the event show the new position
+     * (TK6: frames, not a fixed pause, so a busy machine only makes it
+     * slower).
+     */
+    static void wheel(Page page, double dy) {
+        page.mouse().wheel(0, dy);
+        nextFrames(page);
     }
 
     /**
@@ -179,8 +283,7 @@ public final class FlutterUi {
         var size = page.viewportSize();
         for (int i = 0; i < 40 && node.count() == 0 && size != null; i++) {
             page.mouse().move(100, size.height / 2.0);
-            page.mouse().wheel(0, i < 20 ? 300 : -300);
-            page.waitForTimeout(200);
+            wheel(page, i < 20 ? 300 : -300);
         }
         node.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
         return node;
@@ -198,8 +301,7 @@ public final class FlutterUi {
             boolean above = box.y < 110; // under the app bar and the tabs
             if (!below && !above) return;
             page.mouse().move(box.x + Math.min(box.width / 2, 60), size.height / 2.0);
-            page.mouse().wheel(0, below ? 150 : -150);
-            page.waitForTimeout(200);
+            wheel(page, below ? 150 : -150);
         }
     }
 
@@ -222,8 +324,32 @@ public final class FlutterUi {
     public static void focusInput(Page page, Locator element) {
         Locator input = element.locator("input, textarea").first();
         input.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
-        click(input);
-        page.waitForTimeout(100);
+        com.microsoft.playwright.ElementHandle target = input.elementHandle();
+        focusMoved(page, target, () -> click(input));
+    }
+
+    /**
+     * Runs {@code click} (a click into a text input) and waits until the
+     * keyboard focus is in a text input: the clicked one, or another than
+     * before (Flutter can move the focus to its own editing element), at
+     * most 2 s; then for the frames in which Flutter starts editing (its
+     * focus change and the text connection follow the tap in its next
+     * frame). Without that, keys typed at once could still reach the field
+     * that had the focus before. {@code target} may be null (a text box
+     * that is not in the semantics tree, e.g. in the time dialog).
+     */
+    static void focusMoved(Page page, com.microsoft.playwright.ElementHandle target, Runnable click) {
+        page.evaluate("() => { window.__tkFocusBefore = document.activeElement; }");
+        click.run();
+        try {
+            page.waitForFunction("t => { const a = document.activeElement;"
+                    + " if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA')) return false;"
+                    + " return a === t || a !== window.__tkFocusBefore; }",
+                    target, new Page.WaitForFunctionOptions().setTimeout(2000));
+        } catch (com.microsoft.playwright.TimeoutError ignored) {
+            // the caller's next wait reports what the screen shows
+        }
+        nextFrames(page);
     }
 
     /**
@@ -313,7 +439,7 @@ public final class FlutterUi {
      */
     public static void openListByLabel(Page page, String label) {
         Locator node = page.getByText(label, new Page.GetByTextOptions().setExact(true)).first();
-        waitForGraphQl(page, "ViewData", () -> doubleTap(page, node));
+        waitForGraphQl(page, "ViewData", () -> doubleTap(page, node, "ViewData"));
     }
 
     /** The text input that has the keyboard focus: its test ID (nearest), text and cursor. */

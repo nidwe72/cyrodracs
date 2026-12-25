@@ -59,8 +59,15 @@ public final class Field {
         }
         if (hasInput()) {
             input().focus();
-            page.waitForTimeout(100); // Flutter syncs the value on focus
+            // Flutter fills the input's value in the frames after the focus
+            // (its focus change, then the text connection); an empty value
+            // is read once more after further frames
+            FlutterUi.nextFrames(page);
             String v = input().inputValue();
+            if (v.isEmpty()) {
+                FlutterUi.nextFrames(page);
+                v = input().inputValue();
+            }
             // A searchable select opens its list on focus: close it again
             if (page.getByTestId(id + ".search").count() > 0) {
                 page.keyboard().press("Escape");
@@ -167,7 +174,46 @@ public final class Field {
     private void menuClosed() {
         Locator items = page.getByRole(com.microsoft.playwright.options.AriaRole.MENUITEM);
         page.waitForCondition(() -> items.count() == 0);
-        page.waitForTimeout(350);
+        page.waitForTimeout(MENU_CLOSE_MS);
+        FlutterUi.nextFrames(page);
+    }
+
+    /**
+     * How long the list of a plain select (Flutter's DropdownButton) takes
+     * to close: its route's transition {@code _kDropdownMenuDuration}, 300
+     * ms. The menu items leave the semantics tree at its start; the end is
+     * not visible in the page, so it is waited for (a Flutter timing rule,
+     * kept as a pause), then for the frames that draw the closed list.
+     */
+    static final int MENU_CLOSE_MS = 300;
+
+    /**
+     * After a searchable select loses the focus, EntityRefFilterInput
+     * closes its list and resets its text to the committed choice 150 ms
+     * later ({@code _onFocusChange}). The list is already gone after a
+     * choice (Enter); the reset is waited for (a timer of the app, kept as a
+     * pause), then for the frames that draw it.
+     */
+    static final int SEARCH_LIST_CLOSE_MS = 150;
+
+    /**
+     * Waits until the open menu of a plain select shows at least
+     * {@code atLeast} items and every item has its label: Flutter can put
+     * the items into the page a frame before their texts (an empty option
+     * list was read once, BCP4); returns the labels.
+     */
+    @SuppressWarnings("unchecked")
+    private List<String> menuLabels(int atLeast) {
+        List<String>[] labels = new List[1];
+        page.waitForCondition(() -> {
+            List<String> l = (List<String>) page.evaluate("() => Array.from(document.querySelectorAll("
+                    + "'flt-semantics[role=\"menuitem\"]')).map(e => {"
+                    + " const t = (e.textContent || '').trim() || (e.getAttribute('aria-label') || '').trim();"
+                    + " return t.split('\\n')[0].trim(); })");
+            labels[0] = l;
+            return l.size() >= atLeast && l.stream().noneMatch(String::isEmpty);
+        });
+        return labels[0];
     }
 
     /**
@@ -213,12 +259,12 @@ public final class Field {
         }
         FlutterUi.click(root);
         Locator items = page.getByRole(com.microsoft.playwright.options.AriaRole.MENUITEM);
-        page.waitForCondition(() -> items.count() >= 2);
-        if (!"(none)".equals(FlutterUi.text(items.first()))) {
-            throw new AssertionError(id + ": the option list does not start with (none): " + items.allTextContents());
+        List<String> labels = menuLabels(2);
+        if (!"(none)".equals(labels.get(0))) {
+            throw new AssertionError(id + ": the option list does not start with (none): " + labels);
         }
         Locator first = items.nth(1);
-        String text = FlutterUi.text(first);
+        String text = labels.get(1);
         FlutterUi.click(first);
         menuClosed();
         return text;
@@ -227,14 +273,15 @@ public final class Field {
     private String chooseFirstBySearch(Locator search) {
         // Focus opens the list and searches with the empty term at once
         FlutterUi.waitForGraphQlContaining(page, "Candidates", () -> FlutterUi.focusInput(page, search));
+        FlutterUi.nextFrames(page); // the list draws the answer
         Locator options = page.getByTestId(id + ".option");
-        page.waitForCondition(() -> options.count() > 0);
+        // the first candidate with its label (the row can come a frame before its text)
+        page.waitForCondition(() -> options.count() > 0 && !options.first().textContent().isBlank());
         String text = options.first().textContent().strip();
         page.keyboard().press("Enter"); // the first candidate is highlighted
         Locator input = search.locator("input").first();
         page.waitForCondition(() -> text.equals(input.inputValue()));
-        page.waitForCondition(() -> page.getByTestId(id + ".option").count() == 0);
-        page.waitForTimeout(200); // see chooseBySearch: the list closes 150 ms after the focus leaves
+        searchListClosed(input, text);
         return text;
     }
 
@@ -485,8 +532,7 @@ public final class Field {
     }
 
     private void typeAt(double x, double y, String text) {
-        page.mouse().click(x, y);
-        page.waitForTimeout(150);
+        FlutterUi.focusMoved(page, null, () -> page.mouse().click(x, y));
         FlutterUi.replaceText(page, text);
     }
 
@@ -546,9 +592,7 @@ public final class Field {
         page.waitForCondition(() -> valueLines() >= 2);
         FlutterUi.click(root);
         Locator items = page.getByRole(com.microsoft.playwright.options.AriaRole.MENUITEM);
-        page.waitForCondition(() -> items.count() >= 1);
-        List<String> out = new java.util.ArrayList<>();
-        for (int i = 0; i < items.count(); i++) out.add(FlutterUi.text(items.nth(i)));
+        List<String> out = menuLabels(1);
         page.keyboard().press("Escape");
         page.waitForCondition(() -> items.count() == 0);
         return out.stream().filter(t -> !"(none)".equals(t)).toList();
@@ -574,7 +618,7 @@ public final class Field {
         // on a row that is replaced a moment later
         String term = "\"term\":\"" + searchTerm.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
         FlutterUi.waitForGraphQlContaining(page, term, () -> FlutterUi.replaceText(page, searchTerm));
-        page.waitForTimeout(100); // Flutter renders the new list
+        FlutterUi.nextFrames(page); // Flutter draws the new list
         // Choose with the keyboard (arrow keys, Enter) like a keyboard user.
         // A click on the option's semantics node gives the browser focus back
         // to the text field, which then opens its list again (web only;
@@ -592,9 +636,20 @@ public final class Field {
         page.keyboard().press("Enter");
         Locator input = search.locator("input").first();
         page.waitForCondition(() -> optionText.equals(input.inputValue()));
-        // The field closes its list 150 ms after it loses the focus
-        // (EntityRefFilterInput); a click before that may land in the list
+        searchListClosed(input, optionText);
+    }
+
+    /**
+     * After a choice in a searchable select: waits until its list is gone,
+     * then past the reset 150 ms after the focus left
+     * ({@link #SEARCH_LIST_CLOSE_MS}), until its frames are drawn and the
+     * field still shows the choice (a click before that may land in the
+     * list, and the reset could still change the text).
+     */
+    private void searchListClosed(Locator input, String choice) {
         page.waitForCondition(() -> page.getByTestId(id + ".option").count() == 0);
-        page.waitForTimeout(200);
+        page.waitForTimeout(SEARCH_LIST_CLOSE_MS);
+        FlutterUi.nextFrames(page);
+        page.waitForCondition(() -> choice.equals(input.inputValue()));
     }
 }

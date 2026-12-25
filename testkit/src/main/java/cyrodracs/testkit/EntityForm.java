@@ -82,8 +82,11 @@ public final class EntityForm {
         try {
             Locator save = saveButton();
             FlutterUi.waitForGraphQl(page, "CheckDataForm", () -> FlutterUi.click(save));
+            // A save would be sent right where the check's answer arrives (the
+            // form saves when the awaited check gave no message): after the
+            // frames that draw the answer its request would have been seen
             FlutterUi.nextFrames(page);
-            page.waitForTimeout(200);
+            FlutterUi.nextFrames(page);
             if (!saves.isEmpty()) throw new AssertionError(form + ": saved although the check gave a message: " + saves);
         } finally {
             page.offRequest(watch);
@@ -141,10 +144,16 @@ public final class EntityForm {
         for (int i = 0; i < 30; i++) {
             var box = save.boundingBox();
             if (box == null || box.y + box.height <= size.height) break;
-            if (box.y == last) break;
+            if (box.y == last) {
+                // stopped moving: the form's end, unless the last turn is
+                // not drawn yet (a busy machine); one more look after frames
+                FlutterUi.nextFrames(page);
+                box = save.boundingBox();
+                if (box == null || box.y == last) break;
+                if (box.y + box.height <= size.height) break;
+            }
             last = box.y;
-            page.mouse().wheel(0, 800);
-            page.waitForTimeout(150);
+            FlutterUi.wheel(page, 800);
         }
         return save;
     }
