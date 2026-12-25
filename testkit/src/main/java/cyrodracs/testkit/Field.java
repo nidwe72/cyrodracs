@@ -113,8 +113,56 @@ public final class Field {
     /** Replaces the text of a text field. */
     public void fill(String text) {
         if (!hasInput()) throw new AssertionError("field has no text input: " + root);
-        FlutterUi.focusInput(page, root);
+        focusOwnInput();
         FlutterUi.replaceText(page, text);
+    }
+
+    /**
+     * Clicks into this field's text input and checks by effect that the focus arrived there (TK6a): no
+     * menu opened, the focus is in a text input, and that input is not another field's. Under load a
+     * click right after a select's menu closed can land on a neighbouring field (BCP7: the click into a
+     * year field opened the select above it), and typing would then go nowhere. On a miss an opened
+     * menu is closed (Escape and its closing animation), the field is wheeled into the window and the
+     * click is repeated, at most {@link #FOCUS_ATTEMPTS} times; then the test stops with where the
+     * focus went instead of a later timeout.
+     */
+    private void focusOwnInput() {
+        String miss = null;
+        for (int attempt = 1; attempt <= FOCUS_ATTEMPTS; attempt++) {
+            FlutterUi.focusInput(page, attempt == 1 || form == null ? root : shown());
+            miss = focusMiss();
+            if (miss == null) return;
+            closeStrayMenu();
+        }
+        throw new AssertionError("field " + id + ": the click did not reach its text input in "
+                + FOCUS_ATTEMPTS + " tries; " + miss);
+    }
+
+    static final int FOCUS_ATTEMPTS = 3;
+
+    /** Why the focus is not in this field's input, or null when it is (or in Flutter's own editing element). */
+    private String focusMiss() {
+        Object miss = page.evaluate("r => { const items = [...document.querySelectorAll(\"[role='menuitem']\")];"
+                + " if (items.length) return 'a menu opened (' + items.slice(0, 4)"
+                + ".map(e => (e.textContent || e.getAttribute('aria-label') || '').trim()).join(' | ') + ')';"
+                + " const a = document.activeElement;"
+                + " if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA'))"
+                + " return 'the focus is on ' + (a ? a.tagName.toLowerCase() : 'nothing');"
+                + " if (r && r.contains(a)) return null;"
+                + " const f = a.closest('[flt-semantics-identifier^=\"field.\"]');"
+                + " return f ? 'the focus went to ' + f.getAttribute('flt-semantics-identifier') : null; }",
+                root.elementHandle());
+        return miss == null ? null : miss.toString();
+    }
+
+    /** After a missed click: closes a menu it opened, else waits for the frames of the focus change. */
+    private void closeStrayMenu() {
+        if (page.getByRole(com.microsoft.playwright.options.AriaRole.MENUITEM).count() > 0) {
+            page.keyboard().press("Escape");
+            menuClosed();
+        } else {
+            FlutterUi.nextFrames(page);
+        }
     }
 
     /**
