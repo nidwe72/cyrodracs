@@ -26,8 +26,9 @@ import java.util.stream.Collectors;
  * is missing or of the wrong type, references to elements that do not
  * exist, data bindings and column keys that name no attribute, views
  * without a type, and list views whose provider filters by expression
- * (list views ignore expression filters), and unique rules of an entity
- * that the save check cannot map (UNIQUE_RULE_UNMAPPED).
+ * (list views ignore expression filters), unique rules of an entity
+ * that the save check cannot map (UNIQUE_RULE_UNMAPPED), and provider or
+ * renderer codes with the reserved prefix {@code cy:} (RESERVED_PREFIX).
  */
 @Service
 public class ConfigIntegrityChecker {
@@ -128,6 +129,7 @@ public class ConfigIntegrityChecker {
     // ── References and bindings ──────────────────────────────────────
 
     private void checkReferences(AppConfig config, List<ConfigIssue> issues) {
+        reservedCodes(config, issues);
         for (DataForm form : config.getDataForms().values()) {
             // A form whose fields are all read-only cannot change anything (F1)
             boolean anyEditable = form.getElements().values().stream()
@@ -275,6 +277,29 @@ public class ConfigIntegrityChecker {
     }
 
     /** True when the provider filters by an expression (directly or in a filter node). */
+    /**
+     * Provider and renderer codes with the prefix of the framework's
+     * built-in lists (`widgetLibrary.md` WG5.3, {@link BuiltInLists}): the
+     * generic list query answers such a name with the built-in list, so the
+     * application's provider or renderer cannot be asked by name.
+     */
+    private static void reservedCodes(AppConfig config, List<ConfigIssue> issues) {
+        for (EntityProvider provider : config.getEntityProviders().values()) {
+            if (BuiltInLists.isReserved(provider.getCode())) {
+                issues.add(ConfigIssue.warning("RESERVED_PREFIX", provider.getId(), "Entity provider '"
+                        + provider.getCode() + "' starts with '" + BuiltInLists.PREFIX
+                        + "', the prefix of the framework's built-in lists; rename it"));
+            }
+        }
+        for (EntityRenderer renderer : config.getEntityRenderers().values()) {
+            if (BuiltInLists.isReserved(renderer.getCode())) {
+                issues.add(ConfigIssue.warning("RESERVED_PREFIX", renderer.getId(), "Entity renderer '"
+                        + renderer.getCode() + "' starts with '" + BuiltInLists.PREFIX
+                        + "', the prefix of the framework's built-in lists; rename it"));
+            }
+        }
+    }
+
     public static boolean usesExpression(EntityProvider provider) {
         return provider.getFilterInjectableRef() != null || hasExpression(provider.getFilter());
     }

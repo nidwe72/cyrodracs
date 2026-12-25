@@ -4,27 +4,33 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 import sciens.cyrodracs.appconfig.BindingProposalResponse;
-import sciens.cyrodracs.appconfig.EntityOption;
+import sciens.cyrodracs.appconfig.ProviderListPage;
 import sciens.cyrodracs.appconfig.service.DataBindingService;
-import sciens.cyrodracs.appconfig.service.EntitySelectService;
+import sciens.cyrodracs.appconfig.service.ProviderListService;
 
-import java.util.List;
+import java.util.Map;
 
 @Controller
 public class EntityQueryController {
 
-    private final EntitySelectService entitySelectService;
+    private final ProviderListService providerLists;
     private final DataBindingService dataBindingService;
 
-    public EntityQueryController(EntitySelectService entitySelectService,
+    public EntityQueryController(ProviderListService providerLists,
                                   DataBindingService dataBindingService) {
-        this.entitySelectService = entitySelectService;
+        this.providerLists = providerLists;
         this.dataBindingService = dataBindingService;
     }
 
+    /**
+     * The generic list query (`widgetLibrary.md` WG5.2): a list asked by
+     * provider and renderer code, with search and page. A refused list
+     * (unknown name, renderer that does not fit, …) is a BAD_REQUEST error.
+     */
     @QueryMapping
-    public List<EntityOption> entitySelectOptions(@Argument String provider, @Argument String renderer) {
-        return entitySelectService.getOptions(provider, renderer);
+    public ProviderListPage providerList(@Argument Map<String, Object> input) {
+        return providerLists.list((String) input.get("provider"), (String) input.get("renderer"),
+                (String) input.get("search"), (Integer) input.get("page"), (Integer) input.get("size"));
     }
 
     /** An unknown entity type name is answered with a BAD_REQUEST error naming it (S2c). */

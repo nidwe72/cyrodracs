@@ -43,6 +43,8 @@ public class GraphQLSchemaConfig {
         gen.addType(EnumValuesResult.class);
         gen.addType(EntityOption.class);
         gen.addType(EntitySelectCandidates.class);
+        gen.addType(ProviderListItem.class);
+        gen.addType(ProviderListPage.class);
         gen.addType(ElementState.class);
         gen.addType(BindingProposalResponse.class);
         gen.addType(BindingCompletion.class);
@@ -93,7 +95,7 @@ public class GraphQLSchemaConfig {
                 evaluateDataForm(input: EvaluateInput!): EvaluateResult
                 checkDataForm(input: DataFormDataInput!): [ValidityResult!]!
                 bindingProposals(entityType: String!, prefix: String): BindingProposalResponse
-                entitySelectOptions(provider: String!, renderer: String!): [EntityOption]
+                providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
                          userFilter: FilterNodeInput, userSort: [SortFieldInput!]): PagedResult
@@ -141,6 +143,16 @@ public class GraphQLSchemaConfig {
                 entityId: Int
                 formState: [MapEntryInput!]
                 term: String
+                size: Int
+            }
+            # widgetLibrary.md WG5.2: a list asked by name (provider and
+            # renderer codes, never template text), search over the whole
+            # table, page from 0, size capped by the server
+            input ProviderListInput {
+                provider: String!
+                renderer: String!
+                search: String
+                page: Int
                 size: Int
             }
             input GridDataInput {

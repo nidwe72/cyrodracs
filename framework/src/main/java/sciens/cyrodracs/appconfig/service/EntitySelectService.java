@@ -46,11 +46,6 @@ public class EntitySelectService {
         this.editorEntityBuilder = editorEntityBuilder;
     }
 
-    @Transactional(readOnly = true)
-    public List<EntityOption> getOptions(String providerCode, String rendererCode) {
-        return getOptions(providerCode, rendererCode, null, null, null);
-    }
-
     /**
      * Up to this many candidates a reference field lists them all; above it
      * the field is searchable (`filteredEntitySelect.md` F9.1: one constant,
