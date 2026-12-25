@@ -1,0 +1,33 @@
+{
+  "about": "The template subset shared by the server's LabelRenderer (Java, JMustache) and the core's renderTemplate (Dart): widgetLibrary.md WG4.6. Two identical copies: cyrodracs_frontend/test/core/template_cases.json and cyrodracs/framework/src/test/resources/widgets/template_cases.json; the Dart test checks they are the same.",
+  "cases": [
+    {"name": "plain text", "template": "no tags", "data": {}, "expected": "no tags"},
+    {"name": "placeholder", "template": "{{name}}", "data": {"name": "Zeiss"}, "expected": "Zeiss"},
+    {"name": "placeholders with a separator", "template": "{{key}} · {{words}}", "data": {"key": "app.save", "words": "Save"}, "expected": "app.save · Save"},
+    {"name": "no HTML escaping", "template": "{{name}} <1>", "data": {"name": "Bausch & Lomb's"}, "expected": "Bausch & Lomb's <1>"},
+    {"name": "spaces inside the tag", "template": "{{ name }}", "data": {"name": "Zeiss"}, "expected": "Zeiss"},
+    {"name": "a number", "template": "{{year}}", "data": {"year": 1846}, "expected": "1846"},
+    {"name": "a decimal", "template": "{{f}}", "data": {"f": 2.8}, "expected": "2.8"},
+    {"name": "a yes/no value", "template": "{{listed}}", "data": {"listed": true}, "expected": "true"},
+    {"name": "null renders empty", "template": "[{{name}}]", "data": {"name": null}, "expected": "[]"},
+    {"name": "dotted path", "template": "{{producer.name}}", "data": {"producer": {"name": "Nikon"}}, "expected": "Nikon"},
+    {"name": "dotted path three deep", "template": "{{series.organiser.name}}", "data": {"series": {"organiser": {"name": "Club"}}}, "expected": "Club"},
+    {"name": "dotted path behind an empty reference", "template": "{{name}} ({{parent.name}})", "data": {"name": "Alone", "parent": null}, "expected": "Alone ()"},
+    {"name": "section over true", "template": "{{name}}{{#listed}} ★{{/listed}}", "data": {"name": "Zeiss", "listed": true}, "expected": "Zeiss ★"},
+    {"name": "section over false", "template": "{{name}}{{#listed}} ★{{/listed}}", "data": {"name": "Zeiss", "listed": false}, "expected": "Zeiss"},
+    {"name": "section over null", "template": "a{{#parent}}({{name}}){{/parent}}b", "data": {"parent": null}, "expected": "ab"},
+    {"name": "section over an object", "template": "{{#parent}}{{name}}{{/parent}}", "data": {"parent": {"name": "Group"}}, "expected": "Group"},
+    {"name": "dotted section", "template": "{{#parent.listed}}★{{/parent.listed}}", "data": {"parent": {"listed": true}}, "expected": "★"},
+    {"name": "section over a list", "template": "{{#items}}[{{name}}]{{/items}}", "data": {"items": [{"name": "a"}, {"name": "b"}]}, "expected": "[a][b]"},
+    {"name": "section over an empty list", "template": "x{{#items}}[{{name}}]{{/items}}y", "data": {"items": []}, "expected": "xy"},
+    {"name": "the current item", "template": "{{#tags}}{{.}};{{/tags}}", "data": {"tags": ["x", "y"]}, "expected": "x;y;"},
+    {"name": "outer name inside a section", "template": "{{#items}}{{prefix}}{{name}} {{/items}}", "data": {"prefix": "#", "items": [{"name": "a"}, {"name": "b"}]}, "expected": "#a #b "},
+    {"name": "inverted section over null", "template": "{{name}}{{^parent}} (no parent){{/parent}}", "data": {"name": "Alone", "parent": null}, "expected": "Alone (no parent)"},
+    {"name": "inverted section over false", "template": "{{^listed}}not listed{{/listed}}", "data": {"listed": false}, "expected": "not listed"},
+    {"name": "inverted section over an empty list", "template": "{{^items}}none{{/items}}", "data": {"items": []}, "expected": "none"},
+    {"name": "inverted section over a value", "template": "{{^parent}}none{{/parent}}", "data": {"parent": {"name": "G"}}, "expected": ""},
+    {"name": "section over empty text shows (as in JMustache)", "template": "{{#s}}yes{{/s}}", "data": {"s": ""}, "expected": "yes"},
+    {"name": "a comment", "template": "a{{! note }}b", "data": {}, "expected": "ab"},
+    {"name": "nested sections", "template": "{{#a}}{{#b}}{{c}}{{/b}}{{/a}}", "data": {"a": {"b": {"c": "deep"}}}, "expected": "deep"}
+  ]
+}
