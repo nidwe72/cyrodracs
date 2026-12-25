@@ -140,18 +140,23 @@ public final class Field {
 
     static final int FOCUS_ATTEMPTS = 3;
 
-    /** Why the focus is not in this field's input, or null when it is (or in Flutter's own editing element). */
+    /**
+     * Why the focus is not in this field's input, or null when it is (or in Flutter's own editing
+     * element). Looks the field up by its ID in the page and never waits for it: an opened menu hides
+     * the form, and a wait for the field would only time out (BCP7 run 4).
+     */
     private String focusMiss() {
-        Object miss = page.evaluate("r => { const items = [...document.querySelectorAll(\"[role='menuitem']\")];"
+        Object miss = page.evaluate("id => { const items = [...document.querySelectorAll(\"[role='menuitem']\")];"
                 + " if (items.length) return 'a menu opened (' + items.slice(0, 4)"
                 + ".map(e => (e.textContent || e.getAttribute('aria-label') || '').trim()).join(' | ') + ')';"
                 + " const a = document.activeElement;"
                 + " if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA'))"
                 + " return 'the focus is on ' + (a ? a.tagName.toLowerCase() : 'nothing');"
+                + " const r = document.querySelector('[flt-semantics-identifier=\"' + id + '\"]');"
                 + " if (r && r.contains(a)) return null;"
                 + " const f = a.closest('[flt-semantics-identifier^=\"field.\"]');"
                 + " return f ? 'the focus went to ' + f.getAttribute('flt-semantics-identifier') : null; }",
-                root.elementHandle());
+                id);
         return miss == null ? null : miss.toString();
     }
 
