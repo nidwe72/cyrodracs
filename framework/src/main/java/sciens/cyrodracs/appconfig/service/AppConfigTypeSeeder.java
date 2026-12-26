@@ -46,6 +46,11 @@ public class AppConfigTypeSeeder {
         ensureType("DataBinding", dataFormElementType, "dataBinding", false, false,
                 "java.lang.String");
 
+        // Display elements (ALERT, BADGE, ...): the colour role (widgetLibrary.md
+        // WG8.1, phase WB6); type also in migration V0068
+        ensureType("DisplayTone", dataFormElementType, "tone", false, true,
+                "sciens.cyrodracs.appconfig.DisplayTone");
+
         // GRID: the form a row opens in, and whether "+" is shown (G9c)
         ensureType("GridDataFormRef", dataFormElementType, "dataFormRef", false, false,
                 "java.lang.String");

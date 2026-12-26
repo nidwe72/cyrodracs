@@ -32,11 +32,20 @@ public final class ScreenConfig {
      * A DataFormElement. {@code options}: the values a SELECT or RADIO_GROUP
      * bound to an enum offers (the enum's constants, from the server).
      */
+    /** The display element types (widgetLibrary.md WG8.1, phase WB6). */
+    public static final java.util.Set<String> DISPLAY_TYPES = java.util.Set.of("ALERT", "BADGE", "CHIP", "CARD",
+            "STATUS_DOT");
+
     public record Element(String code, String type, String dataBinding, boolean mandatory,
                           boolean editable, boolean allowAdd, String dataFormRef,
                           String parentReference, boolean hasVisibilityRule,
                           boolean hasEditabilityRule, List<Column> columns, List<String> options) {
         public boolean isGrid() { return "GRID".equals(type); }
+        /**
+         * A display element (ALERT, BADGE, CHIP, CARD, STATUS_DOT; widgetLibrary.md WG8.1): shows its
+         * value, never written, so the walk-through neither fills it nor expects it unlocked.
+         */
+        public boolean isDisplay() { return DISPLAY_TYPES.contains(type); }
         /** A read-only table: a GRID that is not editable shows no "+", edit or delete (gridElement.md G9.8.4). */
         public boolean readOnly() { return isGrid() && !editable; }
         /** Bound to an attribute of the form's own entity (no dot), so the user is meant to set it. */

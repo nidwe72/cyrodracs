@@ -151,7 +151,7 @@ class ProviderListServiceTest {
         assertEquals(Arrays.stream(FilterOperator.values()).map(Enum::name).toList(),
                 operators.getItems().stream().map(ProviderListItem::getCode).toList());
         assertFalse(operators.isFormFiltered());
-        assertEquals(8, BuiltInLists.ENUMS.size());
+        assertEquals(9, BuiltInLists.ENUMS.size());
 
         var unknownEnum = assertThrows(ProviderListRefusedException.class,
                 () -> service.list("cy:enumValues:Person", "code", null, null, null));

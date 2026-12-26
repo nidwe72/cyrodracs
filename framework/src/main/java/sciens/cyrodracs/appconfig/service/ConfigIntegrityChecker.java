@@ -29,7 +29,9 @@ import java.util.stream.Collectors;
  * (list views ignore expression filters), unique rules of an entity
  * that the save check cannot map (UNIQUE_RULE_UNMAPPED), provider or
  * renderer codes with the reserved prefix {@code cy:} and form codes with
- * the prefix {@code cyConfig_} of the editor's coded forms (RESERVED_PREFIX).
+ * the prefix {@code cyConfig_} of the editor's coded forms (RESERVED_PREFIX),
+ * display elements made editable (DISPLAY_EDITABLE) and tones on other
+ * elements (TONE_WITHOUT_DISPLAY).
  */
 @Service
 public class ConfigIntegrityChecker {
@@ -174,6 +176,7 @@ public class ConfigIntegrityChecker {
                     ref(issues, el.getId(), where, "validity expression", ref, config.getExpressions());
                     booleanExpression(issues, el.getId(), where, "validity expression", ref, config);
                 }
+                displayElement(issues, where, el);
                 // Context bindings of a table fill fields of its row form (G9.6)
                 DataForm rowForm = el.getDataFormRef() == null ? null : config.getDataForms().get(el.getDataFormRef());
                 for (ContextBinding binding : el.getContextBindings()) {
@@ -393,6 +396,28 @@ public class ConfigIntegrityChecker {
             }
         }
         return null;
+    }
+
+    /**
+     * Display elements (ALERT, BADGE, CHIP, CARD, STATUS_DOT;
+     * `widgetLibrary.md` WG8.1) show their value and are never written: an
+     * Editable true or an editability rule on one does nothing
+     * (DISPLAY_EDITABLE). A tone on any other element does nothing either
+     * (TONE_WITHOUT_DISPLAY). Both warnings, like every check here.
+     */
+    static void displayElement(List<ConfigIssue> issues, String where, DataFormElement el) {
+        boolean display = el.getType() != null && el.getType().display();
+        if (display && (el.isEditable() || el.getEditabilityRule() != null)) {
+            Long node = el.getEditabilityRule() != null ? el.getEditabilityRule().getId()
+                    : el.getEditableNodeId() != null ? el.getEditableNodeId() : el.getId();
+            issues.add(ConfigIssue.warning("DISPLAY_EDITABLE", node, where + ": a " + el.getType()
+                    + " only shows its value; its editability does nothing, set Editable to false"));
+        }
+        if (!display && el.getTone() != null) {
+            issues.add(ConfigIssue.warning("TONE_WITHOUT_DISPLAY", el.getToneNodeId() != null ? el.getToneNodeId()
+                    : el.getId(), where + ": the tone " + el.getTone() + " is used by display elements only"
+                    + " (ALERT, BADGE, CHIP, CARD, STATUS_DOT); remove it"));
+        }
     }
 
     /**

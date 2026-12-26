@@ -248,7 +248,7 @@ public final class WalkThrough {
         String id = TestIds.field(form.code(), e.code());
         assertEquals(0, page.getByTestId(id + ".brokenBinding").count(), id + ": broken data binding");
         assertEquals(0, page.getByTestId(id + ".unknownType").count(), id + ": unknown element type");
-        if (e.isGrid() || !e.hasOwnBinding() || !e.editable() || e.hasEditabilityRule()) return;
+        if (e.isGrid() || e.isDisplay() || !e.hasOwnBinding() || !e.editable() || e.hasEditabilityRule()) return;
         outcome.check("locked:" + form.code() + "." + e.code(), editor.field(e.code()).isLocked(),
                 "the field is locked although it is bound to the form's own attribute " + e.dataBinding());
     }
@@ -286,7 +286,7 @@ public final class WalkThrough {
             filled = false;
             for (Element e : form.elements()) {
                 if (done.contains(e.code())) continue;
-                if (e.isGrid() || !e.editable() || skip.contains(e.code())) continue;
+                if (e.isGrid() || e.isDisplay() || !e.editable() || skip.contains(e.code())) continue;
                 if (!e.mandatory() && !values.hasHint(form.code(), e.code()) && e.options().isEmpty()) continue;
                 if (e.hasVisibilityRule() && !shown(form, e)) continue;
                 done.add(e.code());

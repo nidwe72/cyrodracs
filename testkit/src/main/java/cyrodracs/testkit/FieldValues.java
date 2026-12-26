@@ -15,7 +15,7 @@ import java.util.Map;
  * a year picker the current year (typed),
  * choice fields (SELECT, ENTITY_SELECT, searchable selects, RADIO_GROUP)
  * their first option (for a SELECT or RADIO_GROUP bound to an enum: its
- * first constant), check boxes untouched. A type without a default
+ * first constant), check boxes and display elements untouched. A type without a default
  * fails, so a new element type is noticed here.
  */
 public final class FieldValues {
@@ -77,6 +77,9 @@ public final class FieldValues {
             }
             case "CHECKBOX", "TOGGLE" -> {
                 return null; // always has a value (false)
+            }
+            case "ALERT", "BADGE", "CHIP", "CARD", "STATUS_DOT" -> {
+                return null; // display elements show their value, nothing to enter (widgetLibrary.md WG8.1)
             }
             default -> throw new UnsupportedOperationException("the walk-through has no value for element type "
                     + e.type() + " (" + form.code() + "." + e.code() + "): add one to FieldValues");

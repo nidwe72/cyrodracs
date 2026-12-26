@@ -2,6 +2,7 @@ package sciens.cyrodracs.appconfig.service;
 
 import sciens.cyrodracs.appconfig.ColumnFilterType;
 import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.DisplayTone;
 import sciens.cyrodracs.appconfig.ExpressionType;
 import sciens.cyrodracs.appconfig.FilterNodeType;
 import sciens.cyrodracs.appconfig.FilterOperator;
@@ -47,7 +48,7 @@ public final class BuiltInLists {
 
     /** The enums whose values {@code cy:enumValues:<Enum>} lists: fixed codes of the configuration. */
     static final Map<String, Class<? extends Enum<?>>> ENUMS = enums(
-            ColumnFilterType.class, DataFormElementType.class, ExpressionType.class, FilterNodeType.class,
+            ColumnFilterType.class, DataFormElementType.class, DisplayTone.class, ExpressionType.class, FilterNodeType.class,
             FilterOperator.class, InjectableBaseClass.class, SortDirection.class, ViewNodeType.class);
 
     private BuiltInLists() {}

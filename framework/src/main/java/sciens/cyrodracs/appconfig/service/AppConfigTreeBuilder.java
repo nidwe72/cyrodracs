@@ -6,6 +6,7 @@ import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.DisplayTone;
 import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
@@ -178,6 +179,10 @@ public class AppConfigTreeBuilder {
             if ("DataFormElementType".equals(childTypeCode) && child.getEnumValue() != null) {
                 element.setType(ctx.enumOf(DataFormElementType.class, child));
                 element.setTypeNodeId(child.getId());
+            } else if ("DisplayTone".equals(childTypeCode) && child.getEnumValue() != null) {
+                // the colour role of a display element (widgetLibrary.md WG8.1)
+                element.setTone(ctx.enumOf(DisplayTone.class, child));
+                element.setToneNodeId(child.getId());
             } else if ("GridDataFormRef".equals(childTypeCode)) {
                 element.setDataFormRef(child.getCode());
                 element.setDataFormRefNodeId(child.getId());

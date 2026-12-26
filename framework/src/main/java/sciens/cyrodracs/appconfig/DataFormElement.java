@@ -69,6 +69,12 @@ public class DataFormElement implements Coded {
     private List<String> options = new ArrayList<>();
     /** Decides editability per record instead of {@link #editable} (F1). */
     private EditabilityRule editabilityRule;
+    /**
+     * Display types only (ALERT, BADGE, CHIP, CARD, STATUS_DOT;
+     * `widgetLibrary.md` WG8.1): the colour role; null = NEUTRAL.
+     */
+    private DisplayTone tone;
+    private Long toneNodeId;
     /** Optional: decides whether the element's value is fine (FC1, `validity.md` VR1). */
     private ValidityRule validityRule;
 
@@ -132,10 +138,13 @@ public class DataFormElement implements Coded {
      * record, in the check before a save, so the element counts as
      * writable here. An editable dotted binding such as
      * {@code producer.company.foundedYear} writes through to the related record.
+     * A display element (ALERT, BADGE, CHIP, CARD, STATUS_DOT) is never written.
      * Not a getter on purpose: it is not part of the GraphQL schema.
      */
     public boolean canWrite() {
         if (type == DataFormElementType.GRID || bindingProblem != null) return false;
+        // A display element shows its value only (`widgetLibrary.md` WG8.1)
+        if (type != null && type.display()) return false;
         return editabilityRule != null ? true : editable;
     }
 
@@ -149,6 +158,11 @@ public class DataFormElement implements Coded {
     public boolean readOnlyGrid() {
         return type == DataFormElementType.GRID && !editable;
     }
+
+    public DisplayTone getTone() { return tone; }
+    public void setTone(DisplayTone tone) { this.tone = tone; }
+    public Long getToneNodeId() { return toneNodeId; }
+    public void setToneNodeId(Long toneNodeId) { this.toneNodeId = toneNodeId; }
 
     public String getBindingProblem() { return bindingProblem; }
     public void setBindingProblem(String bindingProblem) { this.bindingProblem = bindingProblem; }
