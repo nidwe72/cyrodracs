@@ -27,11 +27,19 @@ import java.util.stream.Collectors;
  * exist, data bindings and column keys that name no attribute, views
  * without a type, and list views whose provider filters by expression
  * (list views ignore expression filters), unique rules of an entity
- * that the save check cannot map (UNIQUE_RULE_UNMAPPED), and provider or
- * renderer codes with the reserved prefix {@code cy:} (RESERVED_PREFIX).
+ * that the save check cannot map (UNIQUE_RULE_UNMAPPED), provider or
+ * renderer codes with the reserved prefix {@code cy:} and form codes with
+ * the prefix {@code cyConfig_} of the editor's coded forms (RESERVED_PREFIX).
  */
 @Service
 public class ConfigIntegrityChecker {
+
+    /**
+     * The prefix of the config editor's coded forms (`widgetLibrary.md`
+     * WG6, in the web library, never stored): a configured form with it
+     * would share their test IDs.
+     */
+    public static final String CODED_FORM_PREFIX = "cyConfig_";
 
     private final AppConfigObjectRepository objectRepo;
     private final AppConfigTypeRepository typeRepo;
@@ -281,9 +289,18 @@ public class ConfigIntegrityChecker {
      * Provider and renderer codes with the prefix of the framework's
      * built-in lists (`widgetLibrary.md` WG5.3, {@link BuiltInLists}): the
      * generic list query answers such a name with the built-in list, so the
-     * application's provider or renderer cannot be asked by name.
+     * application's provider or renderer cannot be asked by name. Form
+     * codes with the prefix of the coded config forms (WG6,
+     * {@link #CODED_FORM_PREFIX}).
      */
-    private static void reservedCodes(AppConfig config, List<ConfigIssue> issues) {
+    static void reservedCodes(AppConfig config, List<ConfigIssue> issues) {
+        for (DataForm form : config.getDataForms().values()) {
+            if (form.getCode() != null && form.getCode().startsWith(CODED_FORM_PREFIX)) {
+                issues.add(ConfigIssue.warning("RESERVED_PREFIX", form.getId(), "Form '" + form.getCode()
+                        + "' starts with '" + CODED_FORM_PREFIX
+                        + "', the prefix of the config editor's coded forms; rename it"));
+            }
+        }
         for (EntityProvider provider : config.getEntityProviders().values()) {
             if (BuiltInLists.isReserved(provider.getCode())) {
                 issues.add(ConfigIssue.warning("RESERVED_PREFIX", provider.getId(), "Entity provider '"
