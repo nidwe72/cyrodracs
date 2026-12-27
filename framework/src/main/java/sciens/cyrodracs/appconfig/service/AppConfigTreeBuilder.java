@@ -27,6 +27,11 @@ import sciens.cyrodracs.appconfig.EditabilityRule;
 import sciens.cyrodracs.appconfig.ValidityRule;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
+import sciens.cyrodracs.metamodel.ConfigRows;
+import sciens.cyrodracs.metamodel.ConfigTreeLoader;
+import sciens.cyrodracs.metamodel.LoadedTree;
+import sciens.cyrodracs.metamodel.MetamodelRegistry;
+import sciens.cyrodracs.metamodel.ValueSet;
 
 import org.springframework.data.domain.Sort;
 import sciens.cyrodracs.appconfig.ConfigIssue;
@@ -43,9 +48,26 @@ public class AppConfigTreeBuilder {
     private final AppConfigObjectRepository objectRepo;
     private final EntityTypeRegistry entityTypes;
 
+    /**
+     * The metamodel's kinds (metamodel.md MM3); for now only the pilot
+     * (MM9), listed by hand until classpath scanning (MM11).
+     */
+    static final MetamodelRegistry METAMODEL = MetamodelRegistry.of(EntityRenderer.class, SortField.class);
+
+    /** The generic loader (MM6); the pilot is still loaded by {@link #buildEntityRenderer} in production. */
+    private final ConfigTreeLoader loader;
+
     public AppConfigTreeBuilder(AppConfigObjectRepository objectRepo, EntityTypeRegistry entityTypes) {
         this.objectRepo = objectRepo;
         this.entityTypes = entityTypes;
+        this.loader = new ConfigTreeLoader(METAMODEL, Map.of("entityType", new EntityTypeValueSet()));
+    }
+
+    /** The app's entity type names as the value set {@code entityType} (same issue as {@link BuildContext#entityTypeOf}). */
+    private final class EntityTypeValueSet implements ValueSet {
+        @Override public boolean contains(String value) { return entityTypes.contains(value); }
+        @Override public String issueCode() { return "UNKNOWN_ENTITY_TYPE"; }
+        @Override public String describe() { return "an entity type of " + entityTypes.modelPackage(); }
     }
 
     /** Builds the tree; problems are skipped (see {@link #build()} for them). */
@@ -373,6 +395,100 @@ public class AppConfigTreeBuilder {
         return renderer;
     }
 
+    /**
+     * The pilot loaded by the generic loader (metamodel.md MM9) from the same
+     * rows as {@link #buildEntityRenderer}; its issues go to the context.
+     * Not used in production yet: the acceptance test compares the two.
+     */
+    EntityRenderer loadEntityRendererGenerically(AppConfigObjectEntity entity, BuildContext ctx) {
+        LoadedTree<EntityRenderer> loaded = loader.load(EntityRenderer.class, entity, ctx.rows());
+        ctx.issues.addAll(loaded.issues());
+        return loaded.root();
+    }
+
+    /** One renderer loaded both ways, each with the issues of its own load. */
+    record RendererLoads(EntityRenderer handWritten, List<ConfigIssue> handWrittenIssues,
+                         EntityRenderer generic, List<ConfigIssue> genericIssues) {}
+
+    /**
+     * Every stored renderer loaded with {@link #buildEntityRenderer} and with
+     * the generic loader, each on a fresh context (acceptance test of MM9).
+     */
+    @Transactional(readOnly = true)
+    List<RendererLoads> loadEntityRenderersBothWays() {
+        List<AppConfigObjectEntity> all = objectRepo.findAll(Sort.by("id"));
+        Map<Long, List<AppConfigObjectEntity>> byParent = all.stream()
+                .filter(o -> o.getParentObjectId() != null)
+                .collect(Collectors.groupingBy(AppConfigObjectEntity::getParentObjectId,
+                        LinkedHashMap::new, Collectors.toList()));
+        List<RendererLoads> result = new ArrayList<>();
+        for (AppConfigObjectEntity row : all) {
+            if (row.getType() == null || !"EntityRenderer".equals(row.getType().getCode())) continue;
+            BuildContext handCtx = new BuildContext(entityTypes, byParent);
+            EntityRenderer hand = buildEntityRenderer(row, handCtx);
+            BuildContext genericCtx = new BuildContext(entityTypes, byParent);
+            EntityRenderer generic = loadEntityRendererGenerically(row, genericCtx);
+            result.add(new RendererLoads(hand, List.copyOf(handCtx.issues), generic, List.copyOf(genericCtx.issues)));
+        }
+        return result;
+    }
+
+    /**
+     * Public hook of the acceptance check (metamodel.md MM9, parley P63 A):
+     * one line per difference between the hand-written and the generic load
+     * of every stored renderer (fields compared one by one, node ids and
+     * issues included); empty when both agree. Apps call it from a guard
+     * test until {@link #buildEntityRenderer} is deleted, then it goes too.
+     */
+    @Transactional(readOnly = true)
+    public List<String> genericLoadDifferences() {
+        List<String> out = new ArrayList<>();
+        for (RendererLoads load : loadEntityRenderersBothWays()) {
+            String where = "renderer " + load.handWritten().getCode();
+            compareFields(load.handWritten(), load.generic(), where, out);
+            if (!load.handWrittenIssues().equals(load.genericIssues())) {
+                out.add(where + ": issues " + load.handWrittenIssues() + " vs " + load.genericIssues());
+            }
+        }
+        return out;
+    }
+
+    static void compareFields(Object expected, Object actual, String where, List<String> out) {
+        if (actual == null || expected.getClass() != actual.getClass()) {
+            out.add(where + ": " + expected + " vs " + actual);
+            return;
+        }
+        for (java.lang.reflect.Field f : expected.getClass().getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+            f.setAccessible(true);
+            Object e;
+            Object a;
+            try {
+                e = f.get(expected);
+                a = f.get(actual);
+            } catch (IllegalAccessException ex) {
+                out.add(where + "." + f.getName() + ": not readable");
+                continue;
+            }
+            String at = where + "." + f.getName();
+            if (e instanceof List<?> el && a instanceof List<?> al) {
+                if (el.size() != al.size()) {
+                    out.add(at + ": size " + el.size() + " vs " + al.size());
+                    continue;
+                }
+                for (int i = 0; i < el.size(); i++) {
+                    if (el.get(i) instanceof SortField) {
+                        compareFields(el.get(i), al.get(i), at + "[" + i + "]", out);
+                    } else if (!java.util.Objects.equals(el.get(i), al.get(i))) {
+                        out.add(at + "[" + i + "]: " + el.get(i) + " vs " + al.get(i));
+                    }
+                }
+            } else if (!java.util.Objects.equals(e, a)) {
+                out.add(at + ": " + e + " vs " + a);
+            }
+        }
+    }
+
     private ViewNode buildViewNode(AppConfigObjectEntity entity,
                                     BuildContext ctx) {
         ViewNode node = new ViewNode();
@@ -530,6 +646,14 @@ public class AppConfigTreeBuilder {
 
         List<AppConfigObjectEntity> childrenOf(Long parentId) {
             return childrenByParentId.getOrDefault(parentId, List.of());
+        }
+
+        /** The rows as the generic loader reads them; a row without type is reported here (MISSING_TYPE). */
+        ConfigRows rows() {
+            return new ConfigRows() {
+                @Override public List<AppConfigObjectEntity> childrenOf(Long parentId) { return BuildContext.this.childrenOf(parentId); }
+                @Override public String typeOf(AppConfigObjectEntity row) { return BuildContext.this.typeOf(row); }
+            };
         }
 
         /** The row's type code, or "" (reported once per row) when the type row is missing. */

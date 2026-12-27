@@ -1,0 +1,48 @@
+package sciens.cyrodracs.metamodel;
+
+import java.lang.reflect.Field;
+import java.util.List;
+
+/**
+ * A relation of a kind to child nodes, read from a {@link ConfigChildren} or
+ * {@link ConfigChild} field (metamodel.md MM3).
+ */
+public final class RelationDescriptor {
+
+    private final String name;
+    private final boolean multiple;
+    private final List<String> allowedKinds;
+    private final String typeCode;
+    private final String propertyPrefix;
+    private final Field field;
+
+    RelationDescriptor(String name, boolean multiple, List<String> allowedKinds,
+                       String typeCode, String propertyPrefix, Field field) {
+        this.name = name;
+        this.multiple = multiple;
+        this.allowedKinds = List.copyOf(allowedKinds);
+        this.typeCode = typeCode;
+        this.propertyPrefix = propertyPrefix;
+        this.field = field;
+    }
+
+    /** The field name, e.g. {@code sortFields}. */
+    public String name() { return name; }
+
+    /** An ordered list ({@link ConfigChildren}) rather than a single child ({@link ConfigChild}). */
+    public boolean multiple() { return multiple; }
+
+    /** Codes of the kinds allowed in the relation. */
+    public List<String> allowedKinds() { return allowedKinds; }
+
+    /** The legacy type code of the child nodes in this relation, or null (the kind's own code). */
+    public String typeCode() { return typeCode; }
+
+    /** The legacy prefix of the child's property codes in this relation, or null. */
+    public String propertyPrefix() { return propertyPrefix; }
+
+    Field field() { return field; }
+
+    @Override
+    public String toString() { return name + " " + allowedKinds; }
+}

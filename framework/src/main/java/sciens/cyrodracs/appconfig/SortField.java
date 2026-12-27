@@ -1,11 +1,23 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.ConfigProperty;
+
+/**
+ * One sort key. Its own codes ({@code SortField}, {@code SortFieldField},
+ * {@code SortDirection}) are those under an entity provider, still loaded by
+ * hand; under an entity renderer the relation maps them to the
+ * {@code EntityRendererSortField…} codes (metamodel.md MM2, legacy codes).
+ */
+@ConfigKind("SortField")
 public class SortField implements Coded {
 
     private Long id;
     private String code;
+    @ConfigProperty
     private String field;
     private Long fieldNodeId;
+    @ConfigProperty(typeCode = "SortDirection")
     private SortDirection direction;
     private Long directionNodeId;
 

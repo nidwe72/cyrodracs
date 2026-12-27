@@ -1,0 +1,274 @@
+package sciens.cyrodracs.metamodel;
+
+import sciens.cyrodracs.appconfig.value.ValueConverter;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The descriptors of all configured kinds, by kind code and by class
+ * (metamodel.md MM3). Built from an explicit list of {@link ConfigKind}
+ * classes (classpath scanning comes later, MM11); refuses a broken
+ * description with a {@link MetamodelException} naming the class and field.
+ */
+public final class MetamodelRegistry {
+
+    /** The Java types a property value may have (besides enums). */
+    private static final Set<Class<?>> VALUE_TYPES = Set.of(String.class, Boolean.class,
+            Long.class, Integer.class, Short.class, Double.class, Float.class, BigDecimal.class);
+
+    private final Map<String, KindDescriptor> byCode;
+    private final Map<Class<?>, KindDescriptor> byClass;
+
+    private MetamodelRegistry(Map<String, KindDescriptor> byCode) {
+        this.byCode = byCode;
+        Map<Class<?>, KindDescriptor> classes = new LinkedHashMap<>();
+        byCode.values().forEach(k -> classes.put(k.javaClass(), k));
+        this.byClass = classes;
+    }
+
+    public static MetamodelRegistry of(Class<?>... kindClasses) {
+        return of(Arrays.asList(kindClasses));
+    }
+
+    /** Reads the descriptors of the given classes; throws {@link MetamodelException} on a broken description. */
+    public static MetamodelRegistry of(Collection<Class<?>> kindClasses) {
+        List<Class<?>> classes = List.copyOf(kindClasses);
+        // Pass 1: kind codes, so relations can resolve allowed kinds
+        Map<Class<?>, String> codeOfClass = new LinkedHashMap<>();
+        Map<String, Class<?>> classOfCode = new LinkedHashMap<>();
+        for (Class<?> c : classes) {
+            ConfigKind kind = c.getAnnotation(ConfigKind.class);
+            if (kind == null) throw new MetamodelException(c.getName() + ": not annotated with @ConfigKind");
+            if (kind.value().isBlank()) throw new MetamodelException(c.getName() + ": @ConfigKind has an empty code");
+            Class<?> other = classOfCode.putIfAbsent(kind.value(), c);
+            if (other != null && other != c) {
+                throw new MetamodelException("Kind code '" + kind.value() + "' is used by two classes: "
+                        + other.getName() + " and " + c.getName());
+            }
+            codeOfClass.put(c, kind.value());
+        }
+        // Pass 2: descriptors
+        Map<String, KindDescriptor> byCode = new LinkedHashMap<>();
+        for (Class<?> c : codeOfClass.keySet()) {
+            byCode.put(codeOfClass.get(c), describe(c, codeOfClass.get(c), codeOfClass));
+        }
+        checkTypeCodes(byCode);
+        return new MetamodelRegistry(byCode);
+    }
+
+    public Optional<KindDescriptor> kind(String code) {
+        return Optional.ofNullable(byCode.get(code));
+    }
+
+    public Optional<KindDescriptor> kindOf(Class<?> javaClass) {
+        return Optional.ofNullable(byClass.get(javaClass));
+    }
+
+    public Collection<KindDescriptor> kinds() {
+        return byCode.values();
+    }
+
+    // ---- reading one class ----
+
+    private static KindDescriptor describe(Class<?> c, String code, Map<Class<?>, String> codeOfClass) {
+        Constructor<?> ctor;
+        try {
+            ctor = c.getConstructor();
+        } catch (NoSuchMethodException e) {
+            throw new MetamodelException(c.getName() + ": a kind needs a public no-argument constructor");
+        }
+        if (Modifier.isAbstract(c.getModifiers()) || c.isInterface()) {
+            throw new MetamodelException(c.getName() + ": a kind must be a concrete class");
+        }
+        List<PropertyDescriptor> properties = new ArrayList<>();
+        List<RelationDescriptor> relations = new ArrayList<>();
+        for (Field f : fieldsOf(c)) {
+            int annotations = (f.isAnnotationPresent(ConfigProperty.class) ? 1 : 0)
+                    + (f.isAnnotationPresent(ConfigChildren.class) ? 1 : 0)
+                    + (f.isAnnotationPresent(ConfigChild.class) ? 1 : 0);
+            if (annotations > 1) {
+                throw new MetamodelException(where(c, f) + ": more than one of @ConfigProperty, @ConfigChildren, @ConfigChild");
+            }
+            if (annotations == 0) continue;
+            if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) {
+                throw new MetamodelException(where(c, f) + ": a configured field must be neither static nor final");
+            }
+            f.setAccessible(true);
+            if (f.isAnnotationPresent(ConfigProperty.class)) {
+                properties.add(property(c, code, f, f.getAnnotation(ConfigProperty.class)));
+            } else if (f.isAnnotationPresent(ConfigChildren.class)) {
+                ConfigChildren a = f.getAnnotation(ConfigChildren.class);
+                if (f.getType() != List.class) {
+                    throw new MetamodelException(where(c, f) + ": @ConfigChildren needs a List field");
+                }
+                relations.add(relation(c, f, true, a.allowed(), a.typeCode(), a.propertyPrefix(),
+                        listElementType(c, f), codeOfClass));
+            } else {
+                ConfigChild a = f.getAnnotation(ConfigChild.class);
+                if (f.getType() == List.class) {
+                    throw new MetamodelException(where(c, f) + ": @ConfigChild is for a single child; use @ConfigChildren on a List");
+                }
+                relations.add(relation(c, f, false, a.allowed(), a.typeCode(), a.propertyPrefix(),
+                        f.getType(), codeOfClass));
+            }
+        }
+        checkAmbiguousRelations(c, relations);
+        return new KindDescriptor(code, c, properties, relations, ctor,
+                plainField(c, "id", Long.class), plainField(c, "code", String.class));
+    }
+
+    private static PropertyDescriptor property(Class<?> c, String kindCode, Field f, ConfigProperty a) {
+        boolean multi = f.getType() == List.class;
+        Class<?> valueType = multi ? listElementType(c, f) : f.getType();
+        if (!VALUE_TYPES.contains(valueType) && !valueType.isEnum()) {
+            throw new MetamodelException(where(c, f) + ": a property value cannot be a " + valueType.getName()
+                    + " (allowed: String, Boolean, boxed numbers, enums, or a List of these)");
+        }
+        String valueSet = a.valueSet().isEmpty() ? null : a.valueSet();
+        if (valueSet != null && valueType != String.class) {
+            throw new MetamodelException(where(c, f) + ": a value set needs a String property");
+        }
+        String defaultValue = a.defaultValue().isEmpty() ? null : a.defaultValue();
+        if (defaultValue != null) {
+            if (multi) throw new MetamodelException(where(c, f) + ": a multi-valued property cannot have a default");
+            try {
+                ValueConverter.convert(defaultValue, valueType);
+            } catch (RuntimeException e) {
+                throw new MetamodelException(where(c, f) + ": default '" + defaultValue + "' is not a "
+                        + valueType.getSimpleName() + " value");
+            }
+        }
+        String typeCode = a.typeCode().isEmpty() ? kindCode + capitalize(f.getName()) : a.typeCode();
+        Field nodeIdField = multi ? null : plainField(c, f.getName() + "NodeId", Long.class);
+        if (nodeIdField != null) nodeIdField.setAccessible(true);
+        return new PropertyDescriptor(f.getName(), typeCode, valueType, multi, defaultValue,
+                a.required(), valueSet, f, nodeIdField);
+    }
+
+    private static RelationDescriptor relation(Class<?> c, Field f, boolean multiple, Class<?>[] allowed,
+                                               String typeCode, String propertyPrefix, Class<?> fieldType,
+                                               Map<Class<?>, String> codeOfClass) {
+        List<Class<?>> wanted = allowed.length == 0 ? List.of(fieldType) : Arrays.asList(allowed);
+        List<String> kinds = new ArrayList<>();
+        for (Class<?> w : wanted) {
+            if (!fieldType.isAssignableFrom(w)) {
+                throw new MetamodelException(where(c, f) + ": allowed " + w.getName()
+                        + " does not fit the field type " + fieldType.getName());
+            }
+            List<String> matching = codeOfClass.entrySet().stream()
+                    .filter(e -> w.isAssignableFrom(e.getKey()))
+                    .map(Map.Entry::getValue).toList();
+            if (matching.isEmpty()) {
+                throw new MetamodelException(where(c, f) + ": allowed " + w.getName()
+                        + " is not a registered kind and no registered kind implements it");
+            }
+            matching.stream().filter(k -> !kinds.contains(k)).forEach(kinds::add);
+        }
+        String legacyCode = typeCode.isEmpty() ? null : typeCode;
+        String prefix = propertyPrefix.isEmpty() ? null : propertyPrefix;
+        if (legacyCode != null && kinds.size() != 1) {
+            throw new MetamodelException(where(c, f) + ": a legacy typeCode needs exactly one allowed kind, found " + kinds);
+        }
+        if (prefix != null && legacyCode == null) {
+            throw new MetamodelException(where(c, f) + ": propertyPrefix needs a legacy typeCode");
+        }
+        return new RelationDescriptor(f.getName(), multiple, kinds, legacyCode, prefix, f);
+    }
+
+    /** Without a legacy type code, a child kind is placed by its code: only one relation may allow it. */
+    private static void checkAmbiguousRelations(Class<?> c, List<RelationDescriptor> relations) {
+        Map<String, String> relationOfKind = new LinkedHashMap<>();
+        for (RelationDescriptor r : relations) {
+            if (r.typeCode() != null) continue;
+            for (String kind : r.allowedKinds()) {
+                String other = relationOfKind.putIfAbsent(kind, r.name());
+                if (other != null) {
+                    throw new MetamodelException(c.getName() + ": kind " + kind + " is allowed in two relations, "
+                            + other + " and " + r.name() + "; the loader could not tell them apart");
+                }
+            }
+        }
+    }
+
+    /**
+     * Every type code names one thing: a kind, a property of a kind, or (legacy)
+     * a relation's child type and the child's prefixed property codes.
+     */
+    private static void checkTypeCodes(Map<String, KindDescriptor> byCode) {
+        Map<String, String> meaning = new LinkedHashMap<>();
+        for (KindDescriptor k : byCode.values()) claim(meaning, k.code(), "kind " + k.javaClass().getName());
+        for (KindDescriptor k : byCode.values()) {
+            for (PropertyDescriptor p : k.properties()) {
+                claim(meaning, p.typeCode(), "property " + k.javaClass().getName() + "." + p.name());
+            }
+            for (RelationDescriptor r : k.relations()) {
+                if (r.typeCode() == null) continue;
+                String where = k.javaClass().getName() + "." + r.name();
+                claim(meaning, r.typeCode(), "relation " + where);
+                KindDescriptor child = byCode.get(r.allowedKinds().get(0));
+                for (PropertyDescriptor p : child.properties()) {
+                    String code = p.typeCodeUnder(r.propertyPrefix());
+                    if (r.propertyPrefix() != null) {
+                        claim(meaning, code, "property " + p.name() + " of relation " + where);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void claim(Map<String, String> meaning, String code, String what) {
+        String other = meaning.putIfAbsent(code, what);
+        if (other != null) {
+            throw new MetamodelException("Type code '" + code + "' is used twice: by " + other + " and by " + what);
+        }
+    }
+
+    // ---- helpers ----
+
+    private static Class<?> listElementType(Class<?> c, Field f) {
+        Type t = f.getGenericType();
+        if (t instanceof ParameterizedType pt && pt.getActualTypeArguments()[0] instanceof Class<?> e) return e;
+        throw new MetamodelException(where(c, f) + ": a List field needs a plain element type (List<X>)");
+    }
+
+    /** Declared fields of the class and its superclasses, superclass fields first. */
+    private static List<Field> fieldsOf(Class<?> c) {
+        List<Class<?>> chain = new ArrayList<>();
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) chain.add(0, k);
+        List<Field> fields = new ArrayList<>();
+        chain.forEach(k -> fields.addAll(Arrays.asList(k.getDeclaredFields())));
+        return fields;
+    }
+
+    /** The non-static field {@code name} of the given type (own or inherited), accessible, or null. */
+    private static Field plainField(Class<?> c, String name, Class<?> type) {
+        for (Field f : fieldsOf(c)) {
+            if (f.getName().equals(name) && f.getType() == type && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f;
+            }
+        }
+        return null;
+    }
+
+    private static String where(Class<?> c, Field f) {
+        return c.getName() + "." + f.getName();
+    }
+
+    static String capitalize(String s) {
+        return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+}

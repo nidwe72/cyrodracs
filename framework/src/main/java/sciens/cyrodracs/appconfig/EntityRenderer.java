@@ -1,17 +1,31 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.metamodel.ConfigChildren;
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.ConfigProperty;
+
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * A named text representation of an entity (template, search and sort fields).
+ * The pilot kind of the metamodel (metamodel.md MM9): annotated with its
+ * existing type codes, so no data moves.
+ */
+@ConfigKind("EntityRenderer")
 public class EntityRenderer implements Coded {
 
     private Long id;
     private String code;
+    @ConfigProperty(typeCode = "EntityRendererEntityType", valueSet = "entityType")
     private String entityType;
     private Long entityTypeNodeId;
+    @ConfigProperty(typeCode = "EntityRendererTemplate")
     private String template;
     private Long templateNodeId;
+    @ConfigProperty(typeCode = "EntityRendererSearchField")
     private List<String> searchFields = new ArrayList<>();
+    @ConfigChildren(typeCode = "EntityRendererSortField", propertyPrefix = "EntityRendererSortField")
     private List<SortField> sortFields = new ArrayList<>();
 
     public Long getId() { return id; }
