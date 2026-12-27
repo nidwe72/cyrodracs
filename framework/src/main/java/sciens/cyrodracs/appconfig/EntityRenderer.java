@@ -10,9 +10,11 @@ import java.util.List;
 /**
  * A named text representation of an entity (template, search and sort fields).
  * The pilot kind of the metamodel (metamodel.md MM9): annotated with its
- * existing type codes, so no data moves.
+ * existing type codes, so no data moves. Its type row keeps its legacy place
+ * (under {@code AppConfig}, field {@code entityRenderers}, a collection;
+ * MM2, parley P68 A) until AppConfig is annotated.
  */
-@ConfigKind("EntityRenderer")
+@ConfigKind(value = "EntityRenderer", legacyParent = "AppConfig", fieldName = "entityRenderers", collection = true)
 public class EntityRenderer implements Coded {
 
     private Long id;

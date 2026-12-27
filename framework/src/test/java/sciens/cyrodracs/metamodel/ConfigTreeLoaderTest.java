@@ -60,7 +60,26 @@ class ConfigTreeLoaderTest {
         @ConfigChildren(typeCode = "BoxOldRule", propertyPrefix = "BoxOldRule") List<Rule> oldRules;
     }
 
-    private final MetamodelRegistry registry = MetamodelRegistry.of(Box.class, Rule.class, Literal.class, Text.class);
+    @ConfigKind("Gauge")
+    public static class Gauge {
+        @ConfigProperty(required = true) Integer level;
+        Long levelNodeId;
+        @ConfigProperty(defaultValue = "false") Boolean flag;
+        Long flagNodeId;
+        @ConfigProperty Boolean strict;
+        @ConfigProperty List<Integer> sizes;
+    }
+
+    /** A kind that may hold itself: rows could form a cycle. */
+    @ConfigKind("Node")
+    public static class Node {
+        Long id;
+        @ConfigProperty String label;
+        @ConfigChildren List<Node> nodes;
+    }
+
+    private final MetamodelRegistry registry = MetamodelRegistry.of(Box.class, Rule.class, Literal.class, Text.class,
+            Gauge.class, Node.class);
     private final ConfigTreeLoader loader = new ConfigTreeLoader(registry, Map.of());
     private final Rows rows = new Rows();
 
@@ -199,6 +218,113 @@ class ConfigTreeLoaderTest {
                 ConfigIssue.warning("UNKNOWN_CHILD", 312L,
                         "Row 312 ('wrongParent', SortField) is neither a property nor a child of EntityRenderer 'other'; ignored")),
                 broken.issues());
+    }
+
+    @Test
+    void aBadValueOfAMultiValuedPropertyIsLeftOutWithItsNodeId() { // B1
+        var box = rows.add(1, null, "Box", "box1", null);
+        rows.add(2, box, "BoxPath", "p", null);
+        rows.add(3, box, "BoxFormats", "a", "UPPER", true);
+        rows.add(4, box, "BoxFormats", "b", "SIDEWAYS", true);
+        rows.add(5, box, "BoxFormats", "c", "AS_IS", true);
+
+        LoadedTree<Box> loaded = loader.load(Box.class, rows.get(box), rows);
+
+        assertEquals(List.of(Format.UPPER, Format.AS_IS), loaded.root().formats);
+        assertEquals(List.of(3L, 5L), loaded.nodeIds().all(loaded.root(), "formats"),
+                "values and node ids stay in step");
+        assertEquals(List.of(ConfigIssue.warning("UNKNOWN_ENUM_VALUE", 4L,
+                "Row 4 (BoxFormats): 'SIDEWAYS' is not a value of Format; ignored")), loaded.issues());
+    }
+
+    @Test
+    void aBlankNumberOrBooleanCountsAsNoRow() { // B2
+        var g = rows.add(1, null, "Gauge", "g", null);
+        rows.add(2, g, "GaugeLevel", "", null);
+        rows.add(3, g, "GaugeFlag", "   ", null);
+        rows.add(4, g, "GaugeSizes", " ", null);
+        rows.add(5, g, "GaugeSizes", "7", null);
+
+        LoadedTree<Gauge> loaded = loader.load(Gauge.class, rows.get(g), rows);
+        Gauge gauge = loaded.root();
+
+        assertNull(gauge.level);
+        assertNull(gauge.levelNodeId, "a blank row has no node id");
+        assertEquals(Boolean.FALSE, gauge.flag, "the default applies");
+        assertNull(gauge.flagNodeId);
+        assertEquals(List.of(7), gauge.sizes);
+        assertEquals(List.of(5L), loaded.nodeIds().all(gauge, "sizes"));
+        assertEquals(List.of(ConfigIssue.warning("MISSING_REQUIRED", 1L,
+                "Gauge 'g' (row 1): the required property level (GaugeLevel) is missing")), loaded.issues());
+    }
+
+    @Test
+    void aBooleanIsOnlyTrueOrFalse() { // B3
+        var g = rows.add(1, null, "Gauge", "g", null);
+        rows.add(2, g, "GaugeLevel", "3", null);
+        rows.add(3, g, "GaugeFlag", " TRUE ", null);
+        rows.add(4, g, "GaugeStrict", "yes", null);
+
+        LoadedTree<Gauge> loaded = loader.load(Gauge.class, rows.get(g), rows);
+        assertEquals(Boolean.TRUE, loaded.root().flag, "any case, trimmed");
+        assertNull(loaded.root().strict, "'yes' is not a Boolean: no silent false");
+        assertEquals(List.of(ConfigIssue.warning("INVALID_VALUE", 4L,
+                "Row 4 (GaugeStrict): 'yes' is not a Boolean value; ignored")), loaded.issues());
+
+        var h = rows.add(10, null, "Gauge", "h", null);
+        rows.add(11, h, "GaugeLevel", "1", null);
+        rows.add(12, h, "GaugeFlag", "False", null);
+        rows.add(13, h, "GaugeStrict", "1", null);
+        LoadedTree<Gauge> second = loader.load(Gauge.class, rows.get(h), rows);
+        assertEquals(Boolean.FALSE, second.root().flag);
+        assertEquals(12L, second.root().flagNodeId);
+        assertNull(second.root().strict);
+        assertEquals("INVALID_VALUE", second.issues().get(0).code());
+    }
+
+    @Test
+    void aSecondSingleChildIsReportedAndSkippedWithItsSubtree() { // B4
+        var box = rows.add(1, null, "Box", "box1", null);
+        rows.add(2, box, "BoxPath", "p", null);
+        var first = rows.add(3, box, "Rule", "first", null);
+        rows.add(4, first, "RulePath", "country", null);
+        var second = rows.add(5, box, "Rule", "second", null);
+        rows.add(6, second, "RulePath", "city", null);
+        rows.add(7, second, "RuleNegate", "maybe", null);   // would be an issue if loaded
+
+        LoadedTree<Box> loaded = loader.load(Box.class, rows.get(box), rows);
+        Rule rule = loaded.root().rule;
+
+        assertEquals(3L, rule.id, "the first one wins");
+        assertEquals("country", rule.path);
+        assertEquals(4L, rule.pathNodeId);
+        assertEquals(List.of(4L), loaded.nodeIds().all(rule, "path"));
+        assertEquals(List.of(ConfigIssue.warning("DUPLICATE_CHILD", 5L,
+                "Row 5 ('second', Rule) is a second rule of Box 'box1'; the first one is kept, this one ignored")),
+                loaded.issues(), "nothing from the skipped subtree");
+    }
+
+    @Test
+    void aCycleIsReportedAndCut() { // B5
+        var a = rows.add(1, null, "Node", "a", null);
+        var b = rows.add(2, a, "Node", "b", null);
+        rows.add(3, b, "NodeLabel", "B", null);
+        rows.get(a).setParentObject(rows.get(b));          // a under b under a
+        var self = rows.add(4, null, "Node", "self", null);
+        rows.get(self).setParentObject(rows.get(self));    // a row that is its own parent
+
+        LoadedTree<Node> loaded = loader.load(Node.class, rows.get(a), rows);
+        assertEquals(1, loaded.root().nodes.size());
+        assertEquals("B", loaded.root().nodes.get(0).label);
+        assertNull(loaded.root().nodes.get(0).nodes, "cut: a is not loaded again below b");
+        assertEquals(List.of(ConfigIssue.warning("CONFIG_CYCLE", 1L,
+                "Row 1 ('a', Node) is met a second time below Node 'b' (the rows form a cycle); cut here")),
+                loaded.issues());
+
+        LoadedTree<Node> own = loader.load(Node.class, rows.get(self), rows);
+        assertNull(own.root().nodes);
+        assertEquals("CONFIG_CYCLE", own.issues().get(0).code());
+        assertEquals(4L, own.issues().get(0).nodeId());
     }
 
     /** Rows in memory, children in id order. */

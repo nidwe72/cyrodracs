@@ -8,8 +8,10 @@ import sciens.cyrodracs.metamodel.ConfigProperty;
  * {@code SortDirection}) are those under an entity provider, still loaded by
  * hand; under an entity renderer the relation maps them to the
  * {@code EntityRendererSortField…} codes (metamodel.md MM2, legacy codes).
+ * Its own type row keeps its legacy place (under {@code EntityProvider},
+ * field {@code sortFields}, a collection; parley P68 A).
  */
-@ConfigKind("SortField")
+@ConfigKind(value = "SortField", legacyParent = "EntityProvider", fieldName = "sortFields", collection = true)
 public class SortField implements Coded {
 
     private Long id;

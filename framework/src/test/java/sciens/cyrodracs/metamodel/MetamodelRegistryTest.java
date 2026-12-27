@@ -76,6 +76,25 @@ class MetamodelRegistryTest {
         assertEquals("SortDirection", direction.typeCode());
         assertEquals(SortDirection.class, direction.valueType());
         assertEquals("EntityRendererSortFieldDirection", direction.typeCodeUnder(sortFields.propertyPrefix()));
+
+        // legacy placement of the type rows (P68 A), as in AppConfigTypeSeeder.seedTypes()
+        assertEquals("AppConfig", renderer.legacyParent());
+        assertEquals("entityRenderers", renderer.fieldName());
+        assertTrue(renderer.collection());
+        KindDescriptor sortField = registry.kind("SortField").orElseThrow();
+        assertEquals("EntityProvider", sortField.legacyParent());
+        assertEquals("sortFields", sortField.fieldName());
+        assertTrue(sortField.collection());
+    }
+
+    @Test
+    void newKindsHaveNoLegacyPlaceAndTheKindsCannotBeChanged() {
+        MetamodelRegistry registry = MetamodelRegistry.of(Group.class, Literal.class, Text.class);
+        KindDescriptor group = registry.kind("Group").orElseThrow();
+        assertNull(group.legacyParent());
+        assertNull(group.fieldName());
+        assertFalse(group.collection());
+        assertThrows(UnsupportedOperationException.class, () -> registry.kinds().clear());
     }
 
     // ---- broken kinds ----
@@ -141,6 +160,29 @@ class MetamodelRegistryTest {
         @ConfigProperty(valueSet = "entityType") Long id;
     }
 
+    @ConfigKind("BadBoolean")
+    public static class BadBoolean {
+        @ConfigProperty(defaultValue = "maybe") Boolean on;
+    }
+
+    @ConfigKind("YesBoolean")
+    public static class YesBoolean {
+        @ConfigProperty(defaultValue = "yes") Boolean on;
+    }
+
+    @ConfigKind("BadEnumDefault")
+    public static class BadEnumDefault {
+        @ConfigProperty(defaultValue = "SIDEWAYS") SortDirection direction;
+    }
+
+    @ConfigKind("Hidden")
+    static class Hidden {}
+
+    @ConfigKind("HiddenCtor")
+    public static class HiddenCtor {
+        HiddenCtor() {}
+    }
+
     @Test
     void refusesBrokenDescriptions() {
         assertRefused("not annotated with @ConfigKind", NotAKind.class);
@@ -157,6 +199,12 @@ class MetamodelRegistryTest {
                 LegacyTwoKinds.class, Literal.class, Text.class);
         assertRefused("Type code 'LiteralWords' is used twice", PrefixClash.class, Text.class, LiteralWithWords.class);
         assertRefused("SetOnNumber.id: a value set needs a String property", SetOnNumber.class);
+        assertRefused("BadBoolean.on: default 'maybe' is not a Boolean value", BadBoolean.class);
+        assertRefused("YesBoolean.on: default 'yes' is not a Boolean value", YesBoolean.class);
+        assertRefused("BadEnumDefault.direction: default 'SIDEWAYS' is not a SortDirection value", BadEnumDefault.class);
+        assertRefused(Hidden.class.getName() + ": a kind class must be public", Hidden.class);
+        assertRefused(HiddenCtor.class.getName() + ": the no-argument constructor of a kind must be public",
+                HiddenCtor.class);
     }
 
     @ConfigKind("Literal")

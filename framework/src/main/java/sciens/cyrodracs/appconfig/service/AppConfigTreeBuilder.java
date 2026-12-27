@@ -29,8 +29,11 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.metamodel.ConfigRows;
 import sciens.cyrodracs.metamodel.ConfigTreeLoader;
+import sciens.cyrodracs.metamodel.KindDescriptor;
 import sciens.cyrodracs.metamodel.LoadedTree;
 import sciens.cyrodracs.metamodel.MetamodelRegistry;
+import sciens.cyrodracs.metamodel.NodeIds;
+import sciens.cyrodracs.metamodel.PropertyDescriptor;
 import sciens.cyrodracs.metamodel.ValueSet;
 
 import org.springframework.data.domain.Sort;
@@ -40,6 +43,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -400,23 +404,22 @@ public class AppConfigTreeBuilder {
      * rows as {@link #buildEntityRenderer}; its issues go to the context.
      * Not used in production yet: the acceptance test compares the two.
      */
-    EntityRenderer loadEntityRendererGenerically(AppConfigObjectEntity entity, BuildContext ctx) {
+    LoadedTree<EntityRenderer> loadEntityRendererGenerically(AppConfigObjectEntity entity, BuildContext ctx) {
         LoadedTree<EntityRenderer> loaded = loader.load(EntityRenderer.class, entity, ctx.rows());
         ctx.issues.addAll(loaded.issues());
-        return loaded.root();
+        return loaded;
     }
 
     /** One renderer loaded both ways, each with the issues of its own load. */
     record RendererLoads(EntityRenderer handWritten, List<ConfigIssue> handWrittenIssues,
-                         EntityRenderer generic, List<ConfigIssue> genericIssues) {}
+                         EntityRenderer generic, NodeIds genericNodeIds, List<ConfigIssue> genericIssues) {}
 
     /**
-     * Every stored renderer loaded with {@link #buildEntityRenderer} and with
-     * the generic loader, each on a fresh context (acceptance test of MM9).
+     * Every renderer row among {@code all} loaded with {@link #buildEntityRenderer}
+     * and with the generic loader, each on a fresh context (acceptance test
+     * of MM9). {@code all} are the stored rows in id order.
      */
-    @Transactional(readOnly = true)
-    List<RendererLoads> loadEntityRenderersBothWays() {
-        List<AppConfigObjectEntity> all = objectRepo.findAll(Sort.by("id"));
+    List<RendererLoads> loadEntityRenderersBothWays(List<AppConfigObjectEntity> all) {
         Map<Long, List<AppConfigObjectEntity>> byParent = all.stream()
                 .filter(o -> o.getParentObjectId() != null)
                 .collect(Collectors.groupingBy(AppConfigObjectEntity::getParentObjectId,
@@ -427,8 +430,9 @@ public class AppConfigTreeBuilder {
             BuildContext handCtx = new BuildContext(entityTypes, byParent);
             EntityRenderer hand = buildEntityRenderer(row, handCtx);
             BuildContext genericCtx = new BuildContext(entityTypes, byParent);
-            EntityRenderer generic = loadEntityRendererGenerically(row, genericCtx);
-            result.add(new RendererLoads(hand, List.copyOf(handCtx.issues), generic, List.copyOf(genericCtx.issues)));
+            LoadedTree<EntityRenderer> generic = loadEntityRendererGenerically(row, genericCtx);
+            result.add(new RendererLoads(hand, List.copyOf(handCtx.issues),
+                    generic.root(), generic.nodeIds(), List.copyOf(genericCtx.issues)));
         }
         return result;
     }
@@ -436,16 +440,31 @@ public class AppConfigTreeBuilder {
     /**
      * Public hook of the acceptance check (metamodel.md MM9, parley P63 A):
      * one line per difference between the hand-written and the generic load
-     * of every stored renderer (fields compared one by one, node ids and
-     * issues included); empty when both agree. Apps call it from a guard
-     * test until {@link #buildEntityRenderer} is deleted, then it goes too.
+     * of every stored renderer (fields compared one by one into every
+     * registered kind, node ids and the generic side map included, issues
+     * too); empty when both agree. Apps call it by name from a guard test
+     * until {@link #buildEntityRenderer} is deleted, then it goes too.
      */
     @Transactional(readOnly = true)
     public List<String> genericLoadDifferences() {
+        return differences(loadEntityRenderersBothWays(objectRepo.findAll(Sort.by("id"))));
+    }
+
+    /**
+     * Companion of {@link #genericLoadDifferences()}: how many stored
+     * renderers the comparison covers, so an app's check can require that it
+     * compared something (called by name like the hook).
+     */
+    @Transactional(readOnly = true)
+    public int genericLoadComparedRenderers() {
+        return loadEntityRenderersBothWays(objectRepo.findAll(Sort.by("id"))).size();
+    }
+
+    static List<String> differences(List<RendererLoads> loads) {
         List<String> out = new ArrayList<>();
-        for (RendererLoads load : loadEntityRenderersBothWays()) {
+        for (RendererLoads load : loads) {
             String where = "renderer " + load.handWritten().getCode();
-            compareFields(load.handWritten(), load.generic(), where, out);
+            compareFields(load.handWritten(), load.generic(), load.genericNodeIds(), where, out);
             if (!load.handWrittenIssues().equals(load.genericIssues())) {
                 out.add(where + ": issues " + load.handWrittenIssues() + " vs " + load.genericIssues());
             }
@@ -454,6 +473,18 @@ public class AppConfigTreeBuilder {
     }
 
     static void compareFields(Object expected, Object actual, String where, List<String> out) {
+        compareFields(expected, actual, null, where, out);
+    }
+
+    /**
+     * Compares two objects field by field, recursing into values of any
+     * registered kind (single or in a list). With {@code nodeIds} (the side
+     * map of the generic load, whose objects are {@code actual}'s), it also
+     * checks for every property of a kind that the side map agrees with the
+     * expected object: the expected {@code …NodeId} field for a single value,
+     * one id per value for a multi-valued property.
+     */
+    static void compareFields(Object expected, Object actual, NodeIds nodeIds, String where, List<String> out) {
         if (actual == null || expected.getClass() != actual.getClass()) {
             out.add(where + ": " + expected + " vs " + actual);
             return;
@@ -477,15 +508,58 @@ public class AppConfigTreeBuilder {
                     continue;
                 }
                 for (int i = 0; i < el.size(); i++) {
-                    if (el.get(i) instanceof SortField) {
-                        compareFields(el.get(i), al.get(i), at + "[" + i + "]", out);
-                    } else if (!java.util.Objects.equals(el.get(i), al.get(i))) {
-                        out.add(at + "[" + i + "]: " + el.get(i) + " vs " + al.get(i));
-                    }
+                    compareValue(el.get(i), al.get(i), nodeIds, at + "[" + i + "]", out);
                 }
-            } else if (!java.util.Objects.equals(e, a)) {
-                out.add(at + ": " + e + " vs " + a);
+            } else {
+                compareValue(e, a, nodeIds, at, out);
             }
+        }
+        if (nodeIds != null) compareSideMap(expected, actual, nodeIds, where, out);
+    }
+
+    private static void compareValue(Object e, Object a, NodeIds nodeIds, String at, List<String> out) {
+        if (e != null && METAMODEL.kindOf(e.getClass()).isPresent()) {
+            compareFields(e, a, nodeIds, at, out);
+        } else if (!java.util.Objects.equals(e, a)) {
+            out.add(at + ": " + e + " vs " + a);
+        }
+    }
+
+    private static void compareSideMap(Object expected, Object actual, NodeIds nodeIds, String where, List<String> out) {
+        Optional<KindDescriptor> kind = METAMODEL.kindOf(actual.getClass());
+        if (kind.isEmpty()) return;
+        for (PropertyDescriptor p : kind.get().properties()) {
+            String at = where + " side map " + p.name();
+            if (p.multiValued()) {
+                Object values = readField(actual, p.name());
+                int size = values instanceof List<?> l ? l.size() : 0;
+                int ids = nodeIds.all(actual, p.name()).size();
+                if (size != ids) out.add(at + ": " + size + " values vs " + ids + " node ids");
+            } else {
+                Object expectedId = readField(expected, p.name() + "NodeId");
+                if (expectedId == null && !hasField(expected, p.name() + "NodeId")) continue;
+                Long id = nodeIds.of(actual, p.name());
+                if (!java.util.Objects.equals(expectedId, id)) out.add(at + ": " + expectedId + " vs " + id);
+            }
+        }
+    }
+
+    private static boolean hasField(Object o, String name) {
+        try {
+            o.getClass().getDeclaredField(name);
+            return true;
+        } catch (NoSuchFieldException e) {
+            return false;
+        }
+    }
+
+    private static Object readField(Object o, String name) {
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(o);
+        } catch (ReflectiveOperationException e) {
+            return null;
         }
     }
 

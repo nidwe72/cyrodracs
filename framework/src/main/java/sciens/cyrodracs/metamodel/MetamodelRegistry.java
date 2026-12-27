@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +34,10 @@ public final class MetamodelRegistry {
     private final Map<Class<?>, KindDescriptor> byClass;
 
     private MetamodelRegistry(Map<String, KindDescriptor> byCode) {
-        this.byCode = byCode;
+        this.byCode = Collections.unmodifiableMap(byCode);
         Map<Class<?>, KindDescriptor> classes = new LinkedHashMap<>();
         byCode.values().forEach(k -> classes.put(k.javaClass(), k));
-        this.byClass = classes;
+        this.byClass = Collections.unmodifiableMap(classes);
     }
 
     public static MetamodelRegistry of(Class<?>... kindClasses) {
@@ -77,6 +78,7 @@ public final class MetamodelRegistry {
         return Optional.ofNullable(byClass.get(javaClass));
     }
 
+    /** All kinds, in registration order (an unmodifiable view). */
     public Collection<KindDescriptor> kinds() {
         return byCode.values();
     }
@@ -84,14 +86,23 @@ public final class MetamodelRegistry {
     // ---- reading one class ----
 
     private static KindDescriptor describe(Class<?> c, String code, Map<Class<?>, String> codeOfClass) {
+        if (Modifier.isAbstract(c.getModifiers()) || c.isInterface()) {
+            throw new MetamodelException(c.getName() + ": a kind must be a concrete class");
+        }
+        if (!Modifier.isPublic(c.getModifiers())) {
+            throw new MetamodelException(c.getName() + ": a kind class must be public");
+        }
+        if (c.getEnclosingClass() != null && !Modifier.isStatic(c.getModifiers())) {
+            throw new MetamodelException(c.getName() + ": a nested kind class must be static");
+        }
         Constructor<?> ctor;
         try {
-            ctor = c.getConstructor();
+            ctor = c.getDeclaredConstructor();
         } catch (NoSuchMethodException e) {
             throw new MetamodelException(c.getName() + ": a kind needs a public no-argument constructor");
         }
-        if (Modifier.isAbstract(c.getModifiers()) || c.isInterface()) {
-            throw new MetamodelException(c.getName() + ": a kind must be a concrete class");
+        if (!Modifier.isPublic(ctor.getModifiers())) {
+            throw new MetamodelException(c.getName() + ": the no-argument constructor of a kind must be public");
         }
         List<PropertyDescriptor> properties = new ArrayList<>();
         List<RelationDescriptor> relations = new ArrayList<>();
@@ -126,8 +137,10 @@ public final class MetamodelRegistry {
             }
         }
         checkAmbiguousRelations(c, relations);
+        ConfigKind kind = c.getAnnotation(ConfigKind.class);
         return new KindDescriptor(code, c, properties, relations, ctor,
-                plainField(c, "id", Long.class), plainField(c, "code", String.class));
+                plainField(c, "id", Long.class), plainField(c, "code", String.class),
+                emptyToNull(kind.legacyParent()), emptyToNull(kind.fieldName()), kind.collection());
     }
 
     private static PropertyDescriptor property(Class<?> c, String kindCode, Field f, ConfigProperty a) {
@@ -142,11 +155,15 @@ public final class MetamodelRegistry {
             throw new MetamodelException(where(c, f) + ": a value set needs a String property");
         }
         String defaultValue = a.defaultValue().isEmpty() ? null : a.defaultValue();
+        Object defaultObject = null;
         if (defaultValue != null) {
             if (multi) throw new MetamodelException(where(c, f) + ": a multi-valued property cannot have a default");
             try {
-                ValueConverter.convert(defaultValue, valueType);
+                defaultObject = convertValue(defaultValue, valueType);
             } catch (RuntimeException e) {
+                defaultObject = null;
+            }
+            if (defaultObject == null) {
                 throw new MetamodelException(where(c, f) + ": default '" + defaultValue + "' is not a "
                         + valueType.getSimpleName() + " value");
             }
@@ -154,7 +171,7 @@ public final class MetamodelRegistry {
         String typeCode = a.typeCode().isEmpty() ? kindCode + capitalize(f.getName()) : a.typeCode();
         Field nodeIdField = multi ? null : plainField(c, f.getName() + "NodeId", Long.class);
         if (nodeIdField != null) nodeIdField.setAccessible(true);
-        return new PropertyDescriptor(f.getName(), typeCode, valueType, multi, defaultValue,
+        return new PropertyDescriptor(f.getName(), typeCode, valueType, multi, defaultValue, defaultObject,
                 a.required(), valueSet, f, nodeIdField);
     }
 
@@ -237,6 +254,25 @@ public final class MetamodelRegistry {
     }
 
     // ---- helpers ----
+
+    /**
+     * A stored text as a property value: {@link ValueConverter}, except that a
+     * Boolean is only {@code true} or {@code false} (any case, trimmed); other
+     * text throws {@link IllegalArgumentException} (metamodel.md MM4).
+     */
+    static Object convertValue(String raw, Class<?> valueType) {
+        if (valueType == Boolean.class) {
+            String s = raw.trim();
+            if (s.equalsIgnoreCase("true")) return Boolean.TRUE;
+            if (s.equalsIgnoreCase("false")) return Boolean.FALSE;
+            throw new IllegalArgumentException("'" + raw + "' is not a Boolean value");
+        }
+        return ValueConverter.convert(raw, valueType);
+    }
+
+    private static String emptyToNull(String s) {
+        return s.isEmpty() ? null : s;
+    }
 
     private static Class<?> listElementType(Class<?> c, Field f) {
         Type t = f.getGenericType();

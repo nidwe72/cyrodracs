@@ -13,18 +13,21 @@ public final class PropertyDescriptor {
     private final Class<?> valueType;
     private final boolean multiValued;
     private final String defaultValue;
+    private final Object defaultObject;
     private final boolean required;
     private final String valueSet;
     private final Field field;
     private final Field nodeIdField;
 
     PropertyDescriptor(String name, String typeCode, Class<?> valueType, boolean multiValued,
-                       String defaultValue, boolean required, String valueSet, Field field, Field nodeIdField) {
+                       String defaultValue, Object defaultObject, boolean required, String valueSet,
+                       Field field, Field nodeIdField) {
         this.name = name;
         this.typeCode = typeCode;
         this.valueType = valueType;
         this.multiValued = multiValued;
         this.defaultValue = defaultValue;
+        this.defaultObject = defaultObject;
         this.required = required;
         this.valueSet = valueSet;
         this.field = field;
@@ -50,6 +53,9 @@ public final class PropertyDescriptor {
 
     /** The default as stored text, or null when there is none. */
     public String defaultValue() { return defaultValue; }
+
+    /** The default converted to the value type (checked at start), or null. */
+    Object defaultObject() { return defaultObject; }
 
     public boolean required() { return required; }
 

@@ -18,10 +18,14 @@ public final class KindDescriptor {
     private final Constructor<?> constructor;
     private final Field idField;
     private final Field codeField;
+    private final String legacyParent;
+    private final String fieldName;
+    private final boolean collection;
 
     KindDescriptor(String code, Class<?> javaClass, List<PropertyDescriptor> properties,
                    List<RelationDescriptor> relations, Constructor<?> constructor,
-                   Field idField, Field codeField) {
+                   Field idField, Field codeField,
+                   String legacyParent, String fieldName, boolean collection) {
         this.code = code;
         this.javaClass = javaClass;
         this.properties = List.copyOf(properties);
@@ -29,6 +33,9 @@ public final class KindDescriptor {
         this.constructor = constructor;
         this.idField = idField;
         this.codeField = codeField;
+        this.legacyParent = legacyParent;
+        this.fieldName = fieldName;
+        this.collection = collection;
     }
 
     /** The kind's type code. */
@@ -39,6 +46,15 @@ public final class KindDescriptor {
     public List<PropertyDescriptor> properties() { return properties; }
 
     public List<RelationDescriptor> relations() { return relations; }
+
+    /** Legacy kinds: the type code of the parent type row, or null (P68 A). */
+    public String legacyParent() { return legacyParent; }
+
+    /** Legacy kinds: the type row's {@code field_name}, or null. */
+    public String fieldName() { return fieldName; }
+
+    /** Legacy kinds: the type row's {@code is_collection} flag. */
+    public boolean collection() { return collection; }
 
     public Optional<PropertyDescriptor> property(String name) {
         return properties.stream().filter(p -> p.name().equals(name)).findFirst();
