@@ -3,10 +3,10 @@ package sciens.cyrodracs.appconfig.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
 import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.DataFormElement;
@@ -40,7 +40,12 @@ class DisplayElementsTest {
             DataFormElementType.STATUS_DOT);
 
     @Mock AppConfigObjectRepository objectRepo;
-    @InjectMocks AppConfigTreeBuilder builder;
+    AppConfigTreeBuilder builder;
+
+    @BeforeEach
+    void setUpBuilder() {
+        builder = new AppConfigTreeBuilder(objectRepo, null, MetamodelConfiguration.frameworkRegistry());
+    }
 
     @Test
     void exactlyTheFiveDisplayTypesAreDisplayTypes() {

@@ -29,11 +29,9 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.metamodel.ConfigRows;
 import sciens.cyrodracs.metamodel.ConfigTreeLoader;
-import sciens.cyrodracs.metamodel.KindDescriptor;
 import sciens.cyrodracs.metamodel.LoadedTree;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
 import sciens.cyrodracs.metamodel.MetamodelRegistry;
-import sciens.cyrodracs.metamodel.NodeIds;
-import sciens.cyrodracs.metamodel.PropertyDescriptor;
 import sciens.cyrodracs.metamodel.ValueSet;
 
 import org.springframework.data.domain.Sort;
@@ -43,7 +41,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -53,18 +50,17 @@ public class AppConfigTreeBuilder {
     private final EntityTypeRegistry entityTypes;
 
     /**
-     * The metamodel's kinds (metamodel.md MM3); for now only the pilot
-     * (MM9), listed by hand until classpath scanning (MM11).
+     * The generic loader (metamodel.md MM6) on the framework's metamodel
+     * (MM3, the Spring bean of {@link MetamodelConfiguration}); it loads the
+     * pilot kind {@link EntityRenderer} (MM9).
      */
-    static final MetamodelRegistry METAMODEL = MetamodelRegistry.of(EntityRenderer.class, SortField.class);
-
-    /** The generic loader (MM6); the pilot is still loaded by {@link #buildEntityRenderer} in production. */
     private final ConfigTreeLoader loader;
 
-    public AppConfigTreeBuilder(AppConfigObjectRepository objectRepo, EntityTypeRegistry entityTypes) {
+    public AppConfigTreeBuilder(AppConfigObjectRepository objectRepo, EntityTypeRegistry entityTypes,
+                                MetamodelRegistry metamodel) {
         this.objectRepo = objectRepo;
         this.entityTypes = entityTypes;
-        this.loader = new ConfigTreeLoader(METAMODEL, Map.of("entityType", new EntityTypeValueSet()));
+        this.loader = new ConfigTreeLoader(metamodel, Map.of("entityType", new EntityTypeValueSet()));
     }
 
     /** The app's entity type names as the value set {@code entityType} (same issue as {@link BuildContext#entityTypeOf}). */
@@ -150,7 +146,7 @@ public class AppConfigTreeBuilder {
                 EntityProvider provider = buildEntityProvider(child, ctx);
                 ctx.putUnique(entityProviders, provider.getCode(), provider, "provider", child);
             } else if ("EntityRenderer".equals(typeCode)) {
-                EntityRenderer renderer = buildEntityRenderer(child, ctx);
+                EntityRenderer renderer = loadEntityRenderer(child, ctx);
                 ctx.putUnique(entityRenderers, renderer.getCode(), renderer, "renderer", child);
             } else if ("ViewNode".equals(typeCode)) {
                 // Uniqueness of view codes is checked at every level in buildViewNode
@@ -347,25 +343,19 @@ public class AppConfigTreeBuilder {
         return node;
     }
 
+    /** A provider's sort field (a renderer's are loaded by the generic loader, MM9). */
     private SortField buildSortField(AppConfigObjectEntity entity,
                                       BuildContext ctx) {
-        return buildSortField(entity, ctx, "SortFieldField", "SortDirection");
-    }
-
-    private SortField buildSortField(AppConfigObjectEntity entity,
-                                      BuildContext ctx,
-                                      String fieldTypeCode,
-                                      String directionTypeCode) {
         SortField sortField = new SortField();
         sortField.setId(entity.getId());
         sortField.setCode(entity.getCode());
 
         for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
             String childTypeCode = ctx.typeOf(child);
-            if (fieldTypeCode.equals(childTypeCode)) {
+            if ("SortFieldField".equals(childTypeCode)) {
                 sortField.setField(child.getCode());
                 sortField.setFieldNodeId(child.getId());
-            } else if (directionTypeCode.equals(childTypeCode) && child.getEnumValue() != null) {
+            } else if ("SortDirection".equals(childTypeCode) && child.getEnumValue() != null) {
                 sortField.setDirection(ctx.enumOf(SortDirection.class, child));
                 sortField.setDirectionNodeId(child.getId());
             }
@@ -373,194 +363,14 @@ public class AppConfigTreeBuilder {
         return sortField;
     }
 
-    private EntityRenderer buildEntityRenderer(AppConfigObjectEntity entity,
-                                                BuildContext ctx) {
-        EntityRenderer renderer = new EntityRenderer();
-        renderer.setId(entity.getId());
-        renderer.setCode(entity.getCode());
-
-        for (AppConfigObjectEntity child : ctx.childrenOf(entity.getId())) {
-            String childTypeCode = ctx.typeOf(child);
-            if ("EntityRendererEntityType".equals(childTypeCode) && child.getEnumValue() != null) {
-                renderer.setEntityType(ctx.entityTypeOf(child));
-                renderer.setEntityTypeNodeId(child.getId());
-            } else if ("EntityRendererTemplate".equals(childTypeCode)) {
-                renderer.setTemplate(child.getCode());
-                renderer.setTemplateNodeId(child.getId());
-            } else if ("EntityRendererSearchField".equals(childTypeCode)) {
-                renderer.getSearchFields().add(child.getCode());
-            } else if ("EntityRendererSortField".equals(childTypeCode)) {
-                renderer.getSortFields().add(buildSortField(
-                        child, ctx,
-                        "EntityRendererSortFieldField",
-                        "EntityRendererSortFieldDirection"));
-            }
-        }
-        return renderer;
-    }
-
     /**
-     * The pilot loaded by the generic loader (metamodel.md MM9) from the same
-     * rows as {@link #buildEntityRenderer}; its issues go to the context.
-     * Not used in production yet: the acceptance test compares the two.
+     * A renderer loaded by the generic loader (metamodel.md MM6, MM9: the
+     * pilot, since S0-2 its only loader); its issues go to the context.
      */
-    LoadedTree<EntityRenderer> loadEntityRendererGenerically(AppConfigObjectEntity entity, BuildContext ctx) {
+    private EntityRenderer loadEntityRenderer(AppConfigObjectEntity entity, BuildContext ctx) {
         LoadedTree<EntityRenderer> loaded = loader.load(EntityRenderer.class, entity, ctx.rows());
         ctx.issues.addAll(loaded.issues());
-        return loaded;
-    }
-
-    /** One renderer loaded both ways, each with the issues of its own load. */
-    record RendererLoads(EntityRenderer handWritten, List<ConfigIssue> handWrittenIssues,
-                         EntityRenderer generic, NodeIds genericNodeIds, List<ConfigIssue> genericIssues) {}
-
-    /**
-     * Every renderer row among {@code all} loaded with {@link #buildEntityRenderer}
-     * and with the generic loader, each on a fresh context (acceptance test
-     * of MM9). {@code all} are the stored rows in id order.
-     */
-    List<RendererLoads> loadEntityRenderersBothWays(List<AppConfigObjectEntity> all) {
-        Map<Long, List<AppConfigObjectEntity>> byParent = all.stream()
-                .filter(o -> o.getParentObjectId() != null)
-                .collect(Collectors.groupingBy(AppConfigObjectEntity::getParentObjectId,
-                        LinkedHashMap::new, Collectors.toList()));
-        List<RendererLoads> result = new ArrayList<>();
-        for (AppConfigObjectEntity row : all) {
-            if (row.getType() == null || !"EntityRenderer".equals(row.getType().getCode())) continue;
-            BuildContext handCtx = new BuildContext(entityTypes, byParent);
-            EntityRenderer hand = buildEntityRenderer(row, handCtx);
-            BuildContext genericCtx = new BuildContext(entityTypes, byParent);
-            LoadedTree<EntityRenderer> generic = loadEntityRendererGenerically(row, genericCtx);
-            result.add(new RendererLoads(hand, List.copyOf(handCtx.issues),
-                    generic.root(), generic.nodeIds(), List.copyOf(genericCtx.issues)));
-        }
-        return result;
-    }
-
-    /**
-     * Public hook of the acceptance check (metamodel.md MM9, parley P63 A):
-     * one line per difference between the hand-written and the generic load
-     * of every stored renderer (fields compared one by one into every
-     * registered kind, node ids and the generic side map included, issues
-     * too); empty when both agree. Apps call it by name from a guard test
-     * until {@link #buildEntityRenderer} is deleted, then it goes too.
-     */
-    @Transactional(readOnly = true)
-    public List<String> genericLoadDifferences() {
-        return differences(loadEntityRenderersBothWays(objectRepo.findAll(Sort.by("id"))));
-    }
-
-    /**
-     * Companion of {@link #genericLoadDifferences()}: how many stored
-     * renderers the comparison covers, so an app's check can require that it
-     * compared something (called by name like the hook).
-     */
-    @Transactional(readOnly = true)
-    public int genericLoadComparedRenderers() {
-        return loadEntityRenderersBothWays(objectRepo.findAll(Sort.by("id"))).size();
-    }
-
-    static List<String> differences(List<RendererLoads> loads) {
-        List<String> out = new ArrayList<>();
-        for (RendererLoads load : loads) {
-            String where = "renderer " + load.handWritten().getCode();
-            compareFields(load.handWritten(), load.generic(), load.genericNodeIds(), where, out);
-            if (!load.handWrittenIssues().equals(load.genericIssues())) {
-                out.add(where + ": issues " + load.handWrittenIssues() + " vs " + load.genericIssues());
-            }
-        }
-        return out;
-    }
-
-    static void compareFields(Object expected, Object actual, String where, List<String> out) {
-        compareFields(expected, actual, null, where, out);
-    }
-
-    /**
-     * Compares two objects field by field, recursing into values of any
-     * registered kind (single or in a list). With {@code nodeIds} (the side
-     * map of the generic load, whose objects are {@code actual}'s), it also
-     * checks for every property of a kind that the side map agrees with the
-     * expected object: the expected {@code …NodeId} field for a single value,
-     * one id per value for a multi-valued property.
-     */
-    static void compareFields(Object expected, Object actual, NodeIds nodeIds, String where, List<String> out) {
-        if (actual == null || expected.getClass() != actual.getClass()) {
-            out.add(where + ": " + expected + " vs " + actual);
-            return;
-        }
-        for (java.lang.reflect.Field f : expected.getClass().getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-            f.setAccessible(true);
-            Object e;
-            Object a;
-            try {
-                e = f.get(expected);
-                a = f.get(actual);
-            } catch (IllegalAccessException ex) {
-                out.add(where + "." + f.getName() + ": not readable");
-                continue;
-            }
-            String at = where + "." + f.getName();
-            if (e instanceof List<?> el && a instanceof List<?> al) {
-                if (el.size() != al.size()) {
-                    out.add(at + ": size " + el.size() + " vs " + al.size());
-                    continue;
-                }
-                for (int i = 0; i < el.size(); i++) {
-                    compareValue(el.get(i), al.get(i), nodeIds, at + "[" + i + "]", out);
-                }
-            } else {
-                compareValue(e, a, nodeIds, at, out);
-            }
-        }
-        if (nodeIds != null) compareSideMap(expected, actual, nodeIds, where, out);
-    }
-
-    private static void compareValue(Object e, Object a, NodeIds nodeIds, String at, List<String> out) {
-        if (e != null && METAMODEL.kindOf(e.getClass()).isPresent()) {
-            compareFields(e, a, nodeIds, at, out);
-        } else if (!java.util.Objects.equals(e, a)) {
-            out.add(at + ": " + e + " vs " + a);
-        }
-    }
-
-    private static void compareSideMap(Object expected, Object actual, NodeIds nodeIds, String where, List<String> out) {
-        Optional<KindDescriptor> kind = METAMODEL.kindOf(actual.getClass());
-        if (kind.isEmpty()) return;
-        for (PropertyDescriptor p : kind.get().properties()) {
-            String at = where + " side map " + p.name();
-            if (p.multiValued()) {
-                Object values = readField(actual, p.name());
-                int size = values instanceof List<?> l ? l.size() : 0;
-                int ids = nodeIds.all(actual, p.name()).size();
-                if (size != ids) out.add(at + ": " + size + " values vs " + ids + " node ids");
-            } else {
-                Object expectedId = readField(expected, p.name() + "NodeId");
-                if (expectedId == null && !hasField(expected, p.name() + "NodeId")) continue;
-                Long id = nodeIds.of(actual, p.name());
-                if (!java.util.Objects.equals(expectedId, id)) out.add(at + ": " + expectedId + " vs " + id);
-            }
-        }
-    }
-
-    private static boolean hasField(Object o, String name) {
-        try {
-            o.getClass().getDeclaredField(name);
-            return true;
-        } catch (NoSuchFieldException e) {
-            return false;
-        }
-    }
-
-    private static Object readField(Object o, String name) {
-        try {
-            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
-            f.setAccessible(true);
-            return f.get(o);
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
+        return loaded.root();
     }
 
     private ViewNode buildViewNode(AppConfigObjectEntity entity,

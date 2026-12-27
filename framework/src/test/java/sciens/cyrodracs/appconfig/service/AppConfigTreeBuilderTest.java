@@ -3,18 +3,25 @@ package sciens.cyrodracs.appconfig.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
 import sciens.cyrodracs.appconfig.AppConfig;
+import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.SortDirection;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,7 +33,9 @@ class AppConfigTreeBuilderTest {
     @Mock
     AppConfigObjectRepository objectRepo;
 
-    @InjectMocks
+    @Mock
+    EntityTypeRegistry entityTypes;
+
     AppConfigTreeBuilder builder;
 
     // Type entities
@@ -37,6 +46,7 @@ class AppConfigTreeBuilderTest {
 
     @BeforeEach
     void setUpTypes() {
+        builder = new AppConfigTreeBuilder(objectRepo, entityTypes, MetamodelConfiguration.frameworkRegistry());
         appConfigType         = typeEntity(1L, "AppConfig");
         dataFormType          = typeEntity(2L, "DataForm");
         dataFormElementType   = typeEntity(3L, "DataFormElement");
@@ -121,6 +131,173 @@ class AppConfigTreeBuilderTest {
 
         AppConfig config = builder.buildTree();
         assertNull(config.getDataForms().get("myForm").getElements().get("field1").getType());
+    }
+
+    // ---- renderers: loaded by the generic loader (metamodel.md MM6, MM9; S0-2) ----
+
+    @Test
+    void loadsARendererWithItsNodeIds() {
+        when(entityTypes.contains("contact")).thenReturn(true);
+        Rows r = new Rows();
+        r.add(1, null, "AppConfig", "default", null);
+        r.add(10, 1L, "EntityRenderer", "contactCaption", null);
+        r.add(11, 10L, "EntityRendererEntityType", "contactCaption_entityType", "contact");
+        r.add(12, 10L, "EntityRendererTemplate", "{{name}}", null);
+        r.add(13, 10L, "EntityRendererSearchField", "name", null);
+        r.add(14, 10L, "EntityRendererSearchField", "city", null);
+        r.add(15, 10L, "EntityRendererSortField", "byName", null);
+        r.add(16, 15L, "EntityRendererSortFieldField", "name", null);
+        r.add(17, 15L, "EntityRendererSortFieldDirection", "byName_dir", "DESC");
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(r.rows);
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+
+        assertEquals(List.of(), result.issues());
+        EntityRenderer renderer = result.config().getEntityRenderers().get("contactCaption");
+        assertEquals(10L, renderer.getId());
+        assertEquals("contact", renderer.getEntityType());
+        assertEquals(11L, renderer.getEntityTypeNodeId());
+        assertEquals("{{name}}", renderer.getTemplate());
+        assertEquals(12L, renderer.getTemplateNodeId());
+        assertEquals(List.of("name", "city"), renderer.getSearchFields());
+        assertEquals(1, renderer.getSortFields().size());
+        var sort = renderer.getSortFields().get(0);
+        assertEquals(15L, sort.getId());
+        assertEquals("byName", sort.getCode());
+        assertEquals("name", sort.getField());
+        assertEquals(16L, sort.getFieldNodeId());
+        assertEquals(SortDirection.DESC, sort.getDirection());
+        assertEquals(17L, sort.getDirectionNodeId());
+    }
+
+    /**
+     * Broken renderer rows (formerly loaded both ways in GenericLoadBrokenRowsTest):
+     * build() reports what the hand-written builder reported, plus UNKNOWN_CHILD
+     * for stray rows, new on purpose (MM6). DUPLICATE_CHILD and CONFIG_CYCLE
+     * cannot occur on the pilot; ConfigTreeLoaderTest covers them.
+     */
+    @Test
+    void reportsBrokenRendererRows() {
+        when(entityTypes.contains("contact")).thenReturn(true);
+        when(entityTypes.contains("NO_SUCH")).thenReturn(false);
+        when(entityTypes.modelPackage()).thenReturn("demo.model");
+        Rows r = new Rows();
+        r.add(1, null, "AppConfig", "default", null);
+
+        r.add(10, 1L, "EntityRenderer", "unknownType", null);
+        r.add(11, 10L, "EntityRendererEntityType", "unknownType_entityType", "NO_SUCH");
+        r.add(12, 10L, "EntityRendererTemplate", "{{name}}", null);
+
+        r.add(20, 1L, "EntityRenderer", "nullEnum", null);
+        r.add(21, 20L, "EntityRendererEntityType", "nullEnum_entityType", null);
+        r.add(22, 20L, "EntityRendererSortField", "s", null);
+        r.add(23, 22L, "EntityRendererSortFieldDirection", "s_dir", null);
+
+        r.add(30, 1L, "EntityRenderer", "twoTemplates", null);
+        r.add(31, 30L, "EntityRendererEntityType", "twoTemplates_entityType", "contact");
+        r.add(32, 30L, "EntityRendererTemplate", "{{first}}", null);
+        r.add(33, 30L, "EntityRendererTemplate", "{{second}}", null);
+
+        r.add(40, 1L, "EntityRenderer", "stray", null);
+        r.add(41, 40L, "Nonsense", "n", null);
+        r.add(42, 40L, "SortField", "providerCode", null);
+        r.add(43, 40L, "EntityRendererSortField", "s", null);
+        r.add(44, 43L, "EntityRendererSortFieldField", "name", null);
+        r.add(45, 43L, "Other", "o", null);
+
+        r.add(50, 1L, "EntityRenderer", "typeless", null);
+        r.add(51, 50L, null, "noType", null);
+        r.add(52, 50L, "EntityRendererSearchField", "name", null);
+
+        r.add(60, 1L, "EntityRenderer", "duplicateSortCodes", null);
+        r.add(61, 60L, "EntityRendererSortField", "byName", null);
+        r.add(62, 61L, "EntityRendererSortFieldField", "name", null);
+        r.add(63, 60L, "EntityRendererSortField", "byName", null);
+        r.add(64, 63L, "EntityRendererSortFieldField", "city", null);
+        r.add(65, 63L, "EntityRendererSortFieldDirection", "d", "DESC");
+
+        r.add(70, 1L, "EntityRenderer", "nullEnum", null);
+        r.add(71, 70L, "EntityRendererTemplate", "{{later}}", null);
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(r.rows);
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+
+        assertEquals(List.of(
+                ConfigIssue.warning("UNKNOWN_ENTITY_TYPE", 11L,
+                        "Row 11 (EntityRendererEntityType): 'NO_SUCH' is not an entity type of demo.model; ignored"),
+                ConfigIssue.warning("UNKNOWN_CHILD", 41L,
+                        "Row 41 ('n', Nonsense) is neither a property nor a child of EntityRenderer 'stray'; ignored"),
+                ConfigIssue.warning("UNKNOWN_CHILD", 42L,
+                        "Row 42 ('providerCode', SortField) is neither a property nor a child of EntityRenderer 'stray'; ignored"),
+                ConfigIssue.warning("UNKNOWN_CHILD", 45L,
+                        "Row 45 ('o', Other) is neither a property nor a child of SortField 's'; ignored"),
+                ConfigIssue.warning("MISSING_TYPE", 51L, "Row 51 ('noType') has no type; ignored"),
+                ConfigIssue.warning("DUPLICATE_CODE", 70L,
+                        "Two renderers have the code 'nullEnum'; row 70 hides the earlier one")),
+                result.issues());
+
+        Map<String, EntityRenderer> renderers = result.config().getEntityRenderers();
+        assertEquals(List.of("unknownType", "nullEnum", "twoTemplates", "stray", "typeless", "duplicateSortCodes"),
+                new ArrayList<>(renderers.keySet()));
+
+        EntityRenderer unknownType = renderers.get("unknownType");
+        assertNull(unknownType.getEntityType());
+        assertEquals(11L, unknownType.getEntityTypeNodeId(), "the bad row stays reachable");
+
+        assertEquals("{{later}}", renderers.get("nullEnum").getTemplate(), "a duplicate code: the later one wins");
+
+        assertEquals("{{second}}", renderers.get("twoTemplates").getTemplate(), "the last row wins");
+        assertEquals(33L, renderers.get("twoTemplates").getTemplateNodeId());
+
+        EntityRenderer stray = renderers.get("stray");
+        assertEquals(1, stray.getSortFields().size());
+        assertEquals("name", stray.getSortFields().get(0).getField());
+
+        assertEquals(List.of("name"), renderers.get("typeless").getSearchFields());
+        assertEquals(2, renderers.get("duplicateSortCodes").getSortFields().size(),
+                "duplicate sort-field codes: both kept, like the old builder");
+    }
+
+    @Test
+    void aNullEnumValueIsNoRow() {
+        Rows r = new Rows();
+        r.add(1, null, "AppConfig", "default", null);
+        r.add(20, 1L, "EntityRenderer", "nullEnum", null);
+        r.add(21, 20L, "EntityRendererEntityType", "nullEnum_entityType", null);
+        r.add(22, 20L, "EntityRendererSortField", "s", null);
+        r.add(23, 22L, "EntityRendererSortFieldDirection", "s_dir", null);
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(r.rows);
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+
+        assertEquals(List.of(), result.issues());
+        EntityRenderer renderer = result.config().getEntityRenderers().get("nullEnum");
+        assertNull(renderer.getEntityTypeNodeId());
+        assertNull(renderer.getSortFields().get(0).getDirectionNodeId());
+    }
+
+    /** Rows in memory, in id order, as the repository returns them. */
+    private static final class Rows {
+        final List<AppConfigObjectEntity> rows = new ArrayList<>();
+        private final Map<Long, AppConfigObjectEntity> byId = new HashMap<>();
+        private final Map<String, AppConfigTypeEntity> types = new HashMap<>();
+
+        void add(long id, Long parent, String typeCode, String code, String enumValue) {
+            AppConfigObjectEntity row = new AppConfigObjectEntity();
+            ReflectionTestUtils.setField(row, "id", id);
+            if (typeCode != null) {
+                row.setType(types.computeIfAbsent(typeCode, c -> {
+                    AppConfigTypeEntity t = new AppConfigTypeEntity();
+                    t.setCode(c);
+                    return t;
+                }));
+            }
+            row.setCode(code);
+            row.setEnumValue(enumValue);
+            if (parent != null) row.setParentObject(byId.get(parent));
+            byId.put(id, row);
+            rows.add(row);
+        }
     }
 
     // ---- helpers ----
