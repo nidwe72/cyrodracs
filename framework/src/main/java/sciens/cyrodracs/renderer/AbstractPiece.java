@@ -6,9 +6,9 @@ import sciens.cyrodracs.metamodel.ConfigChild;
 /**
  * What every piece has (renderables.md RN2): its row id and its code, filled
  * by the generic loader by name (metamodel.md MM2), and an optional
- * visibility rule (RN3.1), the child {@code visibilityRule}. In step 1a a
- * piece's rule uses the path form only (RN11); the expression form on pieces
- * comes with step 1b ({@link RendererChecks}). Since phase 1b-2 a piece may
+ * visibility rule (RN3.1), the child {@code visibilityRule}: the path form
+ * (step 1a) or, since phase 1b-5, the expression form (run in the
+ * {@link RendererPool}). Since phase 1b-2 a piece may
  * have hints for its parent's layout, the child {@code hints} (RN14.2); the
  * relation is left out of the descriptors while {@link LayoutHints} is not
  * registered (metamodel.md MM3).

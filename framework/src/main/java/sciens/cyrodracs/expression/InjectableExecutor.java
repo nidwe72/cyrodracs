@@ -124,6 +124,18 @@ public class InjectableExecutor {
             "Expression '" + expr.getCode() + "' is not a BooleanInjectable");
     }
 
+    /**
+     * The compiled class of an expression (compiled once and cached, as for
+     * every run here), for runners that execute it on their own threads: the
+     * renderer pool (renderables.md RN6.4; phase 1b-5). Compiles in the
+     * caller's thread.
+     *
+     * @throws RuntimeException when the expression does not compile
+     */
+    public Class<?> compiledClass(Expression expr) {
+        return getOrCompile(expr, expr.getType() == ExpressionType.INJECTABLE_CLASS);
+    }
+
     public void invalidateCache() {
         compilationCache.clear();
     }

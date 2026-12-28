@@ -2,6 +2,8 @@ package sciens.cyrodracs.renderer;
 
 import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.Expression;
+import sciens.cyrodracs.appconfig.InjectableBaseClass;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.renderer.format.Format;
@@ -76,9 +78,14 @@ import java.util.function.Function;
  *       too (RN12: the limit covers Each);</li>
  *   <li>visibility rules (RN3.1, parley P58 A): {@code VISIBILITY_NO_WAY} (a
  *       rule with neither a path nor an expression), {@code VISIBILITY_TWO_WAYS}
- *       (both), {@code VISIBILITY_EXPRESSION_LATER} (the expression form on a
- *       renderer piece, which comes with step 1b; step 1a has the path form
- *       only, RN11).</li>
+ *       (both); since phase 1b-5 the expression form takes effect on
+ *       renderer pieces ({@code VISIBILITY_EXPRESSION_LATER} is gone), and
+ *       {@link #checkExpressions} checks its expression;</li>
+ *   <li>Java pieces and expression rules over all renderers by
+ *       {@link #checkExpressions} (phase 1b-5): {@code INJECTABLE_NO_EXPRESSION},
+ *       {@code INJECTABLE_UNKNOWN_EXPRESSION}, {@code INJECTABLE_WRONG_KIND},
+ *       {@code RULE_UNKNOWN_EXPRESSION}, {@code RULE_WRONG_KIND}; hints on an
+ *       Injectable are {@code IGNORED_HINT} like a Ref's.</li>
  * </ul>
  *
  * Every issue is a warning on the piece's row and names the renderer and the
@@ -471,6 +478,62 @@ public final class RendererChecks {
         }
     }
 
+    /**
+     * The expressions of renderer pieces over all renderers (RN3.1, RN6;
+     * phase 1b-5): a Java piece ({@link Injectable}) must name a known
+     * expression with the base class RENDERER ({@code INJECTABLE_NO_EXPRESSION},
+     * {@code INJECTABLE_UNKNOWN_EXPRESSION}, {@code INJECTABLE_WRONG_KIND});
+     * an expression rule on a piece a known BOOLEAN_VALUE expression
+     * ({@code RULE_UNKNOWN_EXPRESSION}, {@code RULE_WRONG_KIND}). What a Java
+     * piece returns cannot be checked here (RN6.5): a block it returns in an
+     * optional group gives an error piece at render time.
+     *
+     * @param expressions the configuration's expressions by code
+     */
+    public static List<ConfigIssue> checkExpressions(Collection<EntityRenderer> renderers,
+                                                     Map<String, Expression> expressions) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        Map<String, Expression> byCode = expressions == null ? Map.of() : expressions;
+        for (EntityRenderer r : renderers) {
+            for (IPiece piece : allPieces(r.getChildren(), new ArrayList<>())) {
+                if (piece instanceof AbstractPiece a && a.getVisibilityRule() != null
+                        && a.getVisibilityRule().way() == VisibilityRule.Way.EXPRESSION) {
+                    VisibilityRule rule = a.getVisibilityRule();
+                    String what = where(r, piece) + ": the visibility rule '" + rule.getCode() + "'";
+                    Expression expr = byCode.get(rule.getExpressionRef());
+                    if (expr == null) {
+                        issues.add(ConfigIssue.warning("RULE_UNKNOWN_EXPRESSION", rule.getId(), what
+                                + " refers to the expression '" + rule.getExpressionRef() + "', which does not exist;"
+                                + " the piece shows an error marker"));
+                    } else if (expr.getBaseClass() != InjectableBaseClass.BOOLEAN_VALUE) {
+                        issues.add(ConfigIssue.warning("RULE_WRONG_KIND", rule.getId(), what + " refers to the"
+                                + " expression '" + rule.getExpressionRef() + "' with the base class "
+                                + expr.getBaseClass() + "; a rule needs a BOOLEAN_VALUE expression"));
+                    }
+                }
+                if (piece instanceof Injectable injectable) {
+                    String what = where(r, piece);
+                    if (injectable.getExpressionRef() == null) {
+                        issues.add(ConfigIssue.warning("INJECTABLE_NO_EXPRESSION", idOf(piece), what
+                                + ": the Java piece names no expression, so it shows an error marker"));
+                        continue;
+                    }
+                    Expression expr = byCode.get(injectable.getExpressionRef());
+                    if (expr == null) {
+                        issues.add(ConfigIssue.warning("INJECTABLE_UNKNOWN_EXPRESSION", idOf(piece), what
+                                + ": the expression '" + injectable.getExpressionRef() + "' does not exist;"
+                                + " the piece shows an error marker"));
+                    } else if (expr.getBaseClass() != InjectableBaseClass.RENDERER) {
+                        issues.add(ConfigIssue.warning("INJECTABLE_WRONG_KIND", idOf(piece), what
+                                + ": the expression '" + injectable.getExpressionRef() + "' has the base class "
+                                + expr.getBaseClass() + "; a Java piece needs a RENDERER expression"));
+                    }
+                }
+            }
+        }
+        return issues;
+    }
+
     /** A reverse path gives a list: only an Each and a visibility rule take one (RN2.4; counts and sums come with I4). */
     private static void reverseInValue(EntityRenderer renderer, IPiece piece, List<ConfigIssue> issues) {
         List<String> paths = new ArrayList<>();
@@ -506,10 +569,12 @@ public final class RendererChecks {
         Long id = hints instanceof LayoutHints h ? h.getId() : null;
         String what = where(renderer, piece) + ": its hints '" + hints.getCode() + "'";
         helperCode(renderer, id, what, hints.getCode(), piece.getCode() + "_hints", codes, issues);
-        if (piece instanceof Ref) {
+        if (piece instanceof ISplicedPiece) {
             // R2A/R2B hook (P88 A): under a GridLayout or FormLayout a Ref's hints place its one cell or row
             issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
-                    + " are ignored: a Ref is spliced into a box layout; its hints take effect in grid cells and"
+                    + " are ignored: " + (piece instanceof Injectable ? "an Injectable" : "a Ref")
+                    + " is spliced into a box layout; its hints"
+                    + " take effect in grid cells and"
                     + " form rows (step 2)"));
         } else if (piece instanceof IInlinePiece) {
             issues.add(ConfigIssue.warning("HINT_ON_INLINE", id, what
@@ -548,10 +613,7 @@ public final class RendererChecks {
                     where + " has neither a path nor an expression"));
             case BOTH -> issues.add(ConfigIssue.warning("VISIBILITY_TWO_WAYS", rule.getId(),
                     where + " has a path and an expression; a rule uses exactly one of them"));
-            case EXPRESSION -> issues.add(ConfigIssue.warning("VISIBILITY_EXPRESSION_LATER", rule.getId(),
-                    where + " refers to the expression '" + rule.getExpressionRef()
-                    + "'; renderer pieces take only the path form until step 1b"));
-            case PATH -> { }
+            case EXPRESSION, PATH -> { } // expression rules take effect since phase 1b-5 (checkExpressions)
         }
     }
 

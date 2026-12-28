@@ -45,11 +45,20 @@ import java.util.regex.Pattern;
  *       Spacing are spacer blocks; a block's {@link LayoutHints} travel as
  *       its value {@code hints}. The root carries its layout too (the
  *       default HBoxLayout when none is stored).</li>
- *   <li>A piece whose visibility rule (path form, RN3.1, RN3.2) does not hold
- *       is left out. Only the path form takes effect in step 1a; a rule
- *       without a path (no way, the expression form, both ways) is not
- *       evaluated, and the piece shows; the checker reports such rules
- *       ({@link RendererChecks}).</li>
+ *   <li>A piece whose visibility rule (RN3.1, RN3.2) does not hold is left
+ *       out: the path form, and since phase 1b-5 the expression form (a
+ *       BOOLEAN_VALUE expression run in the {@link RendererPool} on the row's
+ *       isolated copy; a failure gives an error piece in place of the piece).
+ *       A rule with no way or both ways is not evaluated, and the piece
+ *       shows; the checker reports such rules ({@link RendererChecks}).</li>
+ *   <li>An {@link Injectable} (phase 1b-5, RN6) is spliced: the pieces its
+ *       expression returns, run in the {@link RendererPool} under the
+ *       watchdog on an isolated copy of the row ({@link IsolatedCopies}),
+ *       stand in its place. A hidden Injectable does not run. A failure (an
+ *       exception, an overrun, the budget, the exhausted pool, a refused
+ *       return, a block inside an optional group) gives an error piece and a
+ *       log line, never a failed render. Needs
+ *       {@link #withInjectables(InjectableSupport)}.</li>
  *   <li>An optional group (RN2.3) disappears when none of its value pieces
  *       gives words (Field and Range: a non-empty text; a Text: at least one
  *       placeholder with words; a nested group: shown with a value). A group
@@ -105,6 +114,7 @@ public final class RenderService {
 
     private final Currency defaultCurrency;
     private final Function<String, EntityRenderer> renderers;
+    private final InjectableSupport injectables;
 
     /** A service with {@link #DEFAULT_CURRENCY}. */
     public RenderService() {
@@ -113,12 +123,14 @@ public final class RenderService {
 
     /** A service with the app's default currency (ISO 4217 code). */
     public RenderService(String defaultCurrency) {
-        this(Currency.getInstance(defaultCurrency), null);
+        this(Currency.getInstance(defaultCurrency), null, null);
     }
 
-    private RenderService(Currency defaultCurrency, Function<String, EntityRenderer> renderers) {
+    private RenderService(Currency defaultCurrency, Function<String, EntityRenderer> renderers,
+                          InjectableSupport injectables) {
         this.defaultCurrency = defaultCurrency;
         this.renderers = renderers;
+        this.injectables = injectables;
     }
 
     /**
@@ -127,7 +139,22 @@ public final class RenderService {
      * one a Ref gives an error piece.
      */
     public RenderService withRenderers(Function<String, EntityRenderer> renderers) {
-        return new RenderService(defaultCurrency, renderers);
+        return new RenderService(defaultCurrency, renderers, injectables);
+    }
+
+    /**
+     * This service with what Java pieces and expression rules need (phase
+     * 1b-5): the renderer pool, the expression runner and the expressions by
+     * code. Without it an {@link Injectable} and a rule in the expression
+     * form give an error piece ("no renderer pool").
+     */
+    public RenderService withInjectables(InjectableSupport injectables) {
+        return new RenderService(defaultCurrency, renderers, injectables);
+    }
+
+    /** A coordinator for one render call, or null without injectable support. */
+    private InjectableRuns newRuns(RenderContext context, Locale locale) {
+        return injectables == null ? null : new InjectableRuns(injectables, context, locale, defaultCurrency);
     }
 
     /** The lookup of Ref targets, or null. */
@@ -148,10 +175,12 @@ public final class RenderService {
      */
     public List<RenderResult> renderAll(EntityRenderer renderer, Collection<?> records, RenderContext context,
                                         Locale locale, RenderCollector.RecordLoader loader) {
-        RenderCollector collector = new RenderCollector(renderers, loader);
+        RenderContext ctx = context == null ? RenderContext.PLAIN : context;
+        InjectableRuns runs = newRuns(ctx, locale);
+        RenderCollector collector = new RenderCollector(renderers, loader, runs);
         collector.collect(renderer, records);
         List<RenderResult> out = new ArrayList<>(records.size());
-        for (Object record : records) out.add(render(renderer, record, context, locale, collector.children()));
+        for (Object record : records) out.add(render(renderer, record, ctx, locale, collector.children(), runs));
         return out;
     }
 
@@ -178,8 +207,14 @@ public final class RenderService {
     public RenderResult render(EntityRenderer renderer, Object record, RenderContext context, Locale locale,
                                RelatedChildren related) {
         RenderContext ctx = context == null ? RenderContext.PLAIN : context;
+        return render(renderer, record, ctx, locale, related, newRuns(ctx, locale));
+    }
+
+    /** One record of a call; {@code runs} is the call's coordinator of Java pieces and rules (null: none). */
+    private RenderResult render(EntityRenderer renderer, Object record, RenderContext ctx, Locale locale,
+                                RelatedChildren related, InjectableRuns runs) {
         Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale), 0,
-                Set.of(visitKey(renderer, record)), related);
+                Set.of(visitKey(renderer, record)), related, record, runs);
         List<Object> children = pass.children(renderer.getChildren());
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("layout", renderer.layoutOrDefault().toJson());
@@ -213,6 +248,19 @@ public final class RenderService {
         }
     }
 
+    /**
+     * An expression rule (phase 1b-5) that could not give an answer: the piece
+     * gives an error piece in its place (neither shown nor silently hidden).
+     */
+    private static final class RuleFailed extends RuntimeException {
+        final String shown;
+
+        RuleFailed(String message, String shown) {
+            super(message, null, false, false);
+            this.shown = shown;
+        }
+    }
+
     /** The key of the runtime cycle guard (RN12): the renderer and the record, by its id where it has one. */
     static String visitKey(EntityRenderer renderer, Object record) {
         return renderer.getCode() + "#" + RecordKeys.keyOf(record);
@@ -228,9 +276,16 @@ public final class RenderService {
         StringBuilder run = new StringBuilder();
         boolean valueShown;
         final RenderContext ctx;
+        /** The parts are inside an optional group: a block that a Java piece returns there is refused (P56 A). */
+        final boolean inGroup;
 
         Sink(RenderContext ctx) {
+            this(ctx, false);
+        }
+
+        Sink(RenderContext ctx, boolean inGroup) {
             this.ctx = ctx;
+            this.inGroup = inGroup;
         }
 
         void text(String words) {
@@ -292,9 +347,13 @@ public final class RenderService {
         final int depth;
         final Set<String> visited;
         final RelatedChildren related;
+        /** The row the call renders (for the isolated copy of Java pieces and rules, one per row, P51 A). */
+        final Object row;
+        /** The call's coordinator of Java pieces and expression rules; null: none. */
+        final InjectableRuns runs;
 
         Pass(EntityRenderer renderer, Object record, RenderContext ctx, ValueFormatter formatter, int depth,
-             Set<String> visited, RelatedChildren related) {
+             Set<String> visited, RelatedChildren related, Object row, InjectableRuns runs) {
             this.renderer = renderer;
             this.record = record;
             this.ctx = ctx;
@@ -302,13 +361,15 @@ public final class RenderService {
             this.depth = depth;
             this.visited = visited;
             this.related = related;
+            this.row = row;
+            this.runs = runs;
         }
 
         /** The same pass one level deeper, for a Ref's target or an Each's item (RN12). */
         Pass deeper(EntityRenderer next, Object target, String key) {
             Set<String> path = new HashSet<>(visited);
             path.add(key);
-            return new Pass(next, target, ctx, formatter, depth + 1, Set.copyOf(path), related);
+            return new Pass(next, target, ctx, formatter, depth + 1, Set.copyOf(path), related, row, runs);
         }
 
         /** The children of a reverse path for a record, as collected (RN6.4); never a query. */
@@ -318,18 +379,27 @@ public final class RenderService {
         }
 
         /**
-         * RN3.1: only a rule in the path form takes effect until step 1b-5
-         * (expression rules on pieces). A rule on a reverse path holds when
-         * the record has children (RN3.2, "has items"; phase 1b-4).
+         * RN3.1: the path form, and since phase 1b-5 the expression form (a
+         * BOOLEAN_VALUE expression run in the renderer pool on the row's
+         * isolated copy; a failure throws {@link RuleFailed}, which gives an
+         * error piece). A rule on a reverse path holds when the record has
+         * children (RN3.2, "has items"; phase 1b-4). A rule with no way or
+         * both ways is not evaluated (the piece shows; the checker reports it).
          */
         boolean visible(IPiece piece, Object on) {
             if (!(piece instanceof AbstractPiece a) || a.getVisibilityRule() == null) return true;
             VisibilityRule rule = a.getVisibilityRule();
+            if (rule.way() == VisibilityRule.Way.EXPRESSION) {
+                if (runs == null) {
+                    throw new RuleFailed("the expression rule '" + rule.getCode() + "' needs the renderer pool"
+                            + " (RenderService.withInjectables)", "no renderer pool");
+                }
+                InjectableRuns.Outcome o = runs.rule(rule, renderer, piece, on, row);
+                if (!o.ok()) throw new RuleFailed(o.message(), o.shown());
+                return o.holds();
+            }
             if (rule.way() != VisibilityRule.Way.PATH) return true;
-            ReversePath reverse = ReversePath.parse(rule.getPath());
-            if (reverse == null) return rule.pathHolds(on);
-            boolean set = !childrenOf(reverse, on).isEmpty();
-            return Boolean.TRUE.equals(rule.getNegate()) != set;
+            return pathRuleHolds(rule, on, related);
         }
 
         /**
@@ -355,11 +425,15 @@ public final class RenderService {
                 addPiece(piece, sink);
             } catch (NotCollected e) {
                 errorIn(sink, error(piece, e.getMessage(), "children not collected"));
+            } catch (RuleFailed e) {
+                errorIn(sink, error(piece, e.getMessage(), e.shown));
             }
         }
 
         private void addPiece(IPiece piece, Sink sink) {
-            if (piece instanceof Ref ref) {
+            if (piece instanceof Injectable injectable) {
+                injectable(injectable, sink);
+            } else if (piece instanceof Ref ref) {
                 ref(ref, sink);
             } else if (piece instanceof IInlinePiece inline) {
                 inline(inline, sink);
@@ -399,7 +473,7 @@ public final class RenderService {
                 return;
             }
             Pass inner = deeper(targetRenderer, target, key);
-            Sink spliced = new Sink(ctx);
+            Sink spliced = new Sink(ctx, sink.inGroup);
             inner.addAll(targetRenderer.getChildren(), spliced);
             // a Ref counts in an optional group by what it returns (P35 A): words of a value piece or a block
             if (!spliced.parts.isEmpty() && spliced.parts.stream().anyMatch(p -> p instanceof Filled)) {
@@ -408,6 +482,51 @@ public final class RenderService {
             // R2A/R2B hook (P88 A, RN14.3): under a GridLayout or FormLayout a Ref is one cell or row holding
             // its spliced result (its hints apply to that cell or row); box layouts have no cells, so it splices.
             sink.merge(spliced, new Filled.Origin(targetRenderer.getEntityType(), RecordKeys.idOf(target)));
+        }
+
+        /**
+         * A Java piece (RN2.5, RN2.9, RN6; phase 1b-5): its rule on the record
+         * first (a hidden Injectable does not run); then the pieces its
+         * expression returned (run in the renderer pool on the row's isolated
+         * copy, or taken from the collect phase) are rendered here, as if
+         * configured in its place: inline pieces join the run, blocks end it.
+         * Everything it returns counts as a value (P35 A); a block returned
+         * inside an optional group gives an error piece (P56 A). A failed run
+         * gives an error piece and a log line; so does a returned piece that
+         * cannot be rendered.
+         */
+        private void injectable(Injectable injectable, Sink sink) {
+            if (!visible(injectable, record)) return;
+            if (runs == null) {
+                errorIn(sink, error(injectable, "Java pieces need the renderer pool (RenderService.withInjectables)",
+                        "no renderer pool"));
+                return;
+            }
+            InjectableRuns.Outcome outcome = runs.pieces(injectable, renderer, record, row);
+            if (!outcome.ok()) {
+                errorIn(sink, error(injectable, outcome.message(), outcome.shown()));
+                return;
+            }
+            Sink spliced = new Sink(ctx, sink.inGroup);
+            try {
+                addAll(outcome.pieces(), spliced);
+            } catch (RuntimeException e) {
+                errorIn(sink, error(injectable, "the pieces it returned could not be rendered: " + e.getMessage(),
+                        "could not render"));
+                return;
+            }
+            if (sink.inGroup) {
+                for (int i = 0; i < spliced.parts.size(); i++) {
+                    if (spliced.parts.get(i) instanceof Filled f && !f.isError()) {
+                        spliced.parts.set(i, error(injectable, "it returned the block " + f.getKind() + " '"
+                                + f.getCode() + "' inside an optional group, which holds inline pieces only (P56 A)",
+                                "block in an optional group"));
+                    }
+                }
+            }
+            // everything a Java piece returns counts as a value (P35 A)
+            if (!spliced.parts.isEmpty() || spliced.run.length() > 0) spliced.valueShown = true;
+            sink.merge(spliced, null);
         }
 
         /** The cycle guard (RN12) for a Ref's target or an Each's item: an error piece, or null when the way is free. */
@@ -637,7 +756,7 @@ public final class RenderService {
                 }
                 if (anyValue) sink.valueShown = true;
             } else if (piece instanceof OptionalGroup group) {
-                Sink inner = new Sink(ctx);
+                Sink inner = new Sink(ctx, true);
                 addAll(group.getChildren(), inner);
                 if (!group.hasValuePiece() || inner.valueShown) sink.merge(inner, null);
             } else {
@@ -649,6 +768,20 @@ public final class RenderService {
             return new IllegalStateException("Renderer '" + renderer.getCode() + "': the kind "
                     + piece.getClass().getSimpleName() + " cannot be rendered yet");
         }
+    }
+
+    /**
+     * A rule in the path form on a record (RN3.1, RN3.2): set (or not set with
+     * negate); a reverse path holds when the record has collected children.
+     *
+     * @throws NotCollected when a reverse path's children were not collected
+     */
+    static boolean pathRuleHolds(VisibilityRule rule, Object on, RelatedChildren related) {
+        ReversePath reverse = ReversePath.parse(rule.getPath());
+        if (reverse == null) return rule.pathHolds(on);
+        if (related == null || !related.has(reverse, on)) throw new NotCollected(reverse);
+        boolean set = !related.get(reverse, on).isEmpty();
+        return Boolean.TRUE.equals(rule.getNegate()) != set;
     }
 
     /** Compares two sort values: comparable values of one class by their order, everything else by its text. */

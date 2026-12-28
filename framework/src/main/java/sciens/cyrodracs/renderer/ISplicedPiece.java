@@ -6,8 +6,8 @@ package sciens.cyrodracs.renderer;
  * pieces join the neighbouring text run, returned blocks are placed by the
  * layout. It may stand wherever an inline piece may, an
  * {@link OptionalGroup} included (it counts there by what it returns, P35 A),
- * and in every container. {@link Ref} is spliced (phase 1b-3); the Injectable
- * follows in 1b-5.
+ * and in every container. {@link Ref} (phase 1b-3) and {@link Injectable} (phase 1b-5) are
+ * spliced.
  *
  * <p>It extends {@link IInlinePiece} only so the registry allows it where
  * inline pieces are allowed; the render service and the checker treat it

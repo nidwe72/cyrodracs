@@ -263,6 +263,8 @@ public class ConfigIntegrityChecker {
         issues.addAll(RendererChecks.checkRefs(config.getEntityRenderers().values(), this::classOf));
         // Each and reverse paths over all renderers (renderables.md RN2.4, RN3.2; since phase 1b-4)
         issues.addAll(RendererChecks.checkEaches(config.getEntityRenderers().values(), this::classOf));
+        // expressions of renderer pieces: Java pieces and expression rules (renderables.md RN3.1, RN6; since 1b-5)
+        issues.addAll(RendererChecks.checkExpressions(config.getEntityRenderers().values(), config.getExpressions()));
     }
 
     private void checkFilter(List<ConfigIssue> issues, String where, FilterNode node, Class<?> entity,

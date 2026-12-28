@@ -25,6 +25,18 @@ public interface InjectionContext {
     Object getEditorEntity();
 
     /**
+     * The record being rendered or evaluated (renderables.md RN6.2, parley
+     * P25 A). In a renderer injectable or a rule on a renderer piece it is an
+     * <b>isolated copy</b> of the row's record with its loaded references: a
+     * setter changes only that copy. In a form it is the editor entity
+     * ({@link #getEditorEntity()}), so an expression reads the record the
+     * same way in a form and in a list.
+     */
+    default Object getRecord() {
+        return getEditorEntity();
+    }
+
+    /**
      * Only in the visibility rule of a GRID element: how many rows the table
      * holds for the record as stored (0 for a record not saved yet), so a
      * rule can keep a table visible while it has rows (`lenses.md` L18.33).

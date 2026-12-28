@@ -12,7 +12,6 @@ import sciens.cyrodracs.appconfig.SortDirection;
 import sciens.cyrodracs.appconfig.ViewNodeType;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -76,7 +75,7 @@ public final class BuiltInLists {
                         + "'; enum values are listed for " + ENUMS.keySet());
             }
             fits(name, renderer, Set.of(CODE_RENDERER));
-            return Arrays.stream(type.getEnumConstants())
+            return sciens.cyrodracs.graphql.EnumConstants.offered(type).stream()
                     .map(c -> ProviderListItem.entry(c.name(), c.name())).toList();
         }
         throw new ProviderListRefusedException("Unknown built-in list '" + name + "'; the prefix '"

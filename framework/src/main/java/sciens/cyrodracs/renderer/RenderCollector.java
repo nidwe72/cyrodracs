@@ -1,7 +1,9 @@
 package sciens.cyrodracs.renderer;
 
 import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.VisibilityRule;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -145,6 +147,7 @@ public final class RenderCollector {
     private final Function<String, EntityRenderer> renderers;
     private final RecordLoader loader;
     private final RelatedChildren children = new RelatedChildren();
+    private final InjectableRuns runs;
 
     /**
      * @param renderers the lookup of Ref targets by code (as given to the
@@ -152,8 +155,18 @@ public final class RenderCollector {
      * @param loader    the record loader
      */
     public RenderCollector(Function<String, EntityRenderer> renderers, RecordLoader loader) {
+        this(renderers, loader, null);
+    }
+
+    /**
+     * A collector that also runs the call's Java pieces (phase 1b-5, RN6.4)
+     * once the configured tree's needs are loaded, so the Refs and Each they
+     * return are collected in further rounds.
+     */
+    RenderCollector(Function<String, EntityRenderer> renderers, RecordLoader loader, InjectableRuns runs) {
         this.renderers = renderers;
         this.loader = loader == null ? RecordLoader.IN_MEMORY : loader;
+        this.runs = runs;
     }
 
     /** The children of reverse paths collected so far, for the fill phase ({@link RenderService#render(EntityRenderer, Object, RenderContext, java.util.Locale, RelatedChildren)}). */
@@ -161,17 +174,25 @@ public final class RenderCollector {
         return children;
     }
 
-    /** What one walk over all records still needs: unloaded records, and parents per reverse path. */
+    /**
+     * What one walk over all records still needs: unloaded records, parents
+     * per reverse path, and Java pieces met that have not run yet (phase 1b-5).
+     */
     private static final class Needs {
         final Set<Object> missing = identitySet();
         final Map<ReversePath, Map<String, Object>> parents = new LinkedHashMap<>();
+        final List<Pending> pending = new ArrayList<>();
     }
+
+    /** A Java piece to run for a record of a row, with the renderer it stands in. */
+    private record Pending(Injectable node, EntityRenderer renderer, Object record, Object row) {}
 
     /** Collects for one renderer and many records (one list column, one page). */
     public Stats collect(EntityRenderer renderer, Collection<?> records) {
         int rounds = 0;
         int handed = 0;
         int queries = 0;
+        int javaRounds = 0;
         Set<Object> asked = identitySet();
         while (rounds < MAX_ROUNDS) {
             Needs needs = new Needs();
@@ -180,11 +201,19 @@ public final class RenderCollector {
                 if (!loader.isLoaded(record)) {
                     needs.missing.add(record);
                 } else {
-                    walk(renderer, record, 0, Set.of(RenderService.visitKey(renderer, record)), needs);
+                    walk(renderer, record, 0, Set.of(RenderService.visitKey(renderer, record)), needs, record);
                 }
             }
             needs.missing.removeAll(asked);
-            if (needs.missing.isEmpty() && needs.parents.isEmpty()) break;
+            if (needs.missing.isEmpty() && needs.parents.isEmpty()) {
+                // everything the tree reads is loaded: now the Java pieces met run (on copies made after this
+                // round, RN6.2), and what they return is walked in the next round (RN6.4)
+                if (runs == null || needs.pending.isEmpty() || javaRounds >= MAX_ROUNDS) break;
+                for (Pending p : needs.pending) runPending(p);
+                javaRounds++;
+                continue;
+            }
+            if (runs != null) runs.copiesStale();
             if (!needs.missing.isEmpty()) {
                 asked.addAll(needs.missing);
                 queries += loader.load(needs.missing);
@@ -206,13 +235,48 @@ public final class RenderCollector {
         return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
-    private void walk(EntityRenderer renderer, Object record, int depth, Set<String> visited, Needs needs) {
-        pieces(renderer.getChildren(), record, depth, visited, needs);
+    /**
+     * Runs a Java piece met by the walk, unless its rule hides it (a hidden
+     * Injectable does not run, RN2.9) or the rule cannot be read here (the
+     * fill phase then shows what it does there).
+     */
+    private void runPending(Pending p) {
+        if (runs.known(p.node(), p.record()) != null || runs.isSkipped(p.node(), p.record())) return;
+        VisibilityRule rule = p.node().getVisibilityRule();
+        try {
+            if (rule != null && !shown(rule, p)) {
+                runs.skip(p.node(), p.record());
+                return;
+            }
+        } catch (RuntimeException e) {
+            runs.skip(p.node(), p.record());
+            return;
+        }
+        runs.pieces(p.node(), p.renderer(), p.record(), p.row());
     }
 
-    private void pieces(List<? extends IPiece> pieces, Object record, int depth, Set<String> visited, Needs needs) {
+    private boolean shown(VisibilityRule rule, Pending p) {
+        switch (rule.way()) {
+            case PATH:
+                return RenderService.pathRuleHolds(rule, p.record(), children);
+            case EXPRESSION:
+                InjectableRuns.Outcome o = runs.rule(rule, p.renderer(), p.node(), p.record(), p.row());
+                if (!o.ok()) throw new IllegalStateException(o.message());
+                return o.holds();
+            default:
+                return true;
+        }
+    }
+
+    private void walk(EntityRenderer renderer, Object record, int depth, Set<String> visited, Needs needs,
+                      Object row) {
+        pieces(renderer, renderer.getChildren(), record, depth, visited, needs, row);
+    }
+
+    private void pieces(EntityRenderer renderer, List<? extends IPiece> pieces, Object record, int depth,
+                        Set<String> visited, Needs needs, Object row) {
         if (pieces == null) return;
-        for (IPiece piece : pieces) piece(piece, record, depth, visited, needs);
+        for (IPiece piece : pieces) piece(renderer, piece, record, depth, visited, needs, row);
     }
 
     /** The parent needs the children of this reverse path, unless they are collected already. */
@@ -221,20 +285,30 @@ public final class RenderCollector {
         needs.parents.computeIfAbsent(path, p -> new LinkedHashMap<>()).putIfAbsent(RecordKeys.keyOf(parent), parent);
     }
 
-    private void piece(IPiece piece, Object record, int depth, Set<String> visited, Needs needs) {
+    private void piece(EntityRenderer renderer, IPiece piece, Object record, int depth, Set<String> visited,
+                       Needs needs, Object row) {
         Set<Object> missing = needs.missing;
         if (piece instanceof AbstractPiece a && a.getVisibilityRule() != null) {
             ReversePath reverse = ReversePath.parse(a.getVisibilityRule().getPath());
             if (reverse != null) want(reverse, record, needs);
             else reach(record, a.getVisibilityRule().getPath(), false, missing);
         }
-        if (piece instanceof Ref ref) {
+        if (piece instanceof Injectable injectable) {
+            // a Java piece (phase 1b-5): what it returned is walked like configured pieces in its place
+            if (runs == null) return;
+            InjectableRuns.Outcome o = runs.known(injectable, record);
+            if (o == null) {
+                if (!runs.isSkipped(injectable, record)) needs.pending.add(new Pending(injectable, renderer, record, row));
+            } else if (o.ok()) {
+                pieces(renderer, o.pieces(), record, depth, visited, needs, row);
+            }
+        } else if (piece instanceof Ref ref) {
             Object target = reach(record, ref.getPath(), true, missing);
             if (target == null || renderers == null || ref.getRenderer() == null) return;
             EntityRenderer next = renderers.apply(ref.getRenderer());
-            follow(next, target, depth, visited, needs);
+            follow(next, target, depth, visited, needs, row);
         } else if (piece instanceof Each each) {
-            if (each.getEmpty() != null) pieces(each.getEmpty().getChildren(), record, depth, visited, needs);
+            if (each.getEmpty() != null) pieces(renderer, each.getEmpty().getChildren(), record, depth, visited, needs, row);
             EntityRenderer next = renderers == null || each.getRenderer() == null
                     ? null : renderers.apply(each.getRenderer());
             ReversePath reverse = ReversePath.parse(each.getPath());
@@ -252,7 +326,7 @@ public final class RenderCollector {
             for (Object item : items) {
                 if (item == null) continue;
                 if (!loader.isLoaded(item)) missing.add(item);
-                else follow(next, item, depth, visited, needs);
+                else follow(next, item, depth, visited, needs, row);
             }
         } else if (piece instanceof DisplayPiece d) {
             reach(record, d.getPath(), false, missing);
@@ -268,20 +342,20 @@ public final class RenderCollector {
         } else if (piece instanceof Text t) {
             placeholders(record, t.parts(), missing);
         } else if (piece instanceof OptionalGroup g) {
-            pieces(g.getChildren(), record, depth, visited, needs);
+            pieces(renderer, g.getChildren(), record, depth, visited, needs, row);
         } else if (piece instanceof Box b) {
-            pieces(b.getChildren(), record, depth, visited, needs);
+            pieces(renderer, b.getChildren(), record, depth, visited, needs, row);
         }
     }
 
     /** Walks a Ref's target or an Each's item with its renderer one level deeper, under the cycle guard (RN12). */
-    private void follow(EntityRenderer next, Object target, int depth, Set<String> visited, Needs needs) {
+    private void follow(EntityRenderer next, Object target, int depth, Set<String> visited, Needs needs, Object row) {
         if (next == null || depth + 1 > RenderService.MAX_REF_DEPTH) return;
         String key = RenderService.visitKey(next, target);
         if (visited.contains(key)) return;
         Set<String> path = new HashSet<>(visited);
         path.add(key);
-        walk(next, target, depth + 1, Set.copyOf(path), needs);
+        walk(next, target, depth + 1, Set.copyOf(path), needs, row);
     }
 
     private void placeholders(Object record, List<Text.Part> parts, Set<Object> missing) {

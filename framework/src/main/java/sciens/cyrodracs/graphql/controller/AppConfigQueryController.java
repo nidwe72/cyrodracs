@@ -11,7 +11,6 @@ import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 
-import java.util.Arrays;
 import java.util.List;
 
 @Controller
@@ -80,8 +79,8 @@ public class AppConfigQueryController {
             if (!enumClass.isEnum()) {
                 return List.of();
             }
-            return Arrays.stream(enumClass.getEnumConstants())
-                    .map(c -> ((Enum<?>) c).name())
+            return sciens.cyrodracs.graphql.EnumConstants.offered(enumClass).stream()
+                    .map(Enum::name)
                     .toList();
         } catch (ClassNotFoundException e) {
             throw new RuntimeException("Enum class not found: " + type.getJavaType(), e);

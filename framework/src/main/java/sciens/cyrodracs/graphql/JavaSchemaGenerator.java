@@ -225,8 +225,8 @@ public class JavaSchemaGenerator {
     private String generateEnum(Class<?> enumClass) {
         var sb = new StringBuilder();
         sb.append("enum ").append(enumClass.getSimpleName()).append(" {\n");
-        for (var constant : enumClass.getEnumConstants()) {
-            sb.append("  ").append(((Enum<?>) constant).name()).append("\n");
+        for (var constant : EnumConstants.offered(enumClass)) {
+            sb.append("  ").append(constant.name()).append("\n");
         }
         sb.append("}\n");
         return sb.toString();

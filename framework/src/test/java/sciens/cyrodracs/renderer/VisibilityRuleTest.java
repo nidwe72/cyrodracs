@@ -115,7 +115,7 @@ class VisibilityRuleTest {
     // ---- one way per node ----
 
     @Test
-    void aRuleUsesExactlyOneWayAndPiecesOnlyThePathFormInStep1a() {
+    void aRuleUsesExactlyOneWayAndTheExpressionFormIsNoLongerReportedSince1b5() {
         Field none = field("a", 1);
         none.setVisibilityRule(rule(11, null, null));
         Field both = field("b", 2);
@@ -128,9 +128,10 @@ class VisibilityRuleTest {
         group.setVisibilityRule(rule(15, null, null));
 
         List<ConfigIssue> issues = RendererChecks.check(renderer(none, both, expression, path, group));
-        assertEquals(List.of("VISIBILITY_NO_WAY", "VISIBILITY_TWO_WAYS", "VISIBILITY_EXPRESSION_LATER", "VISIBILITY_NO_WAY"),
-                codes(issues), "a group with a rule is no GROUP_WITHOUT_VALUE, but its rule is checked");
-        assertEquals(List.of(11L, 12L, 13L, 15L), issues.stream().map(ConfigIssue::nodeId).toList());
+        assertEquals(List.of("VISIBILITY_NO_WAY", "VISIBILITY_TWO_WAYS", "VISIBILITY_NO_WAY"),
+                codes(issues), "a group with a rule is no GROUP_WITHOUT_VALUE, but its rule is checked; the expression"
+                        + " form takes effect since phase 1b-5 (its expression: RendererChecks.checkExpressions)");
+        assertEquals(List.of(11L, 12L, 15L), issues.stream().map(ConfigIssue::nodeId).toList());
         assertTrue(issues.get(1).message().contains("Field 'b': the visibility rule 'rule12' has a path and an expression"),
                 issues.get(1).message());
     }

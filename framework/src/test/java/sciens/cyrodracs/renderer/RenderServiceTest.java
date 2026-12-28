@@ -154,14 +154,17 @@ class RenderServiceTest {
     // ---- visibility rules (RN3) ----
 
     @Test
-    void aPathRuleHidesItsPieceAndOtherWaysAreNotEvaluatedInStep1a() {
+    void aPathRuleHidesItsPieceAndAnExpressionRuleNeedsThePool() {
         Field max = field("maxPrice", Format.decimal);
         max.setVisibilityRule(rule(1, "active", null));
         Literal dash = literal("!", 2);
         dash.setVisibilityRule(rule(2, null, "isSomething"));
         EntityRenderer r = renderer(field("name", null), max, dash);
         Rec rec = event("x", null, null, "20");
-        assertEquals("x!", plain(r, rec), "active is NULL: hidden; the expression form shows (checker warns)");
+        assertEquals("x · ?", plain(r, rec), "active is NULL: hidden; an expression rule without the renderer pool"
+                + " gives an error piece since phase 1b-5 (InjectablesTest runs it)");
+        r = renderer(field("name", null), max, literal("!", 3));
+        assertEquals("x!", plain(r, rec));
         rec.active = true;
         assertEquals("x20.00!", plain(r, rec));
         max.getVisibilityRule().setNegate(true);
