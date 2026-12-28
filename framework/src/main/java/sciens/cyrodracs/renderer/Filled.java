@@ -30,6 +30,24 @@ public final class Filled {
     /** The spacer kinds (RN2.3): they give nothing in plain text and do not make a tree "more than text" (RN8). */
     public static final java.util.Set<String> SPACER_KINDS = java.util.Set.of("Stretch", "Spacing");
 
+    /**
+     * The kind of the framework's error piece (renderables.md RN2.8, RN6.4,
+     * RN12; phase 1b-3): a small marker {@code "⚠ <code>"} in place of a piece
+     * that could not be drawn (a Ref cycle, a missing renderer); it gives
+     * {@code "?"} in the plain string (RN7.2). A block; not a configured kind.
+     */
+    public static final String ERROR_KIND = "Error";
+    /** What an error piece gives in the plain string (RN7.2). */
+    public static final String ERROR_PLAIN = "?";
+
+    /**
+     * The record a node was drawn for when it came from a Ref (renderables.md
+     * RN8: pieces from a Ref or an Each keep the record's entity type and id,
+     * so links and hover cards stay possible later). Server side only: not
+     * part of the JSON until links are built (P54 A, P6 A).
+     */
+    public record Origin(String entityType, Object id) {}
+
     /** The version of the JSON shape (RN8, P6 A). */
     public static final int VERSION = 1;
     /** The visible separator between a text run and a block in the plain string (RN7.2). */
@@ -40,6 +58,7 @@ public final class Filled {
     private final Map<String, Object> values;
     private final List<Object> children;
     private final boolean inPlain;
+    private final Origin origin;
 
     /**
      * @param values   the node's own values (kept in order; may be empty)
@@ -55,7 +74,13 @@ public final class Filled {
      *                not part of the JSON (the browser draws, the server flattens)
      */
     public Filled(String kind, String code, Map<String, Object> values, List<?> children, boolean inPlain) {
+        this(kind, code, values, children, inPlain, null);
+    }
+
+    private Filled(String kind, String code, Map<String, Object> values, List<?> children, boolean inPlain,
+                   Origin origin) {
         this.inPlain = inPlain;
+        this.origin = origin;
         this.kind = Objects.requireNonNull(kind);
         this.code = code;
         this.values = values == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(values));
@@ -78,6 +103,25 @@ public final class Filled {
     public String getCode() { return code; }
     public Map<String, Object> getValues() { return values; }
     public List<Object> getChildren() { return children; }
+
+    /** The record this node was drawn for when it came from a Ref (RN8), else null. */
+    public Origin getOrigin() { return origin; }
+
+    /** This node with the record it was drawn for (a Ref's splice, RN8); a node that has one keeps it (the innermost Ref wins). */
+    public Filled withOrigin(Origin origin) {
+        if (this.origin != null || origin == null) return this;
+        return new Filled(kind, code, values, children, inPlain, origin);
+    }
+
+    /** An error piece (RN2.8): the marker {@code "⚠ <code>"}, the message for the tooltip, {@code "?"} in plain text. */
+    public static Filled error(String code, String message) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("message", message);
+        return new Filled(ERROR_KIND, code, values, List.of("\u26a0 " + (code == null ? "" : code)));
+    }
+
+    /** True for an error piece. */
+    public boolean isError() { return ERROR_KIND.equals(kind); }
 
     /**
      * True when the node holds one text run at most and no block but spacers
@@ -109,6 +153,7 @@ public final class Filled {
      */
     public String plain() {
         if (!inPlain) return "";
+        if (isError()) return ERROR_PLAIN;
         StringBuilder out = new StringBuilder();
         for (Object c : children) {
             String part = c instanceof Filled f ? f.plain() : (String) c;

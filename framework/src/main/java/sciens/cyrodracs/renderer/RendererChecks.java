@@ -8,9 +8,14 @@ import sciens.cyrodracs.renderer.format.Format;
 import java.text.DecimalFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The checker's rules for a loaded renderer tree (renderables.md RN2.3,
@@ -37,6 +42,18 @@ import java.util.Map;
  *       (hints on a word piece, ignored, RN2.9), {@code IGNORED_HINT} and
  *       {@code IGNORED_SETTING} (alignment baseline under or on a
  *       VBoxLayout);</li>
+ *   <li>Refs (RN2.4, RN2.9, RN12; phase 1b-3), checked over all renderers by
+ *       {@link #checkRefs}: {@code REF_UNKNOWN_RENDERER} (the named renderer
+ *       does not exist), {@code REF_UNKNOWN_PATH} (the path is not a property
+ *       of the renderer's entity type), {@code REF_WRONG_TYPE} (the target
+ *       renderer's entity type is not the path's type), {@code REF_ROOT_LAYOUT}
+ *       (the target root has a layout node: it has no effect inside a Ref,
+ *       P36 A), {@code REF_BLOCK_IN_GROUP} (a Ref in an optional group whose
+ *       target gives a block, P56 A) and {@code REF_CYCLE} (renderers that
+ *       reach themselves through Refs; the runtime guard still holds, and a
+ *       data chain such as {@code partOf → partOf} may be meant). Hints on a
+ *       Ref are {@code IGNORED_HINT} until grid cells and form rows exist
+ *       (P88 A, R2A/R2B), never {@code HINT_ON_INLINE};</li>
  *   <li>visibility rules (RN3.1, parley P58 A): {@code VISIBILITY_NO_WAY} (a
  *       rule with neither a path nor an expression), {@code VISIBILITY_TWO_WAYS}
  *       (both), {@code VISIBILITY_EXPRESSION_LATER} (the expression form on a
@@ -61,6 +78,139 @@ public final class RendererChecks {
             renderer.getChildren().forEach(p -> checkPiece(renderer, p, renderer.layoutOrDefault(), codes, issues));
         }
         return issues;
+    }
+
+    /**
+     * The Ref checks over all renderers of the configuration (RN2.4, RN2.9,
+     * RN12; phase 1b-3): unknown target renderers, paths and types, the
+     * target root's layout, blocks in optional groups and renderer cycles.
+     *
+     * @param renderers every renderer, in a stable order
+     * @param classOf   the entity class of an entity type code, or null when unknown
+     */
+    public static List<ConfigIssue> checkRefs(Collection<EntityRenderer> renderers,
+                                              Function<String, Class<?>> classOf) {
+        Map<String, EntityRenderer> byCode = new LinkedHashMap<>();
+        for (EntityRenderer r : renderers) {
+            if (r.getCode() != null) byCode.putIfAbsent(r.getCode(), r);
+        }
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (EntityRenderer r : renderers) {
+            for (RefPlace place : refs(r.getChildren(), false, new ArrayList<>())) {
+                checkRef(r, place, byCode, classOf, issues);
+            }
+        }
+        cycles(renderers, byCode, issues);
+        return issues;
+    }
+
+    /** A Ref and whether it stands inside an optional group. */
+    private record RefPlace(Ref ref, boolean inGroup) {}
+
+    private static List<RefPlace> refs(List<? extends IPiece> pieces, boolean inGroup, List<RefPlace> out) {
+        if (pieces == null) return out;
+        for (IPiece p : pieces) {
+            if (p instanceof Ref ref) out.add(new RefPlace(ref, inGroup));
+            else if (p instanceof OptionalGroup g) refs(g.getChildren(), true, out);
+            else if (p instanceof Box b) refs(b.getChildren(), inGroup, out);
+        }
+        return out;
+    }
+
+    private static void checkRef(EntityRenderer renderer, RefPlace place, Map<String, EntityRenderer> byCode,
+                                 Function<String, Class<?>> classOf, List<ConfigIssue> issues) {
+        Ref ref = place.ref();
+        String where = where(renderer, ref);
+        EntityRenderer target = ref.getRenderer() == null ? null : byCode.get(ref.getRenderer());
+        if (target == null) {
+            issues.add(ConfigIssue.warning("REF_UNKNOWN_RENDERER", ref.getId(), where + ": the renderer '"
+                    + ref.getRenderer() + "' does not exist"));
+            return;
+        }
+        Class<?> own = classOf(classOf, renderer.getEntityType());
+        if (own != null && ref.getPath() != null) {
+            Class<?> pathType = PathValues.typeAt(own, ref.getPath());
+            Class<?> targetType = classOf(classOf, target.getEntityType());
+            if (pathType == null) {
+                issues.add(ConfigIssue.warning("REF_UNKNOWN_PATH", ref.getId(), where + ": the path '" + ref.getPath()
+                        + "' is not a property of " + own.getSimpleName()));
+            } else if (targetType != null && !targetType.isAssignableFrom(pathType)) {
+                issues.add(ConfigIssue.warning("REF_WRONG_TYPE", ref.getId(), where + ": the path '" + ref.getPath()
+                        + "' leads to " + pathType.getSimpleName() + ", but the renderer '" + target.getCode()
+                        + "' draws " + target.getEntityType()));
+            }
+        }
+        if (target.getLayout() != null) {
+            issues.add(ConfigIssue.warning("REF_ROOT_LAYOUT", ref.getId(), where + ": the renderer '"
+                    + target.getCode() + "' has its own layout '" + target.getLayout().getCode()
+                    + "'; inside a Ref only its children are placed, its root layout has no effect"));
+        }
+        if (place.inGroup() && givesBlock(target, byCode, new HashSet<>())) {
+            issues.add(ConfigIssue.warning("REF_BLOCK_IN_GROUP", ref.getId(), where + ": it stands in an optional"
+                    + " group, but the renderer '" + target.getCode() + "' gives a block; an optional group holds"
+                    + " inline pieces only"));
+        }
+    }
+
+    private static Class<?> classOf(Function<String, Class<?>> classOf, String entityType) {
+        if (classOf == null || entityType == null) return null;
+        try {
+            return classOf.apply(entityType);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** True when a renderer's children (through its own Refs) hold a block. */
+    private static boolean givesBlock(EntityRenderer renderer, Map<String, EntityRenderer> byCode, Set<String> seen) {
+        if (!seen.add(renderer.getCode())) return false;
+        return givesBlock(renderer.getChildren(), byCode, seen);
+    }
+
+    private static boolean givesBlock(List<? extends IPiece> pieces, Map<String, EntityRenderer> byCode,
+                                      Set<String> seen) {
+        if (pieces == null) return false;
+        for (IPiece p : pieces) {
+            if (p instanceof IBlockPiece) return true;
+            if (p instanceof OptionalGroup g && givesBlock(g.getChildren(), byCode, seen)) return true;
+            if (p instanceof Ref r && r.getRenderer() != null && byCode.containsKey(r.getRenderer())
+                    && givesBlock(byCode.get(r.getRenderer()), byCode, seen)) return true;
+        }
+        return false;
+    }
+
+    /** RN12: renderers that reach themselves through Refs; one issue per cycle, on the Ref that closes it. */
+    private static void cycles(Collection<EntityRenderer> renderers, Map<String, EntityRenderer> byCode,
+                               List<ConfigIssue> issues) {
+        Map<String, Integer> state = new HashMap<>(); // 1 on the current path, 2 done
+        for (EntityRenderer r : renderers) {
+            if (r.getCode() != null && !state.containsKey(r.getCode())) {
+                visit(r, byCode, state, new ArrayList<>(), issues);
+            }
+        }
+    }
+
+    private static void visit(EntityRenderer renderer, Map<String, EntityRenderer> byCode, Map<String, Integer> state,
+                              List<String> path, List<ConfigIssue> issues) {
+        state.put(renderer.getCode(), 1);
+        path.add(renderer.getCode());
+        for (RefPlace place : refs(renderer.getChildren(), false, new ArrayList<>())) {
+            EntityRenderer target = place.ref().getRenderer() == null ? null : byCode.get(place.ref().getRenderer());
+            if (target == null) continue;
+            Integer s = state.get(target.getCode());
+            if (s == null) {
+                visit(target, byCode, state, path, issues);
+            } else if (s == 1) {
+                List<String> chain = new ArrayList<>(path.subList(path.indexOf(target.getCode()), path.size()));
+                chain.add(target.getCode());
+                issues.add(ConfigIssue.warning("REF_CYCLE", place.ref().getId(), where(renderer, place.ref())
+                        + ": the renderers reach themselves through Refs (" + String.join(" \u2192 ", chain)
+                        + "); at render time the cycle guard stops the chain with an error piece (depth limit "
+                        + RenderService.MAX_REF_DEPTH + ", a renderer and record met again)"));
+            }
+        }
+        path.remove(path.size() - 1);
+        state.put(renderer.getCode(), 2);
     }
 
     /** A layout node: its code ({@code <owner>_layout}, unique) and settings it ignores. */
@@ -145,7 +295,12 @@ public final class RendererChecks {
         Long id = hints instanceof LayoutHints h ? h.getId() : null;
         String what = where(renderer, piece) + ": its hints '" + hints.getCode() + "'";
         helperCode(renderer, id, what, hints.getCode(), piece.getCode() + "_hints", codes, issues);
-        if (piece instanceof IInlinePiece) {
+        if (piece instanceof Ref) {
+            // R2A/R2B hook (P88 A): under a GridLayout or FormLayout a Ref's hints place its one cell or row
+            issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                    + " are ignored: a Ref is spliced into a box layout; its hints take effect in grid cells and"
+                    + " form rows (step 2)"));
+        } else if (piece instanceof IInlinePiece) {
             issues.add(ConfigIssue.warning("HINT_ON_INLINE", id, what
                     + " are ignored: layouts and hints act on blocks only, a word piece is part of a text run (RN2.9)"));
         } else if (hints.getAlignment() == Alignment.baseline && parentLayout instanceof VBoxLayout) {

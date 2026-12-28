@@ -16,7 +16,7 @@ import java.util.List;
  * (RN2.9).
  *
  * <p>Value pieces (P35 A): Field, Range, Text with placeholders, and (step 1b)
- * Ref and Injectable by what they return; Literals and Texts without
+ * Ref (phase 1b-3) and Injectable by what they return; Literals and Texts without
  * placeholders do not count. A group inside a group counts by its own value
  * pieces. A group without any value piece is refused by the checker
  * ({@link RendererChecks}) unless it has its own visibility rule: then the
@@ -34,6 +34,7 @@ public class OptionalGroup extends AbstractPiece implements IInlinePiece {
     /** True when a piece is a value piece of a group (P35 A); a nested group counts by its own pieces. */
     public static boolean isValuePiece(IPiece piece) {
         if (piece instanceof FormattedPiece) return true;
+        if (piece instanceof ISplicedPiece) return true; // counts by what it returns (a Ref, phase 1b-3)
         if (piece instanceof Text text) return !text.placeholders().isEmpty();
         if (piece instanceof OptionalGroup group) return group.hasValuePiece();
         return false;

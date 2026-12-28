@@ -49,6 +49,39 @@ public final class PathValues {
         return true;
     }
 
+    /**
+     * The declared type at a dotted path of a class ({@code series.organiser}
+     * of Event: Contact), read from getters or fields; null when a part is
+     * not a property (the checker's type test of a Ref, RN2.4).
+     */
+    public static Class<?> typeAt(Class<?> type, String path) {
+        if (type == null || path == null || path.isEmpty()) return null;
+        Class<?> current = type;
+        for (String part : path.split("\\.", -1)) {
+            current = propertyType(current, part);
+            if (current == null) return null;
+        }
+        return current;
+    }
+
+    private static Class<?> propertyType(Class<?> type, String part) {
+        if (part.isEmpty()) return null;
+        String capital = Character.toUpperCase(part.charAt(0)) + part.substring(1);
+        for (String name : new String[]{"get" + capital, "is" + capital}) {
+            Method m = publicMethod(type, name);
+            if (m != null) return m.getReturnType();
+        }
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(part);
+                if (!Modifier.isStatic(f.getModifiers())) return f.getType();
+            } catch (NoSuchFieldException e) {
+                // try the superclass
+            }
+        }
+        return null;
+    }
+
     private static Object property(Object value, String part, String path) {
         if (value instanceof Map<?, ?> map) return map.get(part);
         String capital = part.isEmpty() ? part : Character.toUpperCase(part.charAt(0)) + part.substring(1);

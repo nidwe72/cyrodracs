@@ -7,12 +7,19 @@ import sciens.cyrodracs.renderer.format.Format;
 import sciens.cyrodracs.renderer.format.FormatOptions;
 import sciens.cyrodracs.renderer.format.ValueFormatter;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Currency;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -47,7 +54,23 @@ import java.util.regex.Pattern;
  *   <li>Context (RN4): {@link RenderContext#CELL} keeps one line (line breaks
  *       in a run become one blank); {@link RenderContext#PLAIN} and
  *       {@link RenderContext#PAGE} keep the text as the pieces give it.</li>
+ *   <li>A {@link Ref} (phase 1b-3, RN2.4, RN2.9) is spliced: the target
+ *       renderer's children, rendered for the record at the Ref's path, stand
+ *       in its place (inline pieces join the outer run, blocks stay blocks;
+ *       the target root's layout has no effect). A NULL reference gives
+ *       nothing. Blocks from a Ref carry the record's entity type and id
+ *       ({@link Filled.Origin}, server side only, RN8). The target renderer
+ *       is found by its code through the lookup given with
+ *       {@link #withRenderers(Function)}. Cycle guard (RN12): a chain deeper
+ *       than {@link #MAX_REF_DEPTH}, or a (renderer, record) pair met again
+ *       along the current Ref path, gives an error piece and a log line, as
+ *       does a renderer the lookup does not know.</li>
  * </ul>
+ *
+ * <p>Many records ({@link #renderAll}): the collect phase
+ * ({@link RenderCollector}, RN6.4) loads what the Refs and dotted paths of
+ * all records need, batched by type, before any record is filled; filling
+ * then runs no query.
  *
  * Not used by any place yet (RN11: every place keeps its template until the
  * switch after step 1b); the old = new gate and the editor's preview use it.
@@ -58,9 +81,14 @@ public final class RenderService {
     /** The app's default currency for money without a currency (RN2.7) until a setting exists. */
     public static final String DEFAULT_CURRENCY = "EUR";
 
+    /** The Ref depth limit of the runtime cycle guard (renderables.md RN12): at most six nested Refs. */
+    public static final int MAX_REF_DEPTH = 6;
+
+    private static final Logger log = LoggerFactory.getLogger(RenderService.class);
     private static final Pattern LINE_BREAKS = Pattern.compile("\\R+");
 
     private final Currency defaultCurrency;
+    private final Function<String, EntityRenderer> renderers;
 
     /** A service with {@link #DEFAULT_CURRENCY}. */
     public RenderService() {
@@ -69,7 +97,45 @@ public final class RenderService {
 
     /** A service with the app's default currency (ISO 4217 code). */
     public RenderService(String defaultCurrency) {
-        this.defaultCurrency = Currency.getInstance(defaultCurrency);
+        this(Currency.getInstance(defaultCurrency), null);
+    }
+
+    private RenderService(Currency defaultCurrency, Function<String, EntityRenderer> renderers) {
+        this.defaultCurrency = defaultCurrency;
+        this.renderers = renderers;
+    }
+
+    /**
+     * This service with a lookup of renderers by code, for the targets of
+     * Refs (RN2.4): usually {@code config.getEntityRenderers()::get}. Without
+     * one a Ref gives an error piece.
+     */
+    public RenderService withRenderers(Function<String, EntityRenderer> renderers) {
+        return new RenderService(defaultCurrency, renderers);
+    }
+
+    /** The lookup of Ref targets, or null. */
+    public Function<String, EntityRenderer> renderers() {
+        return renderers;
+    }
+
+    /**
+     * Renders many records with one renderer in two phases (RN6.4): first the
+     * collect phase loads, through the loader, what the Refs and dotted paths
+     * of all records need (batched by entity type, see
+     * {@link RenderCollector}); then every record is filled, without a query.
+     *
+     * @param loader the record loader ({@link JpaRecordLoader} in the
+     *               backend; {@link RenderCollector.RecordLoader#IN_MEMORY}
+     *               for records that are all in memory)
+     * @return one result per record, in the records' order
+     */
+    public List<RenderResult> renderAll(EntityRenderer renderer, Collection<?> records, RenderContext context,
+                                        Locale locale, RenderCollector.RecordLoader loader) {
+        new RenderCollector(renderers, loader).collect(renderer, records);
+        List<RenderResult> out = new ArrayList<>(records.size());
+        for (Object record : records) out.add(render(renderer, record, context, locale));
+        return out;
     }
 
     /** Renders in the JVM's default format locale (no reader locale exists before T1). */
@@ -80,7 +146,8 @@ public final class RenderService {
     /** Renders the renderer's tree for the record in the reader's locale. */
     public RenderResult render(EntityRenderer renderer, Object record, RenderContext context, Locale locale) {
         RenderContext ctx = context == null ? RenderContext.PLAIN : context;
-        Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale));
+        Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale), 0,
+                Set.of(visitKey(renderer, record)));
         List<Object> children = pass.children(renderer.getChildren());
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("layout", renderer.layoutOrDefault().toJson());
@@ -94,62 +161,183 @@ public final class RenderService {
         return kind != null ? kind.value() : piece.getClass().getSimpleName();
     }
 
-    /** A text run being built, and whether a value piece in it gave words. */
-    private static final class Run {
-        final StringBuilder text = new StringBuilder();
-        boolean valueShown;
+    /** The key of the runtime cycle guard (RN12): the renderer and the record, by its id where it has one. */
+    static String visitKey(EntityRenderer renderer, Object record) {
+        return renderer.getCode() + "#" + RecordKeys.keyOf(record);
     }
 
-    /** One render call: the renderer, the record, the context and the formatter. */
+    /**
+     * The filled parts of a container being built: the finished parts (text
+     * runs and blocks) and the open text run, and whether a value piece gave
+     * words or a spliced piece gave something (for optional groups, P35 A).
+     */
+    private final class Sink {
+        final List<Object> parts = new ArrayList<>();
+        StringBuilder run = new StringBuilder();
+        boolean valueShown;
+        final RenderContext ctx;
+
+        Sink(RenderContext ctx) {
+            this.ctx = ctx;
+        }
+
+        void text(String words) {
+            run.append(words);
+        }
+
+        void value(String words) {
+            run.append(words);
+            if (!words.isEmpty()) valueShown = true;
+        }
+
+        /** A block ends the open run (RN2.9). */
+        void block(Filled block) {
+            flushRun();
+            parts.add(block);
+        }
+
+        private void flushRun() {
+            String text = oneLineInCell(ctx, run.toString());
+            if (!text.isEmpty()) parts.add(text);
+            run = new StringBuilder();
+        }
+
+        List<Object> finish() {
+            flushRun();
+            return parts;
+        }
+
+        /**
+         * Adds the parts of an inner sink as if they stood here: its text joins
+         * this run, its blocks end it (an optional group that is shown, a Ref's
+         * splice). Blocks get the origin when one is given (RN8).
+         */
+        void merge(Sink inner, Filled.Origin origin) {
+            for (Object part : inner.parts) {
+                if (part instanceof Filled f) block(f.withOrigin(origin));
+                else run.append((String) part);
+            }
+            run.append(inner.run);
+            if (inner.valueShown) valueShown = true;
+        }
+    }
+
+    /** A line break in a cell becomes one blank (RN4: a cell is one line). */
+    private static String oneLineInCell(RenderContext ctx, String text) {
+        return ctx == RenderContext.CELL ? LINE_BREAKS.matcher(text).replaceAll(" ") : text;
+    }
+
+    /**
+     * One render call for one record: the renderer, the record, the context
+     * and the formatter, and for the cycle guard (RN12) the Ref depth and the
+     * (renderer, record) pairs visited along the current Ref path.
+     */
     private final class Pass {
         final EntityRenderer renderer;
         final Object record;
         final RenderContext ctx;
         final ValueFormatter formatter;
+        final int depth;
+        final Set<String> visited;
 
-        Pass(EntityRenderer renderer, Object record, RenderContext ctx, ValueFormatter formatter) {
+        Pass(EntityRenderer renderer, Object record, RenderContext ctx, ValueFormatter formatter, int depth,
+             Set<String> visited) {
             this.renderer = renderer;
             this.record = record;
             this.ctx = ctx;
             this.formatter = formatter;
+            this.depth = depth;
+            this.visited = visited;
         }
 
         /**
          * The filled children of a container (RN2.9): neighbouring inline pieces
          * join into one text run; a block ends the run before it, and the
          * inline pieces after it start a new one. A block that is not drawn
-         * (hidden, empty words) leaves no trace: the run goes on across it.
+         * (hidden, empty words) leaves no trace: the run goes on across it. A
+         * Ref is replaced by what it returns.
          */
         List<Object> children(List<? extends IPiece> pieces) {
-            List<Object> out = new ArrayList<>();
-            Run run = new Run();
-            if (pieces != null) {
-                for (IPiece piece : pieces) {
-                    if (piece instanceof IInlinePiece inline) {
-                        inline(inline, run);
-                    } else if (piece instanceof IBlockPiece block) {
-                        Filled filled = block(block);
-                        if (filled == null) continue;
-                        flush(run, out);
-                        run = new Run();
-                        out.add(filled);
-                    } else {
-                        throw unknown(piece);
-                    }
-                }
+            Sink sink = new Sink(ctx);
+            addAll(pieces, sink);
+            return sink.finish();
+        }
+
+        void addAll(List<? extends IPiece> pieces, Sink sink) {
+            if (pieces == null) return;
+            for (IPiece piece : pieces) add(piece, sink);
+        }
+
+        void add(IPiece piece, Sink sink) {
+            if (piece instanceof Ref ref) {
+                ref(ref, sink);
+            } else if (piece instanceof IInlinePiece inline) {
+                inline(inline, sink);
+            } else if (piece instanceof IBlockPiece block) {
+                Filled filled = block(block);
+                if (filled != null) sink.block(filled);
+            } else {
+                throw unknown(piece);
             }
-            flush(run, out);
-            return out;
         }
 
-        private void flush(Run run, List<Object> out) {
-            String text = oneLineInCell(run.text.toString());
-            if (!text.isEmpty()) out.add(text);
-        }
-
-        /** A line break in a cell becomes one blank (RN4: a cell is one line). */
         String oneLineInCell(String text) {
-            return ctx == RenderContext.CELL ? LINE_BREAKS.matcher(text).replaceAll(" ") : text;
+            return RenderService.oneLineInCell(ctx, text);
+        }
+
+        /**
+         * A Ref (RN2.4, RN2.9, RN12): its rule on the outer record; the target
+         * renderer's children for the record at the path, spliced here; NULL
+         * gives nothing; a cycle, the depth limit or an unknown renderer give
+         * an error piece and a log line.
+         */
+        private void ref(Ref ref, Sink sink) {
+            if (!visible(ref, record)) return;
+            Object target = ref.getPath() == null ? null : PathValues.valueAt(record, ref.getPath());
+            if (target == null) return;
+            EntityRenderer targetRenderer = renderers == null || ref.getRenderer() == null
+                    ? null : renderers.apply(ref.getRenderer());
+            if (targetRenderer == null) {
+                errorIn(sink, error(ref, "the renderer '" + ref.getRenderer() + "' is not known",
+                        "no renderer '" + ref.getRenderer() + "'"));
+                return;
+            }
+            String key = visitKey(targetRenderer, target);
+            if (depth + 1 > MAX_REF_DEPTH) {
+                errorIn(sink, error(ref, "the Ref depth limit (" + MAX_REF_DEPTH + ") is reached at renderer '"
+                        + targetRenderer.getCode() + "' for " + key, "Ref depth limit reached"));
+                return;
+            }
+            if (visited.contains(key)) {
+                errorIn(sink, error(ref, "Ref cycle: renderer '" + targetRenderer.getCode()
+                        + "' meets the same record again along this Ref path (" + key + ")", "Ref cycle"));
+                return;
+            }
+            Set<String> path = new HashSet<>(visited);
+            path.add(key);
+            Pass inner = new Pass(targetRenderer, target, ctx, formatter, depth + 1, Set.copyOf(path));
+            Sink spliced = new Sink(ctx);
+            inner.addAll(targetRenderer.getChildren(), spliced);
+            // a Ref counts in an optional group by what it returns (P35 A): words of a value piece or a block
+            if (!spliced.parts.isEmpty() && spliced.parts.stream().anyMatch(p -> p instanceof Filled)) {
+                spliced.valueShown = true;
+            }
+            // R2A/R2B hook (P88 A, RN14.3): under a GridLayout or FormLayout a Ref is one cell or row holding
+            // its spliced result (its hints apply to that cell or row); box layouts have no cells, so it splices.
+            sink.merge(spliced, new Filled.Origin(targetRenderer.getEntityType(), RecordKeys.idOf(target)));
+        }
+
+        /** An error piece counts as a value, so an optional group around it stays and the marker shows. */
+        private void errorIn(Sink sink, Filled error) {
+            sink.block(error);
+            sink.valueShown = true;
+        }
+
+        /** An error piece in place of a piece (RN2.8, RN12) and a log line naming renderer, piece and record. */
+        private Filled error(IPiece piece, String logMessage, String shown) {
+            log.warn("Renderer '{}', {} '{}', record {}: {}", renderer.getCode(), kindOf(piece), piece.getCode(),
+                    RecordKeys.keyOf(record), logMessage);
+            return Filled.error(piece.getCode(), shown);
         }
 
         /** A block's filled node, or null when it is not drawn (RN2.8, RN3). */
@@ -222,38 +410,33 @@ public final class RenderService {
                     defaultCurrency);
         }
 
-        private void inline(IInlinePiece piece, Run run) {
+        private void inline(IInlinePiece piece, Sink sink) {
             if (!visible(piece, record)) return;
             if (piece instanceof Literal literal) {
-                if (literal.getValue() != null) run.text.append(literal.getValue());
+                if (literal.getValue() != null) sink.text(literal.getValue());
             } else if (piece instanceof Range range) {
-                value(run, formatter.range(PathValues.valueAt(record, range.getPath()),
+                sink.value(formatter.range(PathValues.valueAt(record, range.getPath()),
                         PathValues.valueAt(record, range.getToPath()), FormatOptions.of(range),
                         currency(range, record), range.getSeparator(), range.getOpenEndWord()));
             } else if (piece instanceof Field field) {
-                value(run, formatter.format(PathValues.valueAt(record, field.getPath()), FormatOptions.of(field),
+                sink.value(formatter.format(PathValues.valueAt(record, field.getPath()), FormatOptions.of(field),
                         currency(field, record)));
             } else if (piece instanceof Text text) {
                 boolean anyValue = false;
                 for (Text.Part part : text.parts()) {
                     if (part instanceof Text.Words words) {
-                        run.text.append(words.text());
+                        sink.text(words.text());
                     } else {
                         String words = placeholder((Text.Placeholder) part);
-                        run.text.append(words);
+                        sink.text(words);
                         anyValue |= !words.isEmpty();
                     }
                 }
-                if (anyValue) run.valueShown = true;
+                if (anyValue) sink.valueShown = true;
             } else if (piece instanceof OptionalGroup group) {
-                Run inner = new Run();
-                if (group.getChildren() != null) {
-                    for (IInlinePiece child : group.getChildren()) inline(child, inner);
-                }
-                if (!group.hasValuePiece() || inner.valueShown) {
-                    run.text.append(inner.text);
-                    if (inner.valueShown) run.valueShown = true;
-                }
+                Sink inner = new Sink(ctx);
+                addAll(group.getChildren(), inner);
+                if (!group.hasValuePiece() || inner.valueShown) sink.merge(inner, null);
             } else {
                 throw unknown(piece);
             }
@@ -263,11 +446,6 @@ public final class RenderService {
             return new IllegalStateException("Renderer '" + renderer.getCode() + "': the kind "
                     + piece.getClass().getSimpleName() + " cannot be rendered yet");
         }
-    }
-
-    private static void value(Run run, String words) {
-        run.text.append(words);
-        if (!words.isEmpty()) run.valueShown = true;
     }
 
     /** RN3.1: only a rule in the path form takes effect until step 1b-5 (expression rules on pieces). */
