@@ -1,6 +1,8 @@
 package sciens.cyrodracs.renderer;
 
 import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.SortDirection;
+import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.renderer.format.Format;
@@ -12,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Currency;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -65,6 +68,19 @@ import java.util.regex.Pattern;
  *       than {@link #MAX_REF_DEPTH}, or a (renderer, record) pair met again
  *       along the current Ref path, gives an error piece and a log line, as
  *       does a renderer the lookup does not know.</li>
+ *   <li>An {@link Each} (phase 1b-4, RN2.4) is a block: its items (a reverse
+ *       path's children from {@link RelatedChildren}, or a list path's
+ *       collection) are drawn by the item renderer, its children spliced per
+ *       item as in a Ref, under the same cycle guard; shown as chips (placed
+ *       by the Each's layout) or as one text run joined with its separator;
+ *       at most {@code max} items, then the more words ({@code +2 more}); no
+ *       item drawn: the empty slot ({@link EachEmpty}) or nothing. Its plain
+ *       string joins the items with the separator (RN7.2).</li>
+ *   <li>A visibility rule on a reverse path holds when the parent has
+ *       children ("has items", RN3.2), read from {@link RelatedChildren}; a
+ *       reverse path whose children were not collected (a single
+ *       {@link #render} without {@link #renderAll}) gives an error piece in
+ *       place of the piece and a log line, never a query.</li>
  * </ul>
  *
  * <p>Many records ({@link #renderAll}): the collect phase
@@ -132,9 +148,10 @@ public final class RenderService {
      */
     public List<RenderResult> renderAll(EntityRenderer renderer, Collection<?> records, RenderContext context,
                                         Locale locale, RenderCollector.RecordLoader loader) {
-        new RenderCollector(renderers, loader).collect(renderer, records);
+        RenderCollector collector = new RenderCollector(renderers, loader);
+        collector.collect(renderer, records);
         List<RenderResult> out = new ArrayList<>(records.size());
-        for (Object record : records) out.add(render(renderer, record, context, locale));
+        for (Object record : records) out.add(render(renderer, record, context, locale, collector.children()));
         return out;
     }
 
@@ -143,11 +160,26 @@ public final class RenderService {
         return render(renderer, record, context, Locale.getDefault(Locale.Category.FORMAT));
     }
 
-    /** Renders the renderer's tree for the record in the reader's locale. */
+    /**
+     * Renders the renderer's tree for the record in the reader's locale,
+     * without collected children: an Each or a rule on a reverse path gives an
+     * error piece (use {@link #renderAll}, or the variant with
+     * {@link RelatedChildren}).
+     */
     public RenderResult render(EntityRenderer renderer, Object record, RenderContext context, Locale locale) {
+        return render(renderer, record, context, locale, null);
+    }
+
+    /**
+     * Renders the renderer's tree for the record with the children of reverse
+     * paths that a collect phase loaded ({@link RenderCollector#children()},
+     * RN6.4); null: none collected.
+     */
+    public RenderResult render(EntityRenderer renderer, Object record, RenderContext context, Locale locale,
+                               RelatedChildren related) {
         RenderContext ctx = context == null ? RenderContext.PLAIN : context;
         Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale), 0,
-                Set.of(visitKey(renderer, record)));
+                Set.of(visitKey(renderer, record)), related);
         List<Object> children = pass.children(renderer.getChildren());
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("layout", renderer.layoutOrDefault().toJson());
@@ -159,6 +191,26 @@ public final class RenderService {
     static String kindOf(IPiece piece) {
         ConfigKind kind = piece.getClass().getAnnotation(ConfigKind.class);
         return kind != null ? kind.value() : piece.getClass().getSimpleName();
+    }
+
+    /** A list path's value as a list (a collection or an array); NULL and anything else: empty. */
+    static List<?> asList(Object value) {
+        if (value instanceof List<?> l) return l;
+        if (value instanceof Collection<?> c) return new ArrayList<>(c);
+        if (value != null && value.getClass().isArray()) {
+            List<Object> out = new ArrayList<>();
+            for (int i = 0; i < java.lang.reflect.Array.getLength(value); i++) out.add(java.lang.reflect.Array.get(value, i));
+            return out;
+        }
+        return List.of();
+    }
+
+    /** A reverse path whose children the fill phase needs but no collect phase loaded (RN6.4: no query while filling). */
+    private static final class NotCollected extends RuntimeException {
+        NotCollected(ReversePath path) {
+            super("the children of the reverse path '" + path + "' were not collected (render many records with"
+                    + " renderAll, which runs the collect phase)", null, false, false);
+        }
     }
 
     /** The key of the runtime cycle guard (RN12): the renderer and the record, by its id where it has one. */
@@ -239,15 +291,45 @@ public final class RenderService {
         final ValueFormatter formatter;
         final int depth;
         final Set<String> visited;
+        final RelatedChildren related;
 
         Pass(EntityRenderer renderer, Object record, RenderContext ctx, ValueFormatter formatter, int depth,
-             Set<String> visited) {
+             Set<String> visited, RelatedChildren related) {
             this.renderer = renderer;
             this.record = record;
             this.ctx = ctx;
             this.formatter = formatter;
             this.depth = depth;
             this.visited = visited;
+            this.related = related;
+        }
+
+        /** The same pass one level deeper, for a Ref's target or an Each's item (RN12). */
+        Pass deeper(EntityRenderer next, Object target, String key) {
+            Set<String> path = new HashSet<>(visited);
+            path.add(key);
+            return new Pass(next, target, ctx, formatter, depth + 1, Set.copyOf(path), related);
+        }
+
+        /** The children of a reverse path for a record, as collected (RN6.4); never a query. */
+        List<Object> childrenOf(ReversePath path, Object parent) {
+            if (related == null || !related.has(path, parent)) throw new NotCollected(path);
+            return related.get(path, parent);
+        }
+
+        /**
+         * RN3.1: only a rule in the path form takes effect until step 1b-5
+         * (expression rules on pieces). A rule on a reverse path holds when
+         * the record has children (RN3.2, "has items"; phase 1b-4).
+         */
+        boolean visible(IPiece piece, Object on) {
+            if (!(piece instanceof AbstractPiece a) || a.getVisibilityRule() == null) return true;
+            VisibilityRule rule = a.getVisibilityRule();
+            if (rule.way() != VisibilityRule.Way.PATH) return true;
+            ReversePath reverse = ReversePath.parse(rule.getPath());
+            if (reverse == null) return rule.pathHolds(on);
+            boolean set = !childrenOf(reverse, on).isEmpty();
+            return Boolean.TRUE.equals(rule.getNegate()) != set;
         }
 
         /**
@@ -269,6 +351,14 @@ public final class RenderService {
         }
 
         void add(IPiece piece, Sink sink) {
+            try {
+                addPiece(piece, sink);
+            } catch (NotCollected e) {
+                errorIn(sink, error(piece, e.getMessage(), "children not collected"));
+            }
+        }
+
+        private void addPiece(IPiece piece, Sink sink) {
             if (piece instanceof Ref ref) {
                 ref(ref, sink);
             } else if (piece instanceof IInlinePiece inline) {
@@ -303,19 +393,12 @@ public final class RenderService {
                 return;
             }
             String key = visitKey(targetRenderer, target);
-            if (depth + 1 > MAX_REF_DEPTH) {
-                errorIn(sink, error(ref, "the Ref depth limit (" + MAX_REF_DEPTH + ") is reached at renderer '"
-                        + targetRenderer.getCode() + "' for " + key, "Ref depth limit reached"));
+            Filled guard = guard(ref, targetRenderer, key);
+            if (guard != null) {
+                errorIn(sink, guard);
                 return;
             }
-            if (visited.contains(key)) {
-                errorIn(sink, error(ref, "Ref cycle: renderer '" + targetRenderer.getCode()
-                        + "' meets the same record again along this Ref path (" + key + ")", "Ref cycle"));
-                return;
-            }
-            Set<String> path = new HashSet<>(visited);
-            path.add(key);
-            Pass inner = new Pass(targetRenderer, target, ctx, formatter, depth + 1, Set.copyOf(path));
+            Pass inner = deeper(targetRenderer, target, key);
             Sink spliced = new Sink(ctx);
             inner.addAll(targetRenderer.getChildren(), spliced);
             // a Ref counts in an optional group by what it returns (P35 A): words of a value piece or a block
@@ -325,6 +408,125 @@ public final class RenderService {
             // R2A/R2B hook (P88 A, RN14.3): under a GridLayout or FormLayout a Ref is one cell or row holding
             // its spliced result (its hints apply to that cell or row); box layouts have no cells, so it splices.
             sink.merge(spliced, new Filled.Origin(targetRenderer.getEntityType(), RecordKeys.idOf(target)));
+        }
+
+        /** The cycle guard (RN12) for a Ref's target or an Each's item: an error piece, or null when the way is free. */
+        private Filled guard(IPiece piece, EntityRenderer next, String key) {
+            if (depth + 1 > MAX_REF_DEPTH) {
+                return error(piece, "the Ref depth limit (" + MAX_REF_DEPTH + ") is reached at renderer '"
+                        + next.getCode() + "' for " + key, "Ref depth limit reached");
+            }
+            if (visited.contains(key)) {
+                return error(piece, "Ref cycle: renderer '" + next.getCode()
+                        + "' meets the same record again along this Ref path (" + key + ")", "Ref cycle");
+            }
+            return null;
+        }
+
+        /**
+         * An Each (RN2.4, RN2.9, RN7.2; phase 1b-4): its items drawn by the item
+         * renderer (its children spliced per item, under the cycle guard), as
+         * chips or as one text run; at most max items, then the more words;
+         * nothing drawn: the empty slot, else nothing (null).
+         */
+        private Filled each(Each each) {
+            EntityRenderer itemRenderer = renderers == null || each.getRenderer() == null
+                    ? null : renderers.apply(each.getRenderer());
+            if (itemRenderer == null) {
+                return error(each, "the item renderer '" + each.getRenderer() + "' is not known",
+                        "no renderer '" + each.getRenderer() + "'");
+            }
+            ReversePath reverse = ReversePath.parse(each.getPath());
+            List<?> items = reverse != null ? childrenOf(reverse, record)
+                    : each.getPath() == null ? List.of() : asList(PathValues.valueAt(record, each.getPath()));
+            items = sorted(items, itemRenderer);
+            String separator = each.separatorOrDefault();
+            boolean asText = each.showAsOrDefault() == EachShowAs.text;
+            int limit = each.getMax() == null || each.getMax() < 1 ? Integer.MAX_VALUE : each.getMax();
+            List<Object> children = new ArrayList<>();
+            List<String> plains = new ArrayList<>();
+            int drawn = 0;
+            int rest = 0;
+            for (Object item : items) {
+                if (item == null) continue;
+                if (drawn >= limit) {
+                    rest++;
+                    continue;
+                }
+                String key = visitKey(itemRenderer, item);
+                Filled guard = guard(each, itemRenderer, key);
+                List<Object> parts;
+                if (guard != null) {
+                    parts = List.of(guard);
+                } else {
+                    Sink sink = new Sink(ctx);
+                    deeper(itemRenderer, item, key).addAll(itemRenderer.getChildren(), sink);
+                    parts = sink.finish();
+                }
+                if (parts.isEmpty()) continue; // an item that draws nothing leaves no trace
+                drawn++;
+                Filled.Origin origin = new Filled.Origin(itemRenderer.getEntityType(), RecordKeys.idOf(item));
+                String plain = new Filled("item", null, Map.of(), parts).plain();
+                if (!plain.isEmpty()) plains.add(plain);
+                if (!asText) {
+                    for (Object p : parts) children.add(p instanceof Filled f ? f.withOrigin(origin) : p);
+                }
+            }
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("layout", each.layoutOrDefault().toJson());
+            hints(each, values);
+            if (drawn == 0) {
+                Filled empty = emptySlot(each);
+                if (empty == null) return null;
+                return Filled.withOwnPlain(kindOf(each), each.getCode(), values, List.of(empty), empty.plain());
+            }
+            String more = rest > 0 ? each.moreWordsFor(rest) : null;
+            String plain = String.join(separator, plains) + (more == null ? "" : (plains.isEmpty() ? "" : " ") + more);
+            if (asText) children.add(oneLineInCell(plain));
+            else if (more != null) children.add(more);
+            return Filled.withOwnPlain(kindOf(each), each.getCode(), values, children, oneLineInCell(plain));
+        }
+
+        /** The Each's empty slot on the Each's own record (P34 A), or null when it has none or it draws nothing. */
+        private Filled emptySlot(Each each) {
+            EachEmpty slot = each.getEmpty();
+            if (slot == null) return null;
+            List<Object> children = children(slot.getChildren());
+            if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("layout", slot.layoutOrDefault().toJson());
+            return new Filled("EachEmpty", slot.getCode(), values, children);
+        }
+
+        /**
+         * The items in the order of the item renderer's sort fields (RN7.1;
+         * decided while building 1b-4), NULLs last, else as loaded (by id).
+         */
+        private List<?> sorted(List<?> items, EntityRenderer itemRenderer) {
+            List<SortField> fields = itemRenderer.getSortFields();
+            if (fields == null || fields.isEmpty() || items.size() < 2) return items;
+            List<Object> out = new ArrayList<>(items);
+            Comparator<Object> order = null;
+            for (SortField f : fields) {
+                if (f.getField() == null) continue;
+                Comparator<Object> one = Comparator.comparing(item -> sortValue(item, f.getField()),
+                        Comparator.nullsLast(RenderService::compareValues));
+                if (f.getDirection() == SortDirection.DESC) {
+                    one = Comparator.comparing(item -> sortValue(item, f.getField()),
+                            Comparator.nullsLast(((Comparator<Object>) RenderService::compareValues).reversed()));
+                }
+                order = order == null ? one : order.thenComparing(one);
+            }
+            if (order != null) out.sort(order);
+            return out;
+        }
+
+        private Object sortValue(Object item, String path) {
+            try {
+                return PathValues.valueAt(item, path);
+            } catch (RuntimeException e) {
+                return null;
+            }
         }
 
         /** An error piece counts as a value, so an optional group around it stays and the marker shows. */
@@ -343,6 +545,7 @@ public final class RenderService {
         /** A block's filled node, or null when it is not drawn (RN2.8, RN3). */
         private Filled block(IBlockPiece piece) {
             if (!visible(piece, record)) return null;
+            if (piece instanceof Each each) return each(each);
             if (piece instanceof DisplayPiece display) {
                 String words = oneLineInCell(displayWords(display));
                 if (words.isEmpty()) return null;
@@ -448,11 +651,11 @@ public final class RenderService {
         }
     }
 
-    /** RN3.1: only a rule in the path form takes effect until step 1b-5 (expression rules on pieces). */
-    private static boolean visible(IPiece piece, Object record) {
-        if (!(piece instanceof AbstractPiece a) || a.getVisibilityRule() == null) return true;
-        VisibilityRule rule = a.getVisibilityRule();
-        return rule.way() != VisibilityRule.Way.PATH || rule.pathHolds(record);
+    /** Compares two sort values: comparable values of one class by their order, everything else by its text. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static int compareValues(Object a, Object b) {
+        if (a instanceof Comparable ca && b != null && a.getClass() == b.getClass()) return ca.compareTo(b);
+        return String.valueOf(a).compareTo(String.valueOf(b));
     }
 
     /** money's currency: the value at currencyPath, else the piece's currency, else the app's default (RN2.7). */

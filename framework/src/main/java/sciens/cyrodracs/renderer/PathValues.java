@@ -64,6 +64,37 @@ public final class PathValues {
         return current;
     }
 
+    /**
+     * The element type of a list path ({@code tags} of a class with a
+     * {@code List<Tag> getTags()}): the type argument of the collection, or
+     * the component type of an array; null when unknown (the checker's type
+     * test of an Each, RN2.4; phase 1b-4).
+     */
+    public static Class<?> elementTypeAt(Class<?> type, String path) {
+        if (type == null || path == null || path.isEmpty()) return null;
+        int dot = path.lastIndexOf('.');
+        Class<?> owner = dot < 0 ? type : typeAt(type, path.substring(0, dot));
+        String part = path.substring(dot + 1);
+        if (owner == null || part.isEmpty()) return null;
+        java.lang.reflect.Type generic = null;
+        String capital = Character.toUpperCase(part.charAt(0)) + part.substring(1);
+        Method m = publicMethod(owner, "get" + capital);
+        if (m != null) generic = m.getGenericReturnType();
+        for (Class<?> c = owner; generic == null && c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                generic = c.getDeclaredField(part).getGenericType();
+            } catch (NoSuchFieldException e) {
+                // try the superclass
+            }
+        }
+        if (generic instanceof Class<?> c && c.isArray()) return c.getComponentType();
+        if (generic instanceof java.lang.reflect.ParameterizedType pt && pt.getActualTypeArguments().length == 1
+                && pt.getActualTypeArguments()[0] instanceof Class<?> element) {
+            return element;
+        }
+        return null;
+    }
+
     private static Class<?> propertyType(Class<?> type, String part) {
         if (part.isEmpty()) return null;
         String capital = Character.toUpperCase(part.charAt(0)) + part.substring(1);

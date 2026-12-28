@@ -8,6 +8,8 @@ import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.renderer.Badge;
 import sciens.cyrodracs.renderer.Box;
 import sciens.cyrodracs.renderer.Chip;
+import sciens.cyrodracs.renderer.Each;
+import sciens.cyrodracs.renderer.EachEmpty;
 import sciens.cyrodracs.renderer.Field;
 import sciens.cyrodracs.renderer.HBoxLayout;
 import sciens.cyrodracs.renderer.LayoutHints;
@@ -46,7 +48,7 @@ public class MetamodelConfiguration {
      * The renderer kinds of renderables.md step 1b built so far: the display
      * leaves Badge, Chip, StatusDot (phase 1b-1); Box with HBoxLayout and
      * VBoxLayout, LayoutHints, Stretch and Spacing (phase 1b-2); Ref (phase
-     * 1b-3). <b>Not</b> in
+     * 1b-3); Each with its slot EachEmpty (phase 1b-4). <b>Not</b> in
      * {@link #FRAMEWORK_KINDS}: they join it together with the V script of
      * their type rows (phase 1b-8 or a script of their own), so production
      * descriptors, {@code descriptors.json}, the type rows and the GraphQL
@@ -55,7 +57,7 @@ public class MetamodelConfiguration {
      */
     public static final List<Class<?>> STEP_1B_KINDS = List.of(Badge.class, Chip.class, StatusDot.class,
             Box.class, HBoxLayout.class, VBoxLayout.class, LayoutHints.class, Stretch.class, Spacing.class,
-            Ref.class);
+            Ref.class, Each.class, EachEmpty.class);
 
     /**
      * The configured kinds, listed by hand until scanning (MM11): the pilot

@@ -6,7 +6,9 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -32,8 +34,18 @@ import java.util.function.Function;
  * {@code fetch = LAZY} (an uninitialised Hibernate proxy), records given as
  * references ({@code getReference}), or a Ref chain that reaches beyond what
  * the page query fetched. Then it replaces the per-row proxy loads of the
- * fill phase by one query per type. The children of reverse paths (Each,
- * 1b-4) join this walk with their own grouped query.
+ * fill phase by one query per type.
+ *
+ * <p><b>Reverse paths</b> (phase 1b-4, RN2.4): an {@link Each} on a reverse
+ * path ({@code Contact2Tag.contact}) and a visibility rule whose path is one
+ * ("has addresses", RN3.2) need the children of every record. The walk
+ * gathers the parents per reverse path; the loader fetches their children in
+ * one query per reverse path and chunk ({@code where c.contact.id in
+ * (:ids)}), grouped by parent into {@link #children()}, which the fill phase
+ * reads. The next round walks the children with the item renderer (their own
+ * references, nested Each), so an Each inside an item is collected too. A
+ * list path (an entity that maps a collection) is followed in memory; an
+ * unloaded collection is handed to the loader like an unloaded reference.
  *
  * <p>Not called by any place yet (RN11: the places switch to trees after
  * step 1b); {@link RenderService#renderAll} runs it before filling, and a
@@ -63,21 +75,76 @@ public final class RenderCollector {
          */
         int load(Collection<?> records);
 
-        /** Every record is in memory; nothing is loaded. */
+        /**
+         * Loads the children of a reverse path for the given parents (all
+         * loaded records of one entity type), batched (phase 1b-4): every
+         * parent is marked collected in {@code into} ({@link
+         * RelatedChildren#ensure}), and each child is added under its parent,
+         * in id order.
+         *
+         * <p>The default knows no children: every parent gets an empty list
+         * (records built in memory have no stored children).
+         *
+         * @return the number of queries it ran
+         */
+        default int loadChildren(ReversePath path, Collection<?> parents, RelatedChildren into) {
+            for (Object parent : parents) into.ensure(path, parent);
+            return 0;
+        }
+
+        /** Every record is in memory; nothing is loaded, and reverse paths have no children. */
         RecordLoader IN_MEMORY = new RecordLoader() {
             @Override public boolean isLoaded(Object record) { return true; }
             @Override public int load(Collection<?> records) { return 0; }
         };
+
+        /**
+         * Every record is in memory, and the children of reverse paths are
+         * found in {@code pool}: the records whose class is the path's type and
+         * whose link field holds the parent (one "query" per call). For tests
+         * and previews on records built in memory.
+         */
+        static RecordLoader inMemory(Collection<?> pool) {
+            List<Object> records = List.copyOf(pool);
+            return new RecordLoader() {
+                @Override public boolean isLoaded(Object record) { return true; }
+                @Override public int load(Collection<?> rs) { return 0; }
+                @Override public int loadChildren(ReversePath path, Collection<?> parents, RelatedChildren into) {
+                    java.util.Map<String, Object> byKey = new java.util.HashMap<>();
+                    for (Object parent : parents) {
+                        into.ensure(path, parent);
+                        byKey.put(RecordKeys.keyOf(parent), parent);
+                    }
+                    for (Object candidate : records) {
+                        if (candidate == null || !RecordKeys.entityName(candidate.getClass()).equals(path.type())) {
+                            continue;
+                        }
+                        Object link;
+                        try {
+                            link = PathValues.valueAt(candidate, path.field());
+                        } catch (RuntimeException e) {
+                            continue;
+                        }
+                        Object parent = link == null ? null : byKey.get(RecordKeys.keyOf(link));
+                        if (parent != null) into.add(path, parent, candidate);
+                    }
+                    return 1;
+                }
+            };
+        }
     }
 
     /**
      * What a collect call did: the load rounds, the records it handed to the
-     * loader, and the queries the loader reported.
+     * loader (unloaded references and the parents of reverse paths), the
+     * queries the loader reported, and the children of reverse paths it
+     * holds afterwards.
      */
-    public record Stats(int rounds, int records, int queries) {}
+    public record Stats(int rounds, int records, int queries, int children) {}
 
     private final Function<String, EntityRenderer> renderers;
     private final RecordLoader loader;
+    private final RelatedChildren children = new RelatedChildren();
 
     /**
      * @param renderers the lookup of Ref targets by code (as given to the
@@ -89,6 +156,17 @@ public final class RenderCollector {
         this.loader = loader == null ? RecordLoader.IN_MEMORY : loader;
     }
 
+    /** The children of reverse paths collected so far, for the fill phase ({@link RenderService#render(EntityRenderer, Object, RenderContext, java.util.Locale, RelatedChildren)}). */
+    public RelatedChildren children() {
+        return children;
+    }
+
+    /** What one walk over all records still needs: unloaded records, and parents per reverse path. */
+    private static final class Needs {
+        final Set<Object> missing = identitySet();
+        final Map<ReversePath, Map<String, Object>> parents = new LinkedHashMap<>();
+    }
+
     /** Collects for one renderer and many records (one list column, one page). */
     public Stats collect(EntityRenderer renderer, Collection<?> records) {
         int rounds = 0;
@@ -96,53 +174,86 @@ public final class RenderCollector {
         int queries = 0;
         Set<Object> asked = identitySet();
         while (rounds < MAX_ROUNDS) {
-            Set<Object> missing = identitySet();
+            Needs needs = new Needs();
             for (Object record : records) {
                 if (record == null) continue;
                 if (!loader.isLoaded(record)) {
-                    missing.add(record);
+                    needs.missing.add(record);
                 } else {
-                    walk(renderer, record, 0, Set.of(RenderService.visitKey(renderer, record)), missing);
+                    walk(renderer, record, 0, Set.of(RenderService.visitKey(renderer, record)), needs);
                 }
             }
-            missing.removeAll(asked);
-            if (missing.isEmpty()) break;
-            asked.addAll(missing);
-            queries += loader.load(missing);
-            handed += missing.size();
+            needs.missing.removeAll(asked);
+            if (needs.missing.isEmpty() && needs.parents.isEmpty()) break;
+            if (!needs.missing.isEmpty()) {
+                asked.addAll(needs.missing);
+                queries += loader.load(needs.missing);
+                handed += needs.missing.size();
+            }
+            for (Map.Entry<ReversePath, Map<String, Object>> e : needs.parents.entrySet()) {
+                Collection<Object> parents = e.getValue().values();
+                queries += loader.loadChildren(e.getKey(), parents, children);
+                // a loader that forgets a parent must not make the walk ask again
+                for (Object parent : parents) children.ensure(e.getKey(), parent);
+                handed += parents.size();
+            }
             rounds++;
         }
-        return new Stats(rounds, handed, queries);
+        return new Stats(rounds, handed, queries, children.size());
     }
 
     private static Set<Object> identitySet() {
         return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
-    private void walk(EntityRenderer renderer, Object record, int depth, Set<String> visited, Set<Object> missing) {
-        pieces(renderer.getChildren(), record, depth, visited, missing);
+    private void walk(EntityRenderer renderer, Object record, int depth, Set<String> visited, Needs needs) {
+        pieces(renderer.getChildren(), record, depth, visited, needs);
     }
 
-    private void pieces(List<? extends IPiece> pieces, Object record, int depth, Set<String> visited,
-                        Set<Object> missing) {
+    private void pieces(List<? extends IPiece> pieces, Object record, int depth, Set<String> visited, Needs needs) {
         if (pieces == null) return;
-        for (IPiece piece : pieces) piece(piece, record, depth, visited, missing);
+        for (IPiece piece : pieces) piece(piece, record, depth, visited, needs);
     }
 
-    private void piece(IPiece piece, Object record, int depth, Set<String> visited, Set<Object> missing) {
+    /** The parent needs the children of this reverse path, unless they are collected already. */
+    private void want(ReversePath path, Object parent, Needs needs) {
+        if (children.has(path, parent)) return;
+        needs.parents.computeIfAbsent(path, p -> new LinkedHashMap<>()).putIfAbsent(RecordKeys.keyOf(parent), parent);
+    }
+
+    private void piece(IPiece piece, Object record, int depth, Set<String> visited, Needs needs) {
+        Set<Object> missing = needs.missing;
         if (piece instanceof AbstractPiece a && a.getVisibilityRule() != null) {
-            reach(record, a.getVisibilityRule().getPath(), false, missing);
+            ReversePath reverse = ReversePath.parse(a.getVisibilityRule().getPath());
+            if (reverse != null) want(reverse, record, needs);
+            else reach(record, a.getVisibilityRule().getPath(), false, missing);
         }
         if (piece instanceof Ref ref) {
             Object target = reach(record, ref.getPath(), true, missing);
             if (target == null || renderers == null || ref.getRenderer() == null) return;
             EntityRenderer next = renderers.apply(ref.getRenderer());
-            if (next == null || depth + 1 > RenderService.MAX_REF_DEPTH) return;
-            String key = RenderService.visitKey(next, target);
-            if (visited.contains(key)) return;
-            Set<String> path = new HashSet<>(visited);
-            path.add(key);
-            walk(next, target, depth + 1, Set.copyOf(path), missing);
+            follow(next, target, depth, visited, needs);
+        } else if (piece instanceof Each each) {
+            if (each.getEmpty() != null) pieces(each.getEmpty().getChildren(), record, depth, visited, needs);
+            EntityRenderer next = renderers == null || each.getRenderer() == null
+                    ? null : renderers.apply(each.getRenderer());
+            ReversePath reverse = ReversePath.parse(each.getPath());
+            List<?> items;
+            if (reverse != null) {
+                if (!children.has(reverse, record)) {
+                    want(reverse, record, needs);
+                    return;
+                }
+                items = children.get(reverse, record);
+            } else {
+                Object list = reach(record, each.getPath(), true, missing);
+                items = RenderService.asList(list);
+            }
+            for (Object item : items) {
+                if (item == null) continue;
+                if (!loader.isLoaded(item)) missing.add(item);
+                else follow(next, item, depth, visited, needs);
+            }
         } else if (piece instanceof DisplayPiece d) {
             reach(record, d.getPath(), false, missing);
             reach(record, d.getCurrencyPath(), false, missing);
@@ -157,10 +268,20 @@ public final class RenderCollector {
         } else if (piece instanceof Text t) {
             placeholders(record, t.parts(), missing);
         } else if (piece instanceof OptionalGroup g) {
-            pieces(g.getChildren(), record, depth, visited, missing);
+            pieces(g.getChildren(), record, depth, visited, needs);
         } else if (piece instanceof Box b) {
-            pieces(b.getChildren(), record, depth, visited, missing);
+            pieces(b.getChildren(), record, depth, visited, needs);
         }
+    }
+
+    /** Walks a Ref's target or an Each's item with its renderer one level deeper, under the cycle guard (RN12). */
+    private void follow(EntityRenderer next, Object target, int depth, Set<String> visited, Needs needs) {
+        if (next == null || depth + 1 > RenderService.MAX_REF_DEPTH) return;
+        String key = RenderService.visitKey(next, target);
+        if (visited.contains(key)) return;
+        Set<String> path = new HashSet<>(visited);
+        path.add(key);
+        walk(next, target, depth + 1, Set.copyOf(path), needs);
     }
 
     private void placeholders(Object record, List<Text.Part> parts, Set<Object> missing) {

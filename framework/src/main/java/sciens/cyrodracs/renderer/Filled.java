@@ -59,6 +59,8 @@ public final class Filled {
     private final List<Object> children;
     private final boolean inPlain;
     private final Origin origin;
+    /** The node's own plain string when its children do not give it by the layout rule (an Each, RN7.2), else null. */
+    private final String plainText;
 
     /**
      * @param values   the node's own values (kept in order; may be empty)
@@ -74,13 +76,14 @@ public final class Filled {
      *                not part of the JSON (the browser draws, the server flattens)
      */
     public Filled(String kind, String code, Map<String, Object> values, List<?> children, boolean inPlain) {
-        this(kind, code, values, children, inPlain, null);
+        this(kind, code, values, children, inPlain, null, null);
     }
 
     private Filled(String kind, String code, Map<String, Object> values, List<?> children, boolean inPlain,
-                   Origin origin) {
+                   Origin origin, String plainText) {
         this.inPlain = inPlain;
         this.origin = origin;
+        this.plainText = plainText;
         this.kind = Objects.requireNonNull(kind);
         this.code = code;
         this.values = values == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(values));
@@ -110,7 +113,19 @@ public final class Filled {
     /** This node with the record it was drawn for (a Ref's splice, RN8); a node that has one keeps it (the innermost Ref wins). */
     public Filled withOrigin(Origin origin) {
         if (this.origin != null || origin == null) return this;
-        return new Filled(kind, code, values, children, inPlain, origin);
+        return new Filled(kind, code, values, children, inPlain, origin, plainText);
+    }
+
+    /**
+     * A node whose plain string is given instead of flattened from its
+     * children (renderables.md RN7.2; phase 1b-4): an Each joins its items
+     * with its separator ({@code ", "}) and ends with the more words, which the
+     * layout rule ({@code " · "} between children) cannot know. Server side
+     * only, like {@link #isInPlain()}.
+     */
+    public static Filled withOwnPlain(String kind, String code, Map<String, Object> values, List<?> children,
+                                      String plain) {
+        return new Filled(kind, code, values, children, true, null, plain == null ? "" : plain);
     }
 
     /** An error piece (RN2.8): the marker {@code "⚠ <code>"}, the message for the tooltip, {@code "?"} in plain text. */
@@ -154,6 +169,7 @@ public final class Filled {
     public String plain() {
         if (!inPlain) return "";
         if (isError()) return ERROR_PLAIN;
+        if (plainText != null) return plainText;
         StringBuilder out = new StringBuilder();
         for (Object c : children) {
             String part = c instanceof Filled f ? f.plain() : (String) c;

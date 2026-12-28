@@ -2,6 +2,7 @@ package sciens.cyrodracs.renderer;
 
 import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.renderer.format.Format;
 
@@ -54,6 +55,25 @@ import java.util.function.Function;
  *       data chain such as {@code partOf → partOf} may be meant). Hints on a
  *       Ref are {@code IGNORED_HINT} until grid cells and form rows exist
  *       (P88 A, R2A/R2B), never {@code HINT_ON_INLINE};</li>
+ *   <li>Each and reverse paths (RN2.4, RN3.2, RN12; phase 1b-4): in
+ *       {@link #check}: {@code EACH_BAD_MAX} (a maximum below 1),
+ *       {@code HELPER_CODE} of the empty slot ({@code <each>_empty}),
+ *       {@code EMPTY_BOX} for an empty slot without children,
+ *       {@code REVERSE_PATH_IN_VALUE} (a Field, Range, display leaf or Text
+ *       placeholder on a reverse path: it gives a list, which only an Each and
+ *       a visibility rule take); over all renderers by {@link #checkEaches}:
+ *       {@code EACH_UNKNOWN_RENDERER}, {@code EACH_UNKNOWN_PATH} (neither a
+ *       property of the entity nor a reverse path to an existing entity and
+ *       field), {@code EACH_NOT_A_LIST} (a forward path to a single value),
+ *       {@code REVERSE_PATH_WRONG_PARENT} (the reverse path's field does not
+ *       point at the renderer's entity), {@code EACH_WRONG_TYPE} (the item
+ *       renderer draws another entity than the list holds),
+ *       {@code EACH_ROOT_LAYOUT} (the item renderer's root layout has no
+ *       effect), {@code EACH_BLOCK_AS_TEXT} (show as text, but the item
+ *       renderer gives a block: only its words are used) and, for rules on
+ *       reverse paths, {@code REVERSE_PATH_UNKNOWN} and
+ *       {@code REVERSE_PATH_WRONG_PARENT}. {@code REF_CYCLE} follows Each
+ *       too (RN12: the limit covers Each);</li>
  *   <li>visibility rules (RN3.1, parley P58 A): {@code VISIBILITY_NO_WAY} (a
  *       rule with neither a path nor an expression), {@code VISIBILITY_TWO_WAYS}
  *       (both), {@code VISIBILITY_EXPRESSION_LATER} (the expression form on a
@@ -113,6 +133,7 @@ public final class RendererChecks {
             if (p instanceof Ref ref) out.add(new RefPlace(ref, inGroup));
             else if (p instanceof OptionalGroup g) refs(g.getChildren(), true, out);
             else if (p instanceof Box b) refs(b.getChildren(), inGroup, out);
+            else if (p instanceof Each e && e.getEmpty() != null) refs(e.getEmpty().getChildren(), inGroup, out);
         }
         return out;
     }
@@ -194,8 +215,12 @@ public final class RendererChecks {
                               List<String> path, List<ConfigIssue> issues) {
         state.put(renderer.getCode(), 1);
         path.add(renderer.getCode());
-        for (RefPlace place : refs(renderer.getChildren(), false, new ArrayList<>())) {
-            EntityRenderer target = place.ref().getRenderer() == null ? null : byCode.get(place.ref().getRenderer());
+        List<IPiece> links = new ArrayList<>();
+        for (RefPlace place : refs(renderer.getChildren(), false, new ArrayList<>())) links.add(place.ref());
+        links.addAll(eaches(renderer.getChildren(), new ArrayList<>()));
+        for (IPiece link : links) {
+            String code = link instanceof Ref r ? r.getRenderer() : ((Each) link).getRenderer();
+            EntityRenderer target = code == null ? null : byCode.get(code);
             if (target == null) continue;
             Integer s = state.get(target.getCode());
             if (s == null) {
@@ -203,14 +228,154 @@ public final class RendererChecks {
             } else if (s == 1) {
                 List<String> chain = new ArrayList<>(path.subList(path.indexOf(target.getCode()), path.size()));
                 chain.add(target.getCode());
-                issues.add(ConfigIssue.warning("REF_CYCLE", place.ref().getId(), where(renderer, place.ref())
-                        + ": the renderers reach themselves through Refs (" + String.join(" \u2192 ", chain)
+                issues.add(ConfigIssue.warning("REF_CYCLE", ((AbstractPiece) link).getId(), where(renderer, link)
+                        + ": the renderers reach themselves through Refs and Each (" + String.join(" \u2192 ", chain)
                         + "); at render time the cycle guard stops the chain with an error piece (depth limit "
                         + RenderService.MAX_REF_DEPTH + ", a renderer and record met again)"));
             }
         }
         path.remove(path.size() - 1);
         state.put(renderer.getCode(), 2);
+    }
+
+    /** Every Each of a renderer's tree (also inside boxes and empty slots). */
+    private static List<Each> eaches(List<? extends IPiece> pieces, List<Each> out) {
+        if (pieces == null) return out;
+        for (IPiece p : pieces) {
+            if (p instanceof Each e) {
+                out.add(e);
+                if (e.getEmpty() != null) eaches(e.getEmpty().getChildren(), out);
+            } else if (p instanceof Box b) {
+                eaches(b.getChildren(), out);
+            }
+        }
+        return out;
+    }
+
+    /** Every piece of a renderer's tree, in tree order (into groups, boxes and empty slots). */
+    private static List<IPiece> allPieces(List<? extends IPiece> pieces, List<IPiece> out) {
+        if (pieces == null) return out;
+        for (IPiece p : pieces) {
+            out.add(p);
+            if (p instanceof OptionalGroup g) allPieces(g.getChildren(), out);
+            else if (p instanceof Box b) allPieces(b.getChildren(), out);
+            else if (p instanceof Each e && e.getEmpty() != null) allPieces(e.getEmpty().getChildren(), out);
+        }
+        return out;
+    }
+
+    /**
+     * The Each and reverse-path checks over all renderers (RN2.4, RN3.2;
+     * phase 1b-4): item renderers, list paths and reverse paths, the items'
+     * type, the item root's layout, blocks shown as text, and rules on
+     * reverse paths. A reverse path's type is an entity class name
+     * ({@code Contact2Tag}), looked up as its entity type
+     * ({@code CONTACT_2_TAG}, {@link EntityTypeRegistry#nameFor}).
+     *
+     * @param renderers every renderer, in a stable order
+     * @param classOf   the entity class of an entity type code, or null when unknown; null: no type checks
+     */
+    public static List<ConfigIssue> checkEaches(Collection<EntityRenderer> renderers,
+                                                Function<String, Class<?>> classOf) {
+        Map<String, EntityRenderer> byCode = new LinkedHashMap<>();
+        for (EntityRenderer r : renderers) {
+            if (r.getCode() != null) byCode.putIfAbsent(r.getCode(), r);
+        }
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (EntityRenderer r : renderers) {
+            Class<?> own = classOf(classOf, r.getEntityType());
+            for (IPiece p : allPieces(r.getChildren(), new ArrayList<>())) {
+                if (p instanceof AbstractPiece a && a.getVisibilityRule() != null && own != null) {
+                    ReversePath reverse = ReversePath.parse(a.getVisibilityRule().getPath());
+                    if (reverse != null) {
+                        reverseChild(r, p, reverse, own, classOf, "REVERSE_PATH_UNKNOWN",
+                                "the visibility rule's reverse path", issues);
+                    }
+                }
+                if (p instanceof Each each) checkEach(r, each, own, byCode, classOf, issues);
+            }
+        }
+        return issues;
+    }
+
+    private static void checkEach(EntityRenderer renderer, Each each, Class<?> own, Map<String, EntityRenderer> byCode,
+                                  Function<String, Class<?>> classOf, List<ConfigIssue> issues) {
+        String where = where(renderer, each);
+        EntityRenderer target = each.getRenderer() == null ? null : byCode.get(each.getRenderer());
+        if (target == null) {
+            issues.add(ConfigIssue.warning("EACH_UNKNOWN_RENDERER", each.getId(), where + ": the item renderer '"
+                    + each.getRenderer() + "' does not exist"));
+        }
+        Class<?> itemType = null;
+        if (own != null && each.getPath() != null) {
+            ReversePath reverse = ReversePath.parse(each.getPath());
+            if (reverse != null) {
+                itemType = reverseChild(renderer, each, reverse, own, classOf, "EACH_UNKNOWN_PATH", "the path",
+                        issues);
+            } else {
+                Class<?> type = PathValues.typeAt(own, each.getPath());
+                if (type == null) {
+                    issues.add(ConfigIssue.warning("EACH_UNKNOWN_PATH", each.getId(), where + ": the path '"
+                            + each.getPath() + "' is neither a property of " + own.getSimpleName()
+                            + " nor a reverse path (Type.field)"));
+                } else if (!Collection.class.isAssignableFrom(type) && !type.isArray()) {
+                    issues.add(ConfigIssue.warning("EACH_NOT_A_LIST", each.getId(), where + ": the path '"
+                            + each.getPath() + "' leads to one " + type.getSimpleName()
+                            + ", not a list; an Each takes a list path or a reverse path (Type.field)"));
+                } else {
+                    itemType = PathValues.elementTypeAt(own, each.getPath());
+                }
+            }
+        }
+        if (target == null) return;
+        Class<?> targetType = classOf(classOf, target.getEntityType());
+        if (itemType != null && targetType != null && !targetType.isAssignableFrom(itemType)) {
+            issues.add(ConfigIssue.warning("EACH_WRONG_TYPE", each.getId(), where + ": the list holds "
+                    + itemType.getSimpleName() + ", but the item renderer '" + target.getCode() + "' draws "
+                    + target.getEntityType()));
+        }
+        if (target.getLayout() != null) {
+            issues.add(ConfigIssue.warning("EACH_ROOT_LAYOUT", each.getId(), where + ": the item renderer '"
+                    + target.getCode() + "' has its own layout '" + target.getLayout().getCode()
+                    + "'; inside an Each only its children are placed per item, its root layout has no effect"));
+        }
+        if (each.showAsOrDefault() == EachShowAs.text && givesBlock(target, byCode, new HashSet<>())) {
+            issues.add(ConfigIssue.warning("EACH_BLOCK_AS_TEXT", each.getId(), where + ": it shows its items as"
+                    + " text, but the item renderer '" + target.getCode() + "' gives a block; only its words are"
+                    + " used (show as chips draws it)"));
+        }
+    }
+
+    /**
+     * The child class of a reverse path on a renderer of class {@code own}, or
+     * null with an issue: the entity or field is unknown ({@code unknownCode}),
+     * or the field does not point at {@code own} ({@code REVERSE_PATH_WRONG_PARENT}).
+     */
+    private static Class<?> reverseChild(EntityRenderer renderer, IPiece piece, ReversePath reverse, Class<?> own,
+                                         Function<String, Class<?>> classOf, String unknownCode, String what,
+                                         List<ConfigIssue> issues) {
+        String where = where(renderer, piece);
+        Long id = piece instanceof AbstractPiece a ? a.getId() : null;
+        if (unknownCode.startsWith("REVERSE") && piece instanceof AbstractPiece a) id = a.getVisibilityRule().getId();
+        Class<?> child = classOf(classOf, EntityTypeRegistry.nameFor(reverse.type()));
+        if (child == null) {
+            issues.add(ConfigIssue.warning(unknownCode, id, where + ": " + what + " '" + reverse
+                    + "' names the entity " + reverse.type() + ", which does not exist"));
+            return null;
+        }
+        Class<?> link = PathValues.typeAt(child, reverse.field());
+        if (link == null) {
+            issues.add(ConfigIssue.warning(unknownCode, id, where + ": " + what + " '" + reverse + "': "
+                    + reverse.field() + " is not a property of " + child.getSimpleName()));
+            return null;
+        }
+        if (!link.isAssignableFrom(own)) {
+            issues.add(ConfigIssue.warning("REVERSE_PATH_WRONG_PARENT", id, where + ": " + what + " '" + reverse
+                    + "': " + child.getSimpleName() + "." + reverse.field() + " points at " + link.getSimpleName()
+                    + ", not at " + own.getSimpleName() + " (the renderer's entity)"));
+            return null;
+        }
+        return child;
     }
 
     /** A layout node: its code ({@code <owner>_layout}, unique) and settings it ignores. */
@@ -251,6 +416,7 @@ public final class RendererChecks {
         unique(renderer, idOf(piece), where(renderer, piece), piece.getCode(), codes, issues);
         checkRule(renderer, piece, issues);
         checkHints(renderer, piece, parentLayout, codes, issues);
+        reverseInValue(renderer, piece, issues);
         if (piece instanceof DisplayPiece d) {
             boolean words = d.getWords() != null;
             boolean path = d.getPath() != null;
@@ -276,6 +442,24 @@ public final class RendererChecks {
             if (group.getChildren() != null) {
                 group.getChildren().forEach(c -> checkPiece(renderer, c, parentLayout, codes, issues));
             }
+        } else if (piece instanceof Each each) {
+            checkLayout(renderer, each.getCode(), each.getLayout(), codes, issues);
+            if (each.getMax() != null && each.getMax() < 1) {
+                issues.add(ConfigIssue.warning("EACH_BAD_MAX", idOf(piece), where(renderer, piece)
+                        + ": the maximum " + each.getMax() + " is below 1; all items are drawn"));
+            }
+            EachEmpty empty = each.getEmpty();
+            if (empty != null) {
+                String what = where(renderer, piece) + ": its empty slot '" + empty.getCode() + "'";
+                helperCode(renderer, empty.getId(), what, empty.getCode(), each.getCode() + "_empty", codes, issues);
+                checkLayout(renderer, empty.getCode(), empty.getLayout(), codes, issues);
+                if (empty.getChildren() == null || empty.getChildren().isEmpty()) {
+                    issues.add(ConfigIssue.warning("EMPTY_BOX", empty.getId(), what
+                            + " has no children, so an empty list draws nothing"));
+                } else {
+                    empty.getChildren().forEach(c -> checkPiece(renderer, c, empty.layoutOrDefault(), codes, issues));
+                }
+            }
         } else if (piece instanceof Box box) {
             checkLayout(renderer, box.getCode(), box.getLayout(), codes, issues);
             if (box.getChildren() == null || box.getChildren().isEmpty()) {
@@ -283,6 +467,33 @@ public final class RendererChecks {
                         + ": the box has no children, so it is never drawn"));
             } else {
                 box.getChildren().forEach(c -> checkPiece(renderer, c, box.layoutOrDefault(), codes, issues));
+            }
+        }
+    }
+
+    /** A reverse path gives a list: only an Each and a visibility rule take one (RN2.4; counts and sums come with I4). */
+    private static void reverseInValue(EntityRenderer renderer, IPiece piece, List<ConfigIssue> issues) {
+        List<String> paths = new ArrayList<>();
+        if (piece instanceof DisplayPiece d) {
+            paths.add(d.getPath());
+            if (d.getWords() != null) Text.parse(d.getWords()).forEach(p -> {
+                if (p instanceof Text.Placeholder ph) paths.add(ph.path());
+            });
+        } else if (piece instanceof Range r) {
+            paths.add(r.getPath());
+            paths.add(r.getToPath());
+        } else if (piece instanceof FormattedPiece f) {
+            paths.add(f.getPath());
+        } else if (piece instanceof Text t) {
+            t.parts().forEach(p -> {
+                if (p instanceof Text.Placeholder ph) paths.add(ph.path());
+            });
+        }
+        for (String path : paths) {
+            if (ReversePath.isReverse(path)) {
+                issues.add(ConfigIssue.warning("REVERSE_PATH_IN_VALUE", idOf(piece), where(renderer, piece)
+                        + ": the path '" + path + "' is a reverse path, which gives a list; only an Each and a"
+                        + " visibility rule take one"));
             }
         }
     }

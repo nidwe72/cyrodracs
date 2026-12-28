@@ -261,6 +261,8 @@ public class ConfigIntegrityChecker {
         }
         // Refs over all renderers: targets, types, cycles (renderables.md RN2.4, RN12; since phase 1b-3)
         issues.addAll(RendererChecks.checkRefs(config.getEntityRenderers().values(), this::classOf));
+        // Each and reverse paths over all renderers (renderables.md RN2.4, RN3.2; since phase 1b-4)
+        issues.addAll(RendererChecks.checkEaches(config.getEntityRenderers().values(), this::classOf));
     }
 
     private void checkFilter(List<ConfigIssue> issues, String where, FilterNode node, Class<?> entity,

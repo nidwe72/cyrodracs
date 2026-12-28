@@ -392,7 +392,7 @@ class RefsTest {
 
         CountingLoader again = new CountingLoader();
         RenderCollector.Stats stats = new RenderCollector(lookup(contactName, withParent), again).collect(r, events);
-        assertEquals(new RenderCollector.Stats(0, 0, 0), stats, "everything is in memory now: no round");
+        assertEquals(new RenderCollector.Stats(0, 0, 0, 0), stats, "everything is in memory now: no round");
     }
 
     @Test
@@ -408,7 +408,7 @@ class RefsTest {
         RenderCollector.Stats stats = new RenderCollector(null, loader).collect(r, List.of(lazyRecord));
         assertEquals(List.of(List.of(5L), List.of(3L), List.of(1L)), loader.batches,
                 "the record, then each reference on the way of partOf.partOf.name");
-        assertEquals(new RenderCollector.Stats(3, 3, 3), stats);
+        assertEquals(new RenderCollector.Stats(3, 3, 3, 0), stats);
         assertEquals("Lazy / Federation", new RenderService().render(r, lazyRecord, RenderContext.PLAIN, GB).plain());
     }
 }
