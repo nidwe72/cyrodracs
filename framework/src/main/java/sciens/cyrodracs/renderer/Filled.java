@@ -10,7 +10,7 @@ import java.util.Objects;
 /**
  * The result of a render call (renderables.md RN1.1, RN8): the filled tree.
  * A filled node carries its kind, its code, its own values (layout values,
- * a display piece's words; none in step 1a) and its children in order. A
+ * a display leaf's tone) and its children in order. A
  * child is either a <b>text run</b>, a plain {@code String} (neighbouring
  * inline pieces joined into one text, RN2.9), or a filled block node (from
  * step 1b: Badge, Box …).
@@ -36,12 +36,23 @@ public final class Filled {
     private final String code;
     private final Map<String, Object> values;
     private final List<Object> children;
+    private final boolean inPlain;
 
     /**
      * @param values   the node's own values (kept in order; may be empty)
      * @param children text runs ({@code String}) and blocks ({@code Filled}); empty runs are dropped
      */
     public Filled(String kind, String code, Map<String, Object> values, List<?> children) {
+        this(kind, code, values, children, true);
+    }
+
+    /**
+     * @param inPlain false: the node is drawn but gives nothing in the plain
+     *                string (a display leaf set to "left out", RN2.2, RN7.2);
+     *                not part of the JSON (the browser draws, the server flattens)
+     */
+    public Filled(String kind, String code, Map<String, Object> values, List<?> children, boolean inPlain) {
+        this.inPlain = inPlain;
         this.kind = Objects.requireNonNull(kind);
         this.code = code;
         this.values = values == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(values));
@@ -73,22 +84,36 @@ public final class Filled {
         return children.size() <= 1 && children.stream().allMatch(c -> c instanceof String);
     }
 
+    /** False when the node gives nothing in the plain string (RN7.2: a display leaf "left out"). */
+    public boolean isInPlain() { return inPlain; }
+
     /**
-     * The plain string (RN7.2), flattened from this tree (P55 A): text runs
-     * as they are; a block's own plain string after the visible separator,
-     * which is not added after a part that already ends with it, nor for a
-     * block that gives nothing. An empty tree gives an empty string.
+     * The plain string (RN7.2), flattened from this tree (P55 A): every
+     * layout joins its children in tree order with the visible separator
+     * {@code " · "}, so a block stands after it and the run after a block
+     * too ({@code Jazz · free · 2026}, renderables.md RN14.11, fixed in
+     * phase 1b-1). The separator is not added after a part that already ends
+     * with it nor before one that starts with it, and parts that give nothing
+     * (a block left out of plain text, an empty block) leave no trace. An
+     * empty tree gives an empty string.
      */
     public String plain() {
+        if (!inPlain) return "";
         StringBuilder out = new StringBuilder();
         for (Object c : children) {
             String part = c instanceof Filled f ? f.plain() : (String) c;
             if (part.isEmpty()) continue;
-            boolean block = c instanceof Filled;
-            if (block && out.length() > 0 && !out.toString().endsWith(PLAIN_SEPARATOR)) out.append(PLAIN_SEPARATOR);
+            if (out.length() > 0 && !endsWith(out, PLAIN_SEPARATOR) && !part.startsWith(PLAIN_SEPARATOR)) {
+                out.append(PLAIN_SEPARATOR);
+            }
             out.append(part);
         }
         return out.toString();
+    }
+
+    private static boolean endsWith(StringBuilder out, String suffix) {
+        int from = out.length() - suffix.length();
+        return from >= 0 && out.indexOf(suffix, from) == from;
     }
 
     /** The JSON shape of the root (with {@code "v": 1}), as maps, lists and strings for the GraphQL scalar {@code JSON}. */

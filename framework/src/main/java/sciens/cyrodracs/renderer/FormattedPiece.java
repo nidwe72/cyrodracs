@@ -14,7 +14,7 @@ import sciens.cyrodracs.renderer.format.Format;
  * <p>The words of yesNo are stored in the source language on the piece until
  * the translations (T1) come (parley P61 A).
  */
-public abstract class FormattedPiece extends AbstractPiece implements IInlinePiece {
+public abstract class FormattedPiece extends AbstractPiece implements IInlinePiece, IFormatted {
 
     /** The value's path ({@code price}, {@code company.name}). */
     @ConfigProperty(required = true)

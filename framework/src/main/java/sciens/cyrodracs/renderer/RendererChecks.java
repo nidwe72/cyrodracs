@@ -22,7 +22,11 @@ import java.util.List;
  *       (parley P35 A), unless it has its own visibility rule;</li>
  *   <li>{@code INVALID_PATTERN}: a pattern that its format cannot read, on a
  *       Field, a Range or a Text placeholder (RN2.7: rejected on save);</li>
- *   <li>{@code UNKNOWN_FORMAT}: a Text placeholder naming no format;</li>
+ *   <li>{@code UNKNOWN_FORMAT}: a Text placeholder naming no format (also in
+ *       a display leaf's words);</li>
+ *   <li>display leaves (RN2.2, phase 1b-1): {@code DISPLAY_NO_WORD} (neither
+ *       words nor a path: never drawn), {@code DISPLAY_TWO_WORDS} (both; the
+ *       path wins);</li>
  *   <li>visibility rules (RN3.1, parley P58 A): {@code VISIBILITY_NO_WAY} (a
  *       rule with neither a path nor an expression), {@code VISIBILITY_TWO_WAYS}
  *       (both), {@code VISIBILITY_EXPRESSION_LATER} (the expression form on a
@@ -49,18 +53,22 @@ public final class RendererChecks {
 
     private static void checkPiece(EntityRenderer renderer, IPiece piece, List<ConfigIssue> issues) {
         checkRule(renderer, piece, issues);
-        if (piece instanceof FormattedPiece f) {
+        if (piece instanceof DisplayPiece d) {
+            boolean words = d.getWords() != null;
+            boolean path = d.getPath() != null;
+            if (!words && !path) {
+                issues.add(ConfigIssue.warning("DISPLAY_NO_WORD", idOf(piece), where(renderer, piece)
+                        + ": it has neither words nor a path, so it is never drawn"));
+            } else if (words && path) {
+                issues.add(ConfigIssue.warning("DISPLAY_TWO_WORDS", idOf(piece), where(renderer, piece)
+                        + ": it has words and a path; a display leaf uses exactly one of them (the path wins)"));
+            }
+            if (path) checkPattern(renderer, piece, d.getFormat(), d.getPattern(), "its pattern", issues);
+            if (words) checkPlaceholders(renderer, piece, Text.parse(d.getWords()), issues);
+        } else if (piece instanceof FormattedPiece f) {
             checkPattern(renderer, piece, f.getFormat(), f.getPattern(), "its pattern", issues);
         } else if (piece instanceof Text text) {
-            for (Text.Placeholder p : text.placeholders()) {
-                Format format = p.format();
-                if (format == null) {
-                    issues.add(ConfigIssue.warning("UNKNOWN_FORMAT", idOf(piece), where(renderer, piece)
-                            + ": the placeholder {" + p.path() + ":" + p.formatName() + "} names no format"));
-                } else {
-                    checkPattern(renderer, piece, format, p.pattern(), "the pattern of {" + p.path() + "}", issues);
-                }
-            }
+            checkPlaceholders(renderer, piece, text.parts(), issues);
         } else if (piece instanceof OptionalGroup group) {
             if (!group.hasValuePiece() && !hasOwnRule(group)) {
                 issues.add(ConfigIssue.warning("GROUP_WITHOUT_VALUE", idOf(piece), where(renderer, piece)
@@ -69,6 +77,20 @@ public final class RendererChecks {
             }
             if (group.getChildren() != null) {
                 group.getChildren().forEach(c -> checkPiece(renderer, c, issues));
+            }
+        }
+    }
+
+    private static void checkPlaceholders(EntityRenderer renderer, IPiece piece, List<Text.Part> parts,
+                                          List<ConfigIssue> issues) {
+        for (Text.Part part : parts) {
+            if (!(part instanceof Text.Placeholder p)) continue;
+            Format format = p.format();
+            if (format == null) {
+                issues.add(ConfigIssue.warning("UNKNOWN_FORMAT", idOf(piece), where(renderer, piece)
+                        + ": the placeholder {" + p.path() + ":" + p.formatName() + "} names no format"));
+            } else {
+                checkPattern(renderer, piece, format, p.pattern(), "the pattern of {" + p.path() + "}", issues);
             }
         }
     }

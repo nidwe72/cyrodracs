@@ -1,6 +1,7 @@
 package sciens.cyrodracs.renderer.format;
 
 import sciens.cyrodracs.renderer.FormattedPiece;
+import sciens.cyrodracs.renderer.IFormatted;
 
 /**
  * The options one format call reads (renderables.md RN2.7): those of a
@@ -17,8 +18,8 @@ public record FormatOptions(Format format, String pattern, Integer digits, DateS
         return new FormatOptions(format, pattern, null, null, null, null, null, null);
     }
 
-    /** The options of a Field or a Range. */
-    public static FormatOptions of(FormattedPiece piece) {
+    /** The options of a Field, a Range or a display leaf ({@link IFormatted}). */
+    public static FormatOptions of(IFormatted piece) {
         return new FormatOptions(piece.getFormat(), piece.getPattern(), piece.getDigits(), piece.getStyle(),
                 piece.getSeconds(), piece.getYesWord(), piece.getNoWord(), piece.getCheckMark());
     }

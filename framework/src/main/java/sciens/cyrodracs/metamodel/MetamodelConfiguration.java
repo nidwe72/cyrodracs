@@ -5,10 +5,13 @@ import org.springframework.context.annotation.Configuration;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.VisibilityRule;
+import sciens.cyrodracs.renderer.Badge;
+import sciens.cyrodracs.renderer.Chip;
 import sciens.cyrodracs.renderer.Field;
 import sciens.cyrodracs.renderer.Literal;
 import sciens.cyrodracs.renderer.OptionalGroup;
 import sciens.cyrodracs.renderer.Range;
+import sciens.cyrodracs.renderer.StatusDot;
 import sciens.cyrodracs.renderer.Text;
 
 import java.util.ArrayList;
@@ -33,6 +36,17 @@ public class MetamodelConfiguration {
             Text.class, Field.class, Literal.class, Range.class, OptionalGroup.class, VisibilityRule.class);
 
     /**
+     * The renderer kinds of renderables.md step 1b built so far (phase 1b-1:
+     * the display leaves Badge, Chip, StatusDot). <b>Not</b> in
+     * {@link #FRAMEWORK_KINDS}: they join it together with the V script of
+     * their type rows (phase 1b-8 or a script of their own), so production
+     * descriptors, {@code descriptors.json}, the type rows and the GraphQL
+     * schema stay unchanged until then. Tests and previews use
+     * {@link #withStep1bKinds()}.
+     */
+    public static final List<Class<?>> STEP_1B_KINDS = List.of(Badge.class, Chip.class, StatusDot.class);
+
+    /**
      * The configured kinds, listed by hand until scanning (MM11): the pilot
      * (MM9) and, since phase 1a-0, {@link #RENDERER_KINDS}.
      */
@@ -47,6 +61,16 @@ public class MetamodelConfiguration {
     /** The registry of {@link #FRAMEWORK_KINDS}; also for unit tests that build services by hand. */
     public static MetamodelRegistry frameworkRegistry() {
         return MetamodelRegistry.of(FRAMEWORK_KINDS);
+    }
+
+    /**
+     * The production kinds plus {@link #STEP_1B_KINDS}: for tests and previews
+     * of the step-1b kinds, never for the application's registry.
+     */
+    public static MetamodelRegistry withStep1bKinds() {
+        List<Class<?>> kinds = new ArrayList<>(FRAMEWORK_KINDS);
+        kinds.addAll(STEP_1B_KINDS);
+        return MetamodelRegistry.of(kinds);
     }
 
     @Bean
