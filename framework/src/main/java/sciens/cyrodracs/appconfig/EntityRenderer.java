@@ -1,8 +1,11 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.graphql.GraphQLInternal;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.metamodel.ConfigProperty;
+import sciens.cyrodracs.renderer.IPiece;
+import sciens.cyrodracs.renderer.IRenderer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,9 +16,16 @@ import java.util.List;
  * existing type codes, so no data moves. Its type row keeps its legacy place
  * (under {@code AppConfig}, field {@code entityRenderers}, a collection;
  * MM2, parley P68 A) until AppConfig is annotated.
+ *
+ * <p>The root {@link IRenderer} of renderables.md (RN1): its ordered relation
+ * {@code children} allows every registered {@link IPiece} kind (RN5). While no
+ * piece kind is registered (the production registry until phase 1a-0 brings
+ * their type rows), the registry leaves the relation out of the descriptor
+ * (metamodel.md MM3), so descriptors and type rows stay those of step 0. Not
+ * part of the GraphQL type yet (trees travel as JSON, MM8).
  */
 @ConfigKind(value = "EntityRenderer", legacyParent = "AppConfig", fieldName = "entityRenderers", collection = true)
-public class EntityRenderer implements Coded {
+public class EntityRenderer implements Coded, IRenderer {
 
     private Long id;
     private String code;
@@ -29,6 +39,9 @@ public class EntityRenderer implements Coded {
     private List<String> searchFields = new ArrayList<>();
     @ConfigChildren(typeCode = "EntityRendererSortField", propertyPrefix = "EntityRendererSortField")
     private List<SortField> sortFields = new ArrayList<>();
+    @GraphQLInternal
+    @ConfigChildren(allowed = IPiece.class)
+    private List<IPiece> children = new ArrayList<>();
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -55,4 +68,8 @@ public class EntityRenderer implements Coded {
 
     public List<SortField> getSortFields() { return sortFields; }
     public void setSortFields(List<SortField> sortFields) { this.sortFields = sortFields; }
+
+    /** The pieces of the tree, in sibling order (renderables.md RN5). */
+    public List<IPiece> getChildren() { return children; }
+    public void setChildren(List<IPiece> children) { this.children = children; }
 }

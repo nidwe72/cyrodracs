@@ -207,6 +207,21 @@ class MetamodelRegistryTest {
                 HiddenCtor.class);
     }
 
+    /**
+     * A relation whose only allowed entry is a marker no registered kind
+     * implements yet is left out (the EntityRenderer's children before the
+     * piece kinds, renderables.md step 1a); a concrete class stays refused.
+     */
+    @Test
+    void aMarkerWithoutRegisteredKindsLeavesTheRelationOut() {
+        KindDescriptor alone = MetamodelRegistry.of(Group.class).kind("Group").orElseThrow();
+        assertTrue(alone.relation("children").isEmpty(), alone.relations().toString());
+        assertEquals(List.of(), alone.relations());
+
+        KindDescriptor withLiteral = MetamodelRegistry.of(Group.class, Literal.class).kind("Group").orElseThrow();
+        assertEquals(List.of("Literal"), withLiteral.relation("children").orElseThrow().allowedKinds());
+    }
+
     @ConfigKind("Literal")
     public static class LiteralWithWords {
         @ConfigProperty String words;

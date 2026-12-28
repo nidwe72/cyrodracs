@@ -15,7 +15,9 @@ import java.lang.annotation.Target;
  * <p>A legacy kind whose parent is not annotated yet names where its type row
  * hangs ({@link #legacyParent()}, {@link #fieldName()}, {@link #collection()};
  * metamodel.md MM2, parley P68 A), so the seeder can check its row. New kinds
- * that may hang under many parents leave them empty.
+ * that may hang under many parents have no parent type: they leave
+ * {@link #legacyParent()} empty and name only the relation they usually sit in
+ * ({@link #fieldName()} {@code children}, {@link #collection()} true; MM4, MM5).
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
@@ -27,9 +29,13 @@ public @interface ConfigKind {
     /** Legacy kinds: the type code of the parent type row (e.g. {@code AppConfig}); empty: none. */
     String legacyParent() default "";
 
-    /** Legacy kinds: the type row's {@code field_name} (e.g. {@code entityRenderers}); empty: none. */
+    /**
+     * The type row's {@code field_name}: for a legacy kind its place (e.g.
+     * {@code entityRenderers}), for a new kind the relation it usually sits in
+     * (e.g. {@code children}); empty: none.
+     */
     String fieldName() default "";
 
-    /** Legacy kinds: the type row's {@code is_collection} flag. */
+    /** The type row's {@code is_collection} flag (with {@link #fieldName()}). */
     boolean collection() default false;
 }

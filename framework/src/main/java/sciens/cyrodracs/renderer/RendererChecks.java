@@ -1,0 +1,96 @@
+package sciens.cyrodracs.renderer;
+
+import sciens.cyrodracs.appconfig.ConfigIssue;
+import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.renderer.format.Format;
+
+import java.text.DecimalFormat;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The checker's rules for a loaded renderer tree (renderables.md RN2.3,
+ * RN2.7) that the descriptors cannot express. Which kinds may hang where is
+ * the registry's part (allowed children, metamodel.md MM4): a block below an
+ * {@link OptionalGroup} or an {@code EntityRenderer} below a renderer is
+ * reported by the loader ({@code UNKNOWN_CHILD}).
+ *
+ * <ul>
+ *   <li>{@code GROUP_WITHOUT_VALUE}: an optional group without any value piece
+ *       (parley P35 A), unless it has its own visibility rule;</li>
+ *   <li>{@code INVALID_PATTERN}: a pattern that its format cannot read, on a
+ *       Field, a Range or a Text placeholder (RN2.7: rejected on save);</li>
+ *   <li>{@code UNKNOWN_FORMAT}: a Text placeholder naming no format.</li>
+ * </ul>
+ *
+ * Every issue is a warning on the piece's row and names the renderer and the
+ * piece by their codes. Not yet called by the configuration check: the kinds
+ * join the production registry with their type rows (phase 1a-0).
+ */
+public final class RendererChecks {
+
+    private RendererChecks() {}
+
+    /** The issues of one renderer's tree. */
+    public static List<ConfigIssue> check(EntityRenderer renderer) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        if (renderer.getChildren() != null) {
+            renderer.getChildren().forEach(p -> checkPiece(renderer, p, issues));
+        }
+        return issues;
+    }
+
+    private static void checkPiece(EntityRenderer renderer, IPiece piece, List<ConfigIssue> issues) {
+        if (piece instanceof FormattedPiece f) {
+            checkPattern(renderer, piece, f.getFormat(), f.getPattern(), "its pattern", issues);
+        } else if (piece instanceof Text text) {
+            for (Text.Placeholder p : text.placeholders()) {
+                Format format = p.format();
+                if (format == null) {
+                    issues.add(ConfigIssue.warning("UNKNOWN_FORMAT", idOf(piece), where(renderer, piece)
+                            + ": the placeholder {" + p.path() + ":" + p.formatName() + "} names no format"));
+                } else {
+                    checkPattern(renderer, piece, format, p.pattern(), "the pattern of {" + p.path() + "}", issues);
+                }
+            }
+        } else if (piece instanceof OptionalGroup group) {
+            if (!group.hasValuePiece() && !hasOwnRule(group)) {
+                issues.add(ConfigIssue.warning("GROUP_WITHOUT_VALUE", idOf(piece), where(renderer, piece)
+                        + ": the optional group holds no value piece (Field, Range, Text with placeholders)"
+                        + " and has no visibility rule, so it would never disappear"));
+            }
+            if (group.getChildren() != null) {
+                group.getChildren().forEach(c -> checkPiece(renderer, c, issues));
+            }
+        }
+    }
+
+    /** Phase 1a-2 adds the visibility rule; until then no piece has one. */
+    static boolean hasOwnRule(IPiece piece) {
+        return false;
+    }
+
+    private static void checkPattern(EntityRenderer renderer, IPiece piece, Format format, String pattern,
+                                     String what, List<ConfigIssue> issues) {
+        if (pattern == null || format == null) return;
+        try {
+            if (format.takesNumberPattern()) {
+                new DecimalFormat(pattern);
+            } else if (format.takesDateTimePattern()) {
+                DateTimeFormatter.ofPattern(pattern);
+            }
+        } catch (IllegalArgumentException e) {
+            issues.add(ConfigIssue.warning("INVALID_PATTERN", idOf(piece), where(renderer, piece) + ": " + what
+                    + " '" + pattern + "' is not a valid " + format.name() + " pattern (" + e.getMessage() + ")"));
+        }
+    }
+
+    private static Long idOf(IPiece piece) {
+        return piece instanceof AbstractPiece a ? a.getId() : null;
+    }
+
+    private static String where(EntityRenderer renderer, IPiece piece) {
+        return "Renderer '" + renderer.getCode() + "', " + piece.getClass().getSimpleName() + " '" + piece.getCode() + "'";
+    }
+}

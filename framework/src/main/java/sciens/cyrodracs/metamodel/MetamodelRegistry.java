@@ -125,15 +125,17 @@ public final class MetamodelRegistry {
                 if (f.getType() != List.class) {
                     throw new MetamodelException(where(c, f) + ": @ConfigChildren needs a List field");
                 }
-                relations.add(relation(c, f, true, a.allowed(), a.typeCode(), a.propertyPrefix(),
-                        listElementType(c, f), codeOfClass));
+                RelationDescriptor r = relation(c, f, true, a.allowed(), a.typeCode(), a.propertyPrefix(),
+                        listElementType(c, f), codeOfClass);
+                if (r != null) relations.add(r);
             } else {
                 ConfigChild a = f.getAnnotation(ConfigChild.class);
                 if (f.getType() == List.class) {
                     throw new MetamodelException(where(c, f) + ": @ConfigChild is for a single child; use @ConfigChildren on a List");
                 }
-                relations.add(relation(c, f, false, a.allowed(), a.typeCode(), a.propertyPrefix(),
-                        f.getType(), codeOfClass));
+                RelationDescriptor r = relation(c, f, false, a.allowed(), a.typeCode(), a.propertyPrefix(),
+                        f.getType(), codeOfClass);
+                if (r != null) relations.add(r);
             }
         }
         checkAmbiguousRelations(c, relations);
@@ -175,11 +177,20 @@ public final class MetamodelRegistry {
                 a.required(), valueSet, f, nodeIdField);
     }
 
+    /**
+     * The relation of a field, or null when it is left out: every allowed
+     * entry is a marker (an interface or an abstract class) that no registered
+     * kind implements yet. Such a relation joins the descriptor when its kinds
+     * are registered (the EntityRenderer's {@code children} before the piece
+     * kinds, renderables.md step 1a). A concrete class that is not registered
+     * is refused.
+     */
     private static RelationDescriptor relation(Class<?> c, Field f, boolean multiple, Class<?>[] allowed,
                                                String typeCode, String propertyPrefix, Class<?> fieldType,
                                                Map<Class<?>, String> codeOfClass) {
         List<Class<?>> wanted = allowed.length == 0 ? List.of(fieldType) : Arrays.asList(allowed);
         List<String> kinds = new ArrayList<>();
+        boolean onlyUnusedMarkers = true;
         for (Class<?> w : wanted) {
             if (!fieldType.isAssignableFrom(w)) {
                 throw new MetamodelException(where(c, f) + ": allowed " + w.getName()
@@ -188,12 +199,15 @@ public final class MetamodelRegistry {
             List<String> matching = codeOfClass.entrySet().stream()
                     .filter(e -> w.isAssignableFrom(e.getKey()))
                     .map(Map.Entry::getValue).toList();
-            if (matching.isEmpty()) {
+            boolean marker = w.isInterface() || Modifier.isAbstract(w.getModifiers());
+            if (matching.isEmpty() && !marker) {
                 throw new MetamodelException(where(c, f) + ": allowed " + w.getName()
                         + " is not a registered kind and no registered kind implements it");
             }
+            if (!matching.isEmpty()) onlyUnusedMarkers = false;
             matching.stream().filter(k -> !kinds.contains(k)).forEach(kinds::add);
         }
+        if (onlyUnusedMarkers) return null;
         String legacyCode = typeCode.isEmpty() ? null : typeCode;
         String prefix = propertyPrefix.isEmpty() ? null : propertyPrefix;
         if (legacyCode != null && kinds.size() != 1) {
