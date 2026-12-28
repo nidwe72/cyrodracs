@@ -19,7 +19,8 @@ import java.util.List;
  * Ref and Injectable by what they return; Literals and Texts without
  * placeholders do not count. A group inside a group counts by its own value
  * pieces. A group without any value piece is refused by the checker
- * ({@link RendererChecks}) unless it has its own visibility rule.
+ * ({@link RendererChecks}) unless it has its own visibility rule: then the
+ * rule decides (a converted section that holds only Literals).
  */
 @ConfigKind(value = "OptionalGroup", fieldName = "children", collection = true)
 public class OptionalGroup extends AbstractPiece implements IInlinePiece {

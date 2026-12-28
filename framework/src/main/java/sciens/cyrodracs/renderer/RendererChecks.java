@@ -2,6 +2,7 @@ package sciens.cyrodracs.renderer;
 
 import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.EntityRenderer;
+import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.renderer.format.Format;
 
 import java.text.DecimalFormat;
@@ -21,7 +22,12 @@ import java.util.List;
  *       (parley P35 A), unless it has its own visibility rule;</li>
  *   <li>{@code INVALID_PATTERN}: a pattern that its format cannot read, on a
  *       Field, a Range or a Text placeholder (RN2.7: rejected on save);</li>
- *   <li>{@code UNKNOWN_FORMAT}: a Text placeholder naming no format.</li>
+ *   <li>{@code UNKNOWN_FORMAT}: a Text placeholder naming no format;</li>
+ *   <li>visibility rules (RN3.1, parley P58 A): {@code VISIBILITY_NO_WAY} (a
+ *       rule with neither a path nor an expression), {@code VISIBILITY_TWO_WAYS}
+ *       (both), {@code VISIBILITY_EXPRESSION_LATER} (the expression form on a
+ *       renderer piece, which comes with step 1b; step 1a has the path form
+ *       only, RN11).</li>
  * </ul>
  *
  * Every issue is a warning on the piece's row and names the renderer and the
@@ -42,6 +48,7 @@ public final class RendererChecks {
     }
 
     private static void checkPiece(EntityRenderer renderer, IPiece piece, List<ConfigIssue> issues) {
+        checkRule(renderer, piece, issues);
         if (piece instanceof FormattedPiece f) {
             checkPattern(renderer, piece, f.getFormat(), f.getPattern(), "its pattern", issues);
         } else if (piece instanceof Text text) {
@@ -66,9 +73,25 @@ public final class RendererChecks {
         }
     }
 
-    /** Phase 1a-2 adds the visibility rule; until then no piece has one. */
+    /** The piece has its own visibility rule: then the rule decides, not the group's value pieces (RN2.3). */
     static boolean hasOwnRule(IPiece piece) {
-        return false;
+        return piece instanceof AbstractPiece a && a.getVisibilityRule() != null;
+    }
+
+    private static void checkRule(EntityRenderer renderer, IPiece piece, List<ConfigIssue> issues) {
+        if (!(piece instanceof AbstractPiece a) || a.getVisibilityRule() == null) return;
+        VisibilityRule rule = a.getVisibilityRule();
+        String where = where(renderer, piece) + ": the visibility rule '" + rule.getCode() + "'";
+        switch (rule.way()) {
+            case NONE -> issues.add(ConfigIssue.warning("VISIBILITY_NO_WAY", rule.getId(),
+                    where + " has neither a path nor an expression"));
+            case BOTH -> issues.add(ConfigIssue.warning("VISIBILITY_TWO_WAYS", rule.getId(),
+                    where + " has a path and an expression; a rule uses exactly one of them"));
+            case EXPRESSION -> issues.add(ConfigIssue.warning("VISIBILITY_EXPRESSION_LATER", rule.getId(),
+                    where + " refers to the expression '" + rule.getExpressionRef()
+                    + "'; renderer pieces take only the path form until step 1b"));
+            case PATH -> { }
+        }
     }
 
     private static void checkPattern(EntityRenderer renderer, IPiece piece, Format format, String pattern,

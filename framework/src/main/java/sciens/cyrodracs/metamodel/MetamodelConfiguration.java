@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.SortField;
+import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.renderer.Field;
 import sciens.cyrodracs.renderer.Literal;
 import sciens.cyrodracs.renderer.OptionalGroup;
@@ -26,14 +27,15 @@ public class MetamodelConfiguration {
     public static final List<Class<?>> FRAMEWORK_KINDS = List.of(EntityRenderer.class, SortField.class);
 
     /**
-     * The renderer kinds of renderables.md step 1a, not registered in production
-     * yet: they join {@link #FRAMEWORK_KINDS} in phase 1a-0 together with the V
-     * script of their type rows, since the seeder's check (MM7) would report
+     * The renderer kinds of renderables.md step 1a and the shared
+     * {@link VisibilityRule} (RN3.1), not registered in production yet: they
+     * join {@link #FRAMEWORK_KINDS} in phase 1a-0 together with the V script of
+     * their type rows (the rule's path form needs two new ones), since the seeder's check (MM7) would report
      * every kind without type rows at each start. Until then only tests use
      * them, through {@link #rendererRegistry()}.
      */
     public static final List<Class<?>> RENDERER_KINDS = List.of(
-            Text.class, Field.class, Literal.class, Range.class, OptionalGroup.class);
+            Text.class, Field.class, Literal.class, Range.class, OptionalGroup.class, VisibilityRule.class);
 
     /** The framework kinds plus {@link #RENDERER_KINDS}: the registry of step 1a, for tests until phase 1a-0. */
     public static MetamodelRegistry rendererRegistry() {

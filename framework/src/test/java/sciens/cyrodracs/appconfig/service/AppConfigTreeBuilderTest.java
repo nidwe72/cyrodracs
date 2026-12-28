@@ -14,6 +14,11 @@ import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.SortDirection;
+import sciens.cyrodracs.appconfig.VisibilityRule;
+import sciens.cyrodracs.metamodel.ConfigRows;
+import sciens.cyrodracs.metamodel.ConfigTreeLoader;
+import sciens.cyrodracs.metamodel.LoadedTree;
+import sciens.cyrodracs.metamodel.ValueSet;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
@@ -131,6 +136,54 @@ class AppConfigTreeBuilderTest {
 
         AppConfig config = builder.buildTree();
         assertNull(config.getDataForms().get("myForm").getElements().get("field1").getType());
+    }
+
+    // ---- visibility rules: hand-written for form elements, read alike by the generic loader ----
+
+    /**
+     * A form element's rule is still built by hand (phase 1a-2 leaves the form
+     * path unchanged); the generic loader reads the same rows into an equal
+     * rule (renderables.md RN3.1: the builder and the loader read it alike).
+     */
+    @Test
+    void aFormElementsRuleIsReadAsTheGenericLoaderReadsIt() {
+        Rows r = new Rows();
+        r.add(1, null, "AppConfig", "default", null);
+        r.add(2, 1L, "DataForm", "contactForm", null);
+        r.add(3, 2L, "DataFormElement", "company", null);
+        r.add(4, 3L, "DataFormElementType", "company_type", "INPUT_STRING");
+        r.add(5, 3L, "VisibilityRule", "company_visibility", null);
+        r.add(6, 5L, "VisibilityExpressionRef", "isOrganisation", null);
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(r.rows);
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        VisibilityRule built = result.config().getDataForms().get("contactForm").getElements().get("company")
+                .getVisibilityRule();
+        assertEquals(List.of(5L, "company_visibility", "isOrganisation", 6L),
+                List.of(built.getId(), built.getCode(), built.getExpressionRef(), built.getExpressionRefNodeId()));
+        assertNull(built.getPath());
+
+        ConfigRows rows = new ConfigRows() {
+            @Override public List<AppConfigObjectEntity> childrenOf(Long parentId) {
+                return r.rows.stream().filter(x -> parentId.equals(x.getParentObjectId())).toList();
+            }
+            @Override public String typeOf(AppConfigObjectEntity row) {
+                return row.getType() == null ? null : row.getType().getCode();
+            }
+        };
+        AppConfigObjectEntity ruleRow = r.rows.stream().filter(x -> x.getId() == 5L).findFirst().orElseThrow();
+        LoadedTree<VisibilityRule> loaded = new ConfigTreeLoader(MetamodelConfiguration.rendererRegistry(),
+                Map.of("entityType", new ValueSet() {
+                    @Override public boolean contains(String value) { return false; }
+                    @Override public String issueCode() { return "UNKNOWN_ENTITY_TYPE"; }
+                    @Override public String describe() { return "an entity type"; }
+                })).load(VisibilityRule.class, ruleRow, rows);
+        assertEquals(List.of(), loaded.issues());
+        VisibilityRule generic = loaded.root();
+        assertEquals(List.of(built.getId(), built.getCode(), built.getExpressionRef(), built.getExpressionRefNodeId()),
+                List.of(generic.getId(), generic.getCode(), generic.getExpressionRef(), generic.getExpressionRefNodeId()));
+        assertNull(generic.getPath());
     }
 
     // ---- renderers: loaded by the generic loader (metamodel.md MM6, MM9; S0-2) ----

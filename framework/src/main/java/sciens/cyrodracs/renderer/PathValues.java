@@ -1,0 +1,95 @@
+package sciens.cyrodracs.renderer;
+
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Collection;
+import java.util.Map;
+
+/**
+ * A record's value at a dotted path ({@code company.name}) and the test "is
+ * set" of renderables.md RN3.2, shared by the path form of the visibility rule
+ * and (phase 1a-3) the word pieces.
+ */
+public final class PathValues {
+
+    private PathValues() {}
+
+    /**
+     * The value at the path: each part is read by its getter ({@code getName},
+     * {@code isActive}), a public no-argument method of that name, a map key,
+     * or the field itself. A NULL on the way gives NULL ({@code partOf.name}
+     * without a {@code partOf}).
+     *
+     * @throws IllegalArgumentException when a part is not a property of the value before it (a typo)
+     */
+    public static Object valueAt(Object record, String path) {
+        Object value = record;
+        for (String part : path.split("\\.", -1)) {
+            if (value == null) return null;
+            value = property(value, part, path);
+        }
+        return value;
+    }
+
+    /**
+     * RN3.2: a yes/no is set when true, a list (or map, or array) when it has
+     * items, every other value (texts and numbers included, zero too) when it
+     * is not NULL. An empty text is never stored (RN3.3), so a text needs no
+     * test of its own.
+     */
+    public static boolean isSet(Object value) {
+        if (value == null) return false;
+        if (value instanceof Boolean b) return b;
+        if (value instanceof Collection<?> c) return !c.isEmpty();
+        if (value instanceof Map<?, ?> m) return !m.isEmpty();
+        if (value.getClass().isArray()) return Array.getLength(value) > 0;
+        return true;
+    }
+
+    private static Object property(Object value, String part, String path) {
+        if (value instanceof Map<?, ?> map) return map.get(part);
+        String capital = part.isEmpty() ? part : Character.toUpperCase(part.charAt(0)) + part.substring(1);
+        for (String name : new String[]{"get" + capital, "is" + capital, part}) {
+            Method m = publicMethod(value.getClass(), name);
+            if (m != null) {
+                try {
+                    return m.invoke(value);
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException(e);
+                } catch (InvocationTargetException e) {
+                    throw new IllegalStateException("Reading '" + path + "' failed at " + name + "()", e.getCause());
+                }
+            }
+        }
+        for (Class<?> c = value.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(part);
+                if (Modifier.isStatic(f.getModifiers())) break;
+                f.setAccessible(true);
+                return f.get(value);
+            } catch (NoSuchFieldException e) {
+                // try the superclass
+            } catch (IllegalAccessException | RuntimeException e) {
+                break;
+            }
+        }
+        throw new IllegalArgumentException("'" + part + "' of the path '" + path + "' is not a property of "
+                + value.getClass().getName());
+    }
+
+    private static Method publicMethod(Class<?> type, String name) {
+        try {
+            Method m = type.getMethod(name);
+            if (m.getReturnType() == void.class || Modifier.isStatic(m.getModifiers())) return null;
+            if (!Modifier.isPublic(m.getDeclaringClass().getModifiers())) m.setAccessible(true);
+            return m;
+        } catch (NoSuchMethodException e) {
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+}
