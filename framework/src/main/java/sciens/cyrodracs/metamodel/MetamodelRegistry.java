@@ -164,7 +164,10 @@ public final class MetamodelRegistry {
             }
             f.setAccessible(true);
             if (f.isAnnotationPresent(ConfigProperty.class)) {
-                properties.add(property(c, code, f, f.getAnnotation(ConfigProperty.class)));
+                ConfigProperty a = f.getAnnotation(ConfigProperty.class);
+                // a property of a later step: left out until its kind is registered (ConfigProperty.requires)
+                if (a.requires() != Void.class && !codeOfClass.containsKey(a.requires())) continue;
+                properties.add(property(c, code, f, a));
             } else if (f.isAnnotationPresent(ConfigChildren.class)) {
                 ConfigChildren a = f.getAnnotation(ConfigChildren.class);
                 if (f.getType() != List.class) {

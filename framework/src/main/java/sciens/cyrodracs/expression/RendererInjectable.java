@@ -6,6 +6,7 @@ import sciens.cyrodracs.renderer.Box;
 import sciens.cyrodracs.renderer.Chip;
 import sciens.cyrodracs.renderer.DisplayPiece;
 import sciens.cyrodracs.renderer.Each;
+import sciens.cyrodracs.renderer.Icon;
 import sciens.cyrodracs.renderer.IPiece;
 import sciens.cyrodracs.renderer.IRenderer;
 import sciens.cyrodracs.renderer.Literal;
@@ -41,7 +42,8 @@ import java.util.Locale;
  *       of the record (RN6.2): a setter changes only that copy, never the
  *       entity, the database or another row.</li>
  *   <li>Short helpers build the pieces: {@link #text}, {@link #badge},
- *       {@link #chip}, {@link #dot}, {@link #ref}, {@link #each},
+ *       {@link #chip}, {@link #dot}, {@link #icon} (phase R2B; decorative),
+ *       {@link #ref}, {@link #each},
  *       {@link #box}, {@link #vbox}, {@link #stretch}, {@link #spacing}. A
  *       piece built without a code shows its words as given; with a code
  *       ({@code badge("free", "free", SUCCESS)}) the words become
@@ -173,6 +175,25 @@ public abstract class RendererInjectable implements IInjectable {
         piece.setWords(words);
         piece.setTone(tone);
         return piece;
+    }
+
+    /**
+     * An icon of the framework's icon list ({@code IconNames}, renderables.md
+     * RN14.8, P5 C; phase R2B): the value-driven icon, e.g.
+     * {@code icon(c.getKind() == ContactKind.ORGANISATION ? "business" : "person")}.
+     * An icon from Java is decorative: it gives no plain text (duck 15). A name
+     * outside the list gives an error piece and a log line.
+     */
+    protected IRenderer icon(String name) {
+        return icon(name, null);
+    }
+
+    /** An icon in a tone's fill colour (null: the text colour); decorative like {@link #icon(String)}. */
+    protected IRenderer icon(String name, DisplayTone tone) {
+        Icon i = new Icon();
+        i.setIcon(name);
+        i.setTone(tone);
+        return i;
     }
 
     /** A Ref: the record at the path drawn with the named renderer (RN2.4), collected like a configured one. */

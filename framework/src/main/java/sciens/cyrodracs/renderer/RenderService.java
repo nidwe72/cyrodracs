@@ -226,7 +226,9 @@ public final class RenderService {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("layout", renderer.layoutOrDefault().toJson());
         Filled filled = new Filled("EntityRenderer", renderer.getCode(), values, children);
-        return new RenderResult(filled.plain(), filled, ctx);
+        String plain = filled.plain();
+        filled = (Filled) fillAlt(filled, plain); // an Image's default alt text: the record's plain string (P99 A)
+        return new RenderResult(plain, filled, ctx);
     }
 
     /** The kind name of a piece: its {@link ConfigKind} code (RN1.1: the same name in config, server and web). */
@@ -280,28 +282,47 @@ public final class RenderService {
      */
     private final class Sink {
         final List<Object> parts = new ArrayList<>();
-        StringBuilder run = new StringBuilder();
+        /** The open text run: spans of one resolved role each, neighbours of the same role merged (P84 A). */
+        final List<Span> run = new ArrayList<>();
         boolean valueShown;
         final RenderContext ctx;
         /** The parts are inside an optional group: a block that a Java piece returns there is refused (P56 A). */
         final boolean inGroup;
+        /** The role of word pieces without one of their own: the slot's default (RN14.7; phase R2B). */
+        final TextRole slotRole;
 
         Sink(RenderContext ctx) {
-            this(ctx, false);
+            this(ctx, false, TextRole.body);
         }
 
-        Sink(RenderContext ctx, boolean inGroup) {
+        Sink(RenderContext ctx, boolean inGroup, TextRole slotRole) {
             this.ctx = ctx;
             this.inGroup = inGroup;
+            this.slotRole = slotRole == null ? TextRole.body : slotRole;
         }
 
-        void text(String words) {
-            run.append(words);
+        /** An inner sink with this one's group flag and slot role (an optional group, a Ref's or Java piece's splice). */
+        Sink inner(boolean group) {
+            return new Sink(ctx, group || inGroup, slotRole);
         }
 
-        void value(String words) {
-            run.append(words);
+        void text(String words, TextRole role) {
+            if (words.isEmpty()) return;
+            Span last = run.isEmpty() ? null : run.get(run.size() - 1);
+            if (last == null || last.role != role) {
+                last = new Span(role);
+                run.add(last);
+            }
+            last.text.append(words);
+        }
+
+        void value(String words, TextRole role) {
+            text(words, role);
             if (!words.isEmpty()) valueShown = true;
+        }
+
+        boolean runIsEmpty() {
+            return run.stream().allMatch(sp -> sp.text.isEmpty());
         }
 
         /** A block ends the open run (RN2.9). */
@@ -310,10 +331,35 @@ public final class RenderService {
             parts.add(block);
         }
 
+        /**
+         * The open run as a part: a plain string when every span is body (as in
+         * step 1a, no tree for a plain run), else a {@code run} node with its
+         * spans (P84 A, RN8). In a cell each span is one line.
+         */
         private void flushRun() {
-            String text = oneLineInCell(ctx, run.toString());
-            if (!text.isEmpty()) parts.add(text);
-            run = new StringBuilder();
+            List<Map<String, Object>> spans = new ArrayList<>();
+            StringBuilder all = new StringBuilder();
+            boolean roles = false;
+            TextRole previous = null;
+            for (Span sp : run) {
+                String text = oneLineInCell(ctx, sp.text.toString());
+                if (text.isEmpty()) continue;
+                all.append(text);
+                if (sp.role != TextRole.body) roles = true;
+                if (previous == sp.role && !spans.isEmpty()) {
+                    Map<String, Object> last = spans.get(spans.size() - 1);
+                    last.put("text", last.get("text") + text);
+                } else {
+                    Map<String, Object> span = new LinkedHashMap<>();
+                    span.put("text", text);
+                    if (sp.role != TextRole.body) span.put("role", sp.role.name());
+                    spans.add(span);
+                }
+                previous = sp.role;
+            }
+            run.clear();
+            if (all.isEmpty()) return;
+            parts.add(roles ? Filled.run(spans) : all.toString());
         }
 
         List<Object> finish() {
@@ -321,18 +367,47 @@ public final class RenderService {
             return parts;
         }
 
+        /** The plain string of what this sink holds so far (its parts and its open run): an Image's default alt text (P99 A). */
+        String plainSoFar() {
+            List<Object> all = new ArrayList<>(parts);
+            StringBuilder open = new StringBuilder();
+            for (Span sp : run) open.append(sp.text);
+            all.add(open.toString());
+            return new Filled("scope", null, Map.of(), all).plain();
+        }
+
         /**
          * Adds the parts of an inner sink as if they stood here: its text joins
          * this run, its blocks end it (an optional group that is shown, a Ref's
-         * splice). Blocks get the origin when one is given (RN8).
+         * splice). Blocks get the origin when one is given (RN8). A run node of
+         * the inner sink joins this run with its spans' roles.
          */
         void merge(Sink inner, Filled.Origin origin) {
             for (Object part : inner.parts) {
-                if (part instanceof Filled f) block(f.withOrigin(origin));
-                else run.append((String) part);
+                if (part instanceof Filled f && f.isRun()) {
+                    for (Object o : (List<?>) f.getValues().get("spans")) {
+                        Map<?, ?> span = (Map<?, ?>) o;
+                        Object role = span.get("role");
+                        text((String) span.get("text"), role == null ? TextRole.body : TextRole.valueOf((String) role));
+                    }
+                } else if (part instanceof Filled f) {
+                    block(f.withOrigin(origin));
+                } else {
+                    text((String) part, TextRole.body);
+                }
             }
-            run.append(inner.run);
+            for (Span sp : inner.run) text(sp.text.toString(), sp.role);
             if (inner.valueShown) valueShown = true;
+        }
+    }
+
+    /** A piece of the open run in one resolved role (RN14.7; phase R2B). */
+    private static final class Span {
+        final StringBuilder text = new StringBuilder();
+        final TextRole role;
+
+        Span(TextRole role) {
+            this.role = role;
         }
     }
 
@@ -341,6 +416,37 @@ public final class RenderService {
 
     /** A child of a grid before it is placed: the parts of one cell. */
     private record GridItem(List<Object> parts) {}
+
+    /** The transport kind of a form row (RN8, RN14.3; phase R2B): not a configured kind, so lower case. */
+    public static final String ROW_KIND = "row";
+
+    /** A child of a FormLayout before tidying: its parts, its hints and whether it draws nothing. */
+    private record FormItem(List<Object> parts, ILayoutHints hints, boolean empty) {}
+
+    /**
+     * Applies {@code f} to every node of a part's tree, bottom-up (children
+     * first); text runs stay as they are.
+     */
+    static Object mapTree(Object part, java.util.function.UnaryOperator<Filled> f) {
+        if (!(part instanceof Filled node)) return part;
+        if (node.getChildren().stream().anyMatch(c -> c instanceof Filled)) {
+            List<Object> children = new ArrayList<>(node.getChildren().size());
+            for (Object c : node.getChildren()) children.add(mapTree(c, f));
+            node = node.withChildren(children);
+        }
+        return f.apply(node);
+    }
+
+    /**
+     * Fills the alt text of the Images below a part that have none (Open
+     * P99, built as A provisionally; phase R2B): the plain string of the
+     * record they were drawn for. That string never holds such an Image
+     * (an Image gives plain text only with its own alt text), so no loop.
+     */
+    static Object fillAlt(Object part, String plain) {
+        return mapTree(part, n -> "Image".equals(n.getKind()) && !n.getValues().containsKey("alt")
+                ? n.withValue("alt", plain) : n);
+    }
 
     /** True for a filled Separator (RN14.5). */
     static boolean isSeparator(Object part) {
@@ -369,6 +475,8 @@ public final class RenderService {
         final Object row;
         /** The call's coordinator of Java pieces and expression rules; null: none. */
         final InjectableRuns runs;
+        /** A piece whose rule a form row has just found to hold (so it is not run twice); null: none. */
+        private IPiece shownAlready;
 
         Pass(EntityRenderer renderer, Object record, RenderContext ctx, ValueFormatter formatter, int depth,
              Set<String> visited, RelatedChildren related, Object row, InjectableRuns runs) {
@@ -405,6 +513,7 @@ public final class RenderService {
          * both ways is not evaluated (the piece shows; the checker reports it).
          */
         boolean visible(IPiece piece, Object on) {
+            if (piece == shownAlready && on == record) return true; // a form row asked first (one run per rule)
             if (!(piece instanceof AbstractPiece a) || a.getVisibilityRule() == null) return true;
             VisibilityRule rule = a.getVisibilityRule();
             if (rule.way() == VisibilityRule.Way.EXPRESSION) {
@@ -430,10 +539,90 @@ public final class RenderService {
          * child is its own cell (phase R2A, RN14.3).
          */
         List<Object> children(List<? extends IPiece> pieces, ILayout layout) {
-            if (layout instanceof GridLayout grid) return grid(pieces, grid);
-            Sink sink = new Sink(ctx);
+            return children(pieces, layout, TextRole.body);
+        }
+
+        /** As {@link #children(List, ILayout)} with the slot's default text role (RN14.7; phase R2B). */
+        List<Object> children(List<? extends IPiece> pieces, ILayout layout, TextRole slotRole) {
+            if (layout instanceof GridLayout grid) return grid(pieces, grid, slotRole);
+            if (layout instanceof FormLayout) return form(pieces, slotRole);
+            Sink sink = new Sink(ctx, false, slotRole);
             addAll(pieces, sink);
             return tidy(sink.finish(), layout);
+        }
+
+        /**
+         * A read-only FormLayout's rows (RN14.3, P78 A, P87 A, P88 A, P89 A;
+         * phase R2B): every child is its own {@code row} node, so rows cut text
+         * runs. A row follows only its visibility rule: a child hidden by its
+         * rule gives no row. A child that draws nothing (no parts; or a value
+         * piece, a Text with placeholders included, that gave no words) gives
+         * an empty row: in context page {@code "empty": true} (the browser
+         * draws "–"), in cell and plain no row (P89 A, duck 15). The child's
+         * own empty look wins (an Each's empty slot is drawn). A Ref or an
+         * Injectable is one row with everything it returns (P88 A). The row
+         * carries the hint {@code label}, or {@code spanBothColumns} (no
+         * label). Separators tidy among the rows and take the whole row. A row's
+         * plain string is {@code label: value} (its value only without a
+         * label); empty rows give nothing (RN7.2).
+         */
+        private List<Object> form(List<? extends IPiece> pieces, TextRole slotRole) {
+            List<Object> items = new ArrayList<>();
+            if (pieces != null) {
+                for (IPiece piece : pieces) {
+                    boolean shown = true;
+                    boolean asked = false;
+                    try {
+                        shown = visible(piece, record);
+                        asked = true;
+                    } catch (NotCollected | RuleFailed e) {
+                        // add() below asks again and gives the error piece in the row
+                    }
+                    if (!shown) continue; // the rule hides the row with its label (RN14.3)
+                    Sink sink = new Sink(ctx, false, slotRole);
+                    shownAlready = asked ? piece : null;
+                    try {
+                        add(piece, sink);
+                    } finally {
+                        shownAlready = null;
+                    }
+                    List<Object> parts = sink.finish();
+                    if (parts.size() == 1 && isSeparator(parts.get(0))) {
+                        items.add(parts.get(0)); // tidied among the rows below
+                        continue;
+                    }
+                    parts = tidy(parts, null);
+                    boolean empty = parts.stream().allMatch(Filled::isSpacer)
+                            || (isValuePiece(piece) && !sink.valueShown);
+                    if (empty && ctx != RenderContext.PAGE) continue; // a cell and plain text drop empty rows
+                    items.add(new FormItem(empty ? List.of() : parts,
+                            piece instanceof AbstractPiece a ? a.getHints() : null, empty));
+                }
+            }
+            boolean[] keep = keep(items);
+            List<Object> rows = new ArrayList<>();
+            for (int i = 0; i < items.size(); i++) {
+                if (!keep[i]) continue;
+                Object item = items.get(i);
+                Map<String, Object> values = new LinkedHashMap<>();
+                if (isSeparator(item)) {
+                    values.put("spanBothColumns", true);
+                    rows.add(Filled.withOwnPlain(ROW_KIND, null, values,
+                            List.of(((Filled) item).withValue("direction", "horizontal")), ""));
+                    continue;
+                }
+                FormItem row = (FormItem) item;
+                boolean both = row.hints() != null && Boolean.TRUE.equals(row.hints().getSpanBothColumns());
+                String label = both || row.hints() == null ? null : row.hints().getLabel();
+                if (label != null && !label.isBlank()) values.put("label", label);
+                else label = null;
+                if (both) values.put("spanBothColumns", true);
+                if (row.empty()) values.put("empty", true);
+                String value = new Filled("value", null, Map.of(), row.parts()).plain();
+                String plain = row.empty() || value.isEmpty() ? "" : label == null ? value : label + ": " + value;
+                rows.add(Filled.withOwnPlain(ROW_KIND, null, values, row.parts(), plain));
+            }
+            return rows;
         }
 
         /**
@@ -448,13 +637,13 @@ public final class RenderService {
          * {@code cell} node with {@code row}, {@code column} and {@code span}
          * (and the hint {@code alignment} when set).
          */
-        private List<Object> grid(List<? extends IPiece> pieces, GridLayout grid) {
+        private List<Object> grid(List<? extends IPiece> pieces, GridLayout grid, TextRole slotRole) {
             int columns = grid.columnsOrOne();
             List<Object> items = new ArrayList<>();
             List<ILayoutHints> hintsOf = new ArrayList<>();
             if (pieces != null) {
                 for (IPiece piece : pieces) {
-                    Sink sink = new Sink(ctx);
+                    Sink sink = new Sink(ctx, false, slotRole);
                     add(piece, sink);
                     List<Object> parts = sink.finish();
                     if (parts.size() == 1 && isSeparator(parts.get(0))) {
@@ -561,14 +750,17 @@ public final class RenderService {
                 return;
             }
             Pass inner = deeper(targetRenderer, target, key);
-            Sink spliced = new Sink(ctx, sink.inGroup);
+            Sink spliced = sink.inner(false);
             inner.addAll(targetRenderer.getChildren(), spliced);
+            // an Image's default alt text is the plain string of the record it was drawn for (P99 A)
+            String scope = spliced.plainSoFar();
+            spliced.parts.replaceAll(p -> fillAlt(p, scope));
             // a Ref counts in an optional group by what it returns (P35 A): words of a value piece or a block
             if (!spliced.parts.isEmpty() && spliced.parts.stream().anyMatch(p -> p instanceof Filled)) {
                 spliced.valueShown = true;
             }
             // P88 A, RN14.3: under a GridLayout a Ref is one cell holding its spliced result (grid() gives every
-            // child its own sink, and the Ref's hints place that cell; phase R2A); a FormLayout row follows in R2B.
+            // child its own sink, and the Ref's hints place that cell; phase R2A), under a FormLayout one row (R2B).
             // Box layouts have no cells, so here it splices into the surrounding run.
             sink.merge(spliced, new Filled.Origin(targetRenderer.getEntityType(), RecordKeys.idOf(target)));
         }
@@ -596,7 +788,7 @@ public final class RenderService {
                 errorIn(sink, error(injectable, outcome.message(), outcome.shown()));
                 return;
             }
-            Sink spliced = new Sink(ctx, sink.inGroup);
+            Sink spliced = sink.inner(false);
             try {
                 addAll(outcome.pieces(), spliced);
             } catch (RuntimeException e) {
@@ -613,8 +805,10 @@ public final class RenderService {
                     }
                 }
             }
+            // an icon from Java is decorative: no plain text (RN14.8, duck 15)
+            spliced.parts.replaceAll(p -> mapTree(p, n -> "Icon".equals(n.getKind()) ? n.leftOutOfPlain() : n));
             // everything a Java piece returns counts as a value (P35 A)
-            if (!spliced.parts.isEmpty() || spliced.run.length() > 0) spliced.valueShown = true;
+            if (!spliced.parts.isEmpty() || !spliced.runIsEmpty()) spliced.valueShown = true;
             sink.merge(spliced, null);
         }
 
@@ -675,6 +869,7 @@ public final class RenderService {
                 drawn++;
                 Filled.Origin origin = new Filled.Origin(itemRenderer.getEntityType(), RecordKeys.idOf(item));
                 String plain = new Filled("item", null, Map.of(), parts).plain();
+                parts = parts.stream().map(p -> fillAlt(p, plain)).toList(); // an Image's default alt text (P99 A)
                 if (!plain.isEmpty()) plains.add(plain);
                 if (!asText) {
                     for (Object p : parts) children.add(p instanceof Filled f ? f.withOrigin(origin) : p);
@@ -766,6 +961,8 @@ public final class RenderService {
             }
             if (piece instanceof Group group) return group(group);
             if (piece instanceof Alert alert) return alert(alert);
+            if (piece instanceof Icon icon) return icon(icon);
+            if (piece instanceof Image image) return image(image);
             if (piece instanceof Separator separator) {
                 Map<String, Object> values = new LinkedHashMap<>();
                 values.put("spacing", (separator.getSpacing() == null ? SpacingSize.none : separator.getSpacing()).name());
@@ -795,13 +992,67 @@ public final class RenderService {
         }
 
         /**
+         * An Icon (RN14.1, RN14.8; phase R2B): {@code icon}, {@code size},
+         * {@code tone} and {@code alt} when set; a name outside the icon list
+         * gives an error piece and a log line. Its plain string is its alt
+         * text (none: decorative, nothing).
+         */
+        private Filled icon(Icon icon) {
+            if (!IconNames.isKnown(icon.getIcon())) {
+                return error(icon, "the icon '" + icon.getIcon() + "' is not in the framework's icon list",
+                        "unknown icon '" + icon.getIcon() + "'");
+            }
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("icon", icon.getIcon());
+            values.put("size", icon.sizeOrDefault().name());
+            if (icon.getTone() != null) values.put("tone", icon.getTone().name());
+            String alt = icon.getAlt() == null || icon.getAlt().isBlank() ? null : icon.getAlt();
+            if (alt != null) values.put("alt", alt);
+            hints(icon, values);
+            return Filled.withOwnPlain(kindOf(icon), icon.getCode(), values, List.of(), alt == null ? "" : alt);
+        }
+
+        /**
+         * An Image (RN14.6; phase R2B): the source's value through the URL
+         * check ({@link ImageUrls}): an allowed URL is sent as {@code url}; a
+         * refused one is not sent (the browser draws the placeholder) and gives
+         * a log line naming renderer, piece and record; an empty source hides
+         * the Image ({@code whenEmpty} hide) or keeps its space
+         * ({@code "empty": true}). Its plain string is its alt text set by
+         * hand, else nothing; the alt text without one is filled in later from
+         * the record's plain string (Open P99, built as A provisionally).
+         */
+        private Filled image(Image image) {
+            Object value = image.getSource() == null ? null : PathValues.valueAt(record, image.getSource());
+            ImageUrls.Checked checked = ImageUrls.check(value);
+            Map<String, Object> values = new LinkedHashMap<>();
+            if (checked.empty()) {
+                if (image.whenEmptyOrDefault() == ImageWhenEmpty.hide) return null;
+                values.put("empty", true);
+            } else if (checked.refused() != null) {
+                log.warn("Renderer '{}', Image '{}', record {}: the URL is refused ({}); the placeholder is drawn",
+                        renderer.getCode(), image.getCode(), RecordKeys.keyOf(record), checked.refused());
+            } else {
+                values.put("url", checked.url());
+            }
+            values.put("size", image.sizeOrDefault().name());
+            values.put("shape", image.shapeOrDefault().name());
+            values.put("fit", image.fitOrDefault().name());
+            String alt = image.getAlt() == null || image.getAlt().isBlank() ? null : image.getAlt();
+            if (alt != null) values.put("alt", alt);
+            else if (checked.empty()) values.put("alt", ""); // an empty box says nothing
+            hints(image, values);
+            return Filled.withOwnPlain(kindOf(image), image.getCode(), values, List.of(), alt == null ? "" : alt);
+        }
+
+        /**
          * A slot of a composite (RN14.2; phase R2A): its children placed by its
          * layout (the slot's default when none is stored), or null when it is
          * not stored or draws nothing (spacers at most).
          */
         private Filled slot(Slot slot) {
             if (slot == null) return null;
-            List<Object> children = children(slot.getChildren(), slot.layoutOrDefault());
+            List<Object> children = children(slot.getChildren(), slot.layoutOrDefault(), slot.defaultRole());
             if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
             Map<String, Object> values = new LinkedHashMap<>();
             values.put("layout", slot.layoutOrDefault().toJson());
@@ -951,34 +1202,44 @@ public final class RenderService {
 
         private void inline(IInlinePiece piece, Sink sink) {
             if (!visible(piece, record)) return;
+            // the text role (RN14.7, P82 A): piece › slot › body
+            TextRole role = piece instanceof IRolePiece r && r.getRole() != null ? r.getRole() : sink.slotRole;
             if (piece instanceof Literal literal) {
-                if (literal.getValue() != null) sink.text(literal.getValue());
+                if (literal.getValue() != null) sink.text(literal.getValue(), role);
             } else if (piece instanceof Range range) {
                 sink.value(formatter.range(PathValues.valueAt(record, range.getPath()),
                         PathValues.valueAt(record, range.getToPath()), FormatOptions.of(range),
-                        currency(range, record), range.getSeparator(), range.getOpenEndWord()));
+                        currency(range, record), range.getSeparator(), range.getOpenEndWord()), role);
             } else if (piece instanceof Field field) {
                 sink.value(formatter.format(PathValues.valueAt(record, field.getPath()), FormatOptions.of(field),
-                        currency(field, record)));
+                        currency(field, record)), role);
             } else if (piece instanceof Text text) {
                 boolean anyValue = false;
                 for (Text.Part part : text.parts()) {
                     if (part instanceof Text.Words words) {
-                        sink.text(words.text());
+                        sink.text(words.text(), role);
                     } else {
                         String words = placeholder((Text.Placeholder) part);
-                        sink.text(words);
+                        sink.text(words, role);
                         anyValue |= !words.isEmpty();
                     }
                 }
                 if (anyValue) sink.valueShown = true;
             } else if (piece instanceof OptionalGroup group) {
-                Sink inner = new Sink(ctx, true);
+                Sink inner = sink.inner(true);
                 addAll(group.getChildren(), inner);
                 if (!group.hasValuePiece() || inner.valueShown) sink.merge(inner, null);
             } else {
                 throw unknown(piece);
             }
+        }
+
+        /**
+         * A value piece in a form row (RN14.3): a Field, a Range, a Text with
+         * placeholders; when it gives no words the row is empty ("–").
+         */
+        private boolean isValuePiece(IPiece piece) {
+            return piece instanceof FormattedPiece || (piece instanceof Text t && !t.placeholders().isEmpty());
         }
 
         private IllegalStateException unknown(IPiece piece) {

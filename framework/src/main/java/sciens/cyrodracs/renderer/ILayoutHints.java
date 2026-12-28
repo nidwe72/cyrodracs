@@ -19,4 +19,10 @@ public interface ILayoutHints {
 
     /** The columns a child takes in a GridLayout (RN14.1, RN14.3; phase R2A); null: 1. */
     Integer getColumnSpan();
+
+    /** The row's label in a FormLayout (RN14.2, RN14.3; phase R2B); null: none. */
+    String getLabel();
+
+    /** The child takes the whole row of a FormLayout without a label (phase R2B); null: false. */
+    Boolean getSpanBothColumns();
 }

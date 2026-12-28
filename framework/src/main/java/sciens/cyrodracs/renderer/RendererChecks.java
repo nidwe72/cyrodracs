@@ -99,6 +99,19 @@ import java.util.function.Function;
  *       stored slot without children. A child in a slot its kind does not have
  *       (a GroupTitle under an Alert) is the loader's {@code UNKNOWN_CHILD}:
  *       each slot is a kind of its own (P85 A).</li>
+ *   <li>step 2 (RN14.3, RN14.8, phase R2B): {@code UNKNOWN_ICON} (an Icon
+ *       without a name or with a name outside {@link IconNames}; the loader
+ *       reports stored rows the same way); under a FormLayout every child is
+ *       a row (word pieces, Refs and Injectables included: no
+ *       {@code HINT_ON_INLINE}, no Ref {@code IGNORED_HINT}), and
+ *       {@code IGNORED_HINT} names a column span, stretch or alignment there,
+ *       a label beside {@code spanBothColumns}, and a label or
+ *       {@code spanBothColumns} under any other layout; over all renderers
+ *       {@link #checkRefs} adds {@code REF_TARGET_LABELS} (labels on the
+ *       pieces of a Ref's target are ignored inside the Ref's one row, P88 A);
+ *       {@link #orphanedLabelKeys} finds translation keys of row labels that
+ *       no label has any more (RN9; called once T1 brings the translation
+ *       table).</li>
  * </ul>
  *
  * Every issue is a warning on the piece's row and names the renderer and the
@@ -180,6 +193,19 @@ public final class RendererChecks {
                 issues.add(ConfigIssue.warning("REF_WRONG_TYPE", ref.getId(), where + ": the path '" + ref.getPath()
                         + "' leads to " + pathType.getSimpleName() + ", but the renderer '" + target.getCode()
                         + "' draws " + target.getEntityType()));
+            }
+        }
+        if (target.getChildren() != null) {
+            List<String> labelled = new ArrayList<>();
+            for (IPiece p : target.getChildren()) {
+                if (p instanceof AbstractPiece a && a.getHints() != null && a.getHints().getLabel() != null) {
+                    labelled.add(p.getCode());
+                }
+            }
+            if (!labelled.isEmpty()) {
+                issues.add(ConfigIssue.warning("REF_TARGET_LABELS", ref.getId(), where + ": the pieces " + labelled
+                        + " of the renderer '" + target.getCode() + "' have labels; inside a Ref they are ignored:"
+                        + " a Ref is one row with the Ref's own label (P88 A)"));
             }
         }
         if (target.getLayout() != null) {
@@ -406,7 +432,8 @@ public final class RendererChecks {
     private static void checkLayout(EntityRenderer renderer, String owner, ILayout layout, Map<String, String> codes,
                                     List<ConfigIssue> issues) {
         if (layout == null) return;
-        Long id = layout instanceof BoxLayout b ? b.getId() : layout instanceof GridLayout g ? g.getId() : null;
+        Long id = layout instanceof BoxLayout b ? b.getId() : layout instanceof GridLayout g ? g.getId()
+                : layout instanceof FormLayout f ? f.getId() : null;
         String what = "Renderer '" + renderer.getCode() + "', layout '" + layout.getCode() + "' of '" + owner + "'";
         helperCode(renderer, id, what, layout.getCode(), owner + "_layout", codes, issues);
         if (layout instanceof VBoxLayout v && v.getAlignment() == Alignment.baseline) {
@@ -538,6 +565,12 @@ public final class RendererChecks {
             }
             checkSlot(renderer, piece, alert.getTitle(), codes, issues);
             checkSlot(renderer, piece, alert.getContent(), codes, issues);
+        } else if (piece instanceof Icon icon) {
+            if (!IconNames.isKnown(icon.getIcon())) {
+                issues.add(ConfigIssue.warning("UNKNOWN_ICON", idOf(piece), where(renderer, piece) + ": "
+                        + (icon.getIcon() == null ? "it names no icon" : "'" + icon.getIcon()
+                        + "' is not a name of the framework's icon list") + "; an error piece is drawn"));
+            }
         } else if (piece instanceof Box box) {
             checkLayout(renderer, box.getCode(), box.getLayout(), codes, issues);
             if (box.getChildren() == null || box.getChildren().isEmpty()) {
@@ -660,19 +693,52 @@ public final class RendererChecks {
                 issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
                         + ": alignment baseline is ignored by the parent's GridLayout"));
             }
+            if (hints.getLabel() != null || Boolean.TRUE.equals(hints.getSpanBothColumns())) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                        + ": label and spanBothColumns are ignored by the parent's GridLayout (FormLayout hints)"));
+            }
             return;
+        }
+        if (parentLayout instanceof FormLayout) {
+            // a form: every child is a row, word pieces, Refs and Injectables included (RN14.3, P88 A; phase R2B)
+            if (hints.getColumnSpan() != null && hints.getColumnSpan() != 1) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what + ": the column span "
+                        + hints.getColumnSpan() + " is ignored by the parent's FormLayout (use spanBothColumns)"));
+            }
+            if (hints.getStretch() != null && hints.getStretch() > 0) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what + ": stretch is ignored by the parent's FormLayout"));
+            }
+            if (hints.getAlignment() != null) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what + ": alignment is ignored by the parent's"
+                        + " FormLayout (a row's value starts after the label column)"));
+            }
+            if (Boolean.TRUE.equals(hints.getSpanBothColumns()) && hints.getLabel() != null) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what + ": the label '" + hints.getLabel()
+                        + "' is ignored: a child with spanBothColumns takes the whole row without a label"));
+            }
+            return;
+        }
+        if (hints.getLabel() != null) {
+            issues.add(ConfigIssue.warning("IGNORED_HINT", id, what + ": the label '" + hints.getLabel()
+                    + "' is ignored: the parent's layout is not a FormLayout"));
+        }
+        if (Boolean.TRUE.equals(hints.getSpanBothColumns())) {
+            issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                    + ": spanBothColumns is ignored: the parent's layout is not a FormLayout"));
         }
         if (hints.getColumnSpan() != null && hints.getColumnSpan() != 1) {
             issues.add(ConfigIssue.warning("IGNORED_HINT", id, what + ": the column span "
                     + hints.getColumnSpan() + " is ignored: the parent's layout is not a GridLayout"));
         }
         if (piece instanceof ISplicedPiece) {
-            // P88 A: under a GridLayout (above) a Ref's hints place its one cell; form rows follow in R2B
-            issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
-                    + " are ignored: " + (piece instanceof Injectable ? "an Injectable" : "a Ref")
-                    + " is spliced into a box layout; its hints"
-                    + " take effect in grid cells and"
-                    + " form rows (step 2)"));
+            // P88 A: under a GridLayout or a FormLayout (above) a Ref's hints place its one cell or row
+            if (hints.getLabel() == null && !Boolean.TRUE.equals(hints.getSpanBothColumns())) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                        + " are ignored: " + (piece instanceof Injectable ? "an Injectable" : "a Ref")
+                        + " is spliced into a box layout; its hints"
+                        + " take effect in grid cells and"
+                        + " form rows (step 2)"));
+            }
         } else if (piece instanceof IInlinePiece) {
             issues.add(ConfigIssue.warning("HINT_ON_INLINE", id, what
                     + " are ignored: layouts and hints act on blocks only, a word piece is part of a text run (RN2.9)"));
@@ -680,6 +746,42 @@ public final class RendererChecks {
             issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
                     + ": alignment baseline is ignored by the parent's VBoxLayout"));
         }
+    }
+
+    /**
+     * The translation key of a row label (RN9, RN14.2): built from the
+     * renderer's code and the child's code, never from positions:
+     * {@code app.renderer.contactCard.website.label}.
+     */
+    public static String labelKey(String renderer, String piece) {
+        return "app.renderer." + renderer + "." + piece + ".label";
+    }
+
+    /**
+     * The orphaned label keys (RN9, RN14.2; phase R2B): every key of the form
+     * {@code app.renderer.<renderer>.<piece>.label} among {@code keys} for
+     * which no piece of that renderer has a label hint, as the warning
+     * {@code ORPHAN_LABEL_KEY}. Pure: the translation table comes with T1,
+     * which calls it with its keys (until then nothing calls it in production).
+     */
+    public static List<ConfigIssue> orphanedLabelKeys(Collection<EntityRenderer> renderers, Collection<String> keys) {
+        Set<String> live = new HashSet<>();
+        for (EntityRenderer r : renderers) {
+            for (IPiece p : allPieces(r.getChildren(), new ArrayList<>())) {
+                if (p instanceof AbstractPiece a && a.getHints() != null && a.getHints().getLabel() != null) {
+                    live.add(labelKey(r.getCode(), p.getCode()));
+                }
+            }
+        }
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (String key : keys) {
+            if (key == null || !key.startsWith("app.renderer.") || !key.endsWith(".label")) continue;
+            if (!live.contains(key)) {
+                issues.add(ConfigIssue.warning("ORPHAN_LABEL_KEY", null, "The translation key '" + key
+                        + "' belongs to no row label (the renderer, the piece or its label is gone)"));
+            }
+        }
+        return issues;
     }
 
     private static void checkPlaceholders(EntityRenderer renderer, IPiece piece, List<Text.Part> parts,

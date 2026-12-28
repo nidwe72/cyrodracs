@@ -14,11 +14,14 @@ import sciens.cyrodracs.renderer.Chip;
 import sciens.cyrodracs.renderer.Each;
 import sciens.cyrodracs.renderer.EachEmpty;
 import sciens.cyrodracs.renderer.Field;
+import sciens.cyrodracs.renderer.FormLayout;
 import sciens.cyrodracs.renderer.GridLayout;
 import sciens.cyrodracs.renderer.Group;
 import sciens.cyrodracs.renderer.GroupContent;
 import sciens.cyrodracs.renderer.GroupTitle;
 import sciens.cyrodracs.renderer.HBoxLayout;
+import sciens.cyrodracs.renderer.Icon;
+import sciens.cyrodracs.renderer.Image;
 import sciens.cyrodracs.renderer.Injectable;
 import sciens.cyrodracs.renderer.LayoutHints;
 import sciens.cyrodracs.renderer.Literal;
@@ -73,14 +76,18 @@ public class MetamodelConfiguration {
      * The renderer kinds of renderables.md step 2 built so far (phase R2A,
      * RN14): Group and Alert with their slot kinds GroupTitle, GroupContent,
      * AlertTitle, AlertContent; GridLayout; Separator (LayoutHints, a step-1b
-     * kind, gains its column span). <b>Not</b> in {@link #FRAMEWORK_KINDS},
+     * kind, gains its column span); phase R2B: Icon, Image and the read-only
+     * FormLayout (LayoutHints gains label and spanBothColumns; Text, Field,
+     * Range and Literal gain the property {@code role}, described only while
+     * GroupTitle is registered, {@code ConfigProperty.requires}). <b>Not</b> in {@link #FRAMEWORK_KINDS},
      * like {@link #STEP_1B_KINDS}: production descriptors,
      * {@code descriptors.json}, the type rows and the GraphQL schema stay
      * unchanged until their V script. Tests and previews use
      * {@link #withStep2Kinds()}.
      */
     public static final List<Class<?>> STEP_2_KINDS = List.of(Group.class, GroupTitle.class, GroupContent.class,
-            Alert.class, AlertTitle.class, AlertContent.class, GridLayout.class, Separator.class);
+            Alert.class, AlertTitle.class, AlertContent.class, GridLayout.class, Separator.class,
+            Icon.class, Image.class, FormLayout.class);
 
     /**
      * The configured kinds, listed by hand until scanning (MM11): the pilot

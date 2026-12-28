@@ -48,6 +48,15 @@ public final class Filled {
      */
     public record Origin(String entityType, Object id) {}
 
+    /**
+     * The transport kind of a text run with roles (renderables.md RN8, RN14.7,
+     * parley P84 A; phase R2B): {@code {"kind": "run", "spans": [{"text":
+     * "Chess open", "role": "title"}, {"text": " · "}]}}; a span without
+     * {@code role} is body. Not a configured kind (lower case); it has no
+     * {@code children}. Its plain string joins the spans without a separator.
+     */
+    public static final String RUN_KIND = "run";
+
     /** The version of the JSON shape (RN8, P6 A). */
     public static final int VERSION = 1;
     /** The visible separator between a text run and a block in the plain string (RN7.2). */
@@ -135,6 +144,32 @@ public final class Filled {
         return new Filled(kind, code, values, children, true, null, plain == null ? "" : plain);
     }
 
+    /**
+     * A text run with roles (RN8, P84 A; phase R2B): the spans as
+     * {@code {"text": …, "role": …}} maps (no role: body), in order; its plain
+     * string is the spans' text joined.
+     */
+    public static Filled run(List<Map<String, Object>> spans) {
+        StringBuilder plain = new StringBuilder();
+        for (Map<String, Object> span : spans) plain.append(span.get("text"));
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("spans", List.copyOf(spans));
+        return new Filled(RUN_KIND, null, values, List.of(), true, null, plain.toString());
+    }
+
+    /** This node with other children (text runs and nodes), everything else kept (an Image's alt text filled in below it, phase R2B). */
+    public Filled withChildren(List<?> children) {
+        return new Filled(kind, code, values, children, inPlain, origin, plainText);
+    }
+
+    /** True for a run node with spans. */
+    public boolean isRun() { return RUN_KIND.equals(kind); }
+
+    /** This node drawn but left out of the plain string (an icon a Java piece returned is decorative, duck 15). */
+    public Filled leftOutOfPlain() {
+        return new Filled(kind, code, values, children, false, origin, plainText);
+    }
+
     /** An error piece (RN2.8): the marker {@code "⚠ <code>"}, the message for the tooltip, {@code "?"} in plain text. */
     public static Filled error(String code, String message) {
         Map<String, Object> values = new LinkedHashMap<>();
@@ -207,7 +242,7 @@ public final class Filled {
         out.putAll(values);
         List<Object> list = new ArrayList<>();
         for (Object c : children) list.add(c instanceof Filled f ? f.json(false) : c);
-        out.put("children", list);
+        if (!isRun()) out.put("children", list); // a run node carries spans, no children (RN8)
         return out;
     }
 

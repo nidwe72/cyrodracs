@@ -16,4 +16,8 @@ public class AlertTitle extends Slot {
 
     @Override
     public String suffix() { return "title"; }
+
+    /** Word pieces without a role of their own are titles here (RN14.7; phase R2B). */
+    @Override
+    public TextRole defaultRole() { return TextRole.title; }
 }

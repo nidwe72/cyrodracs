@@ -23,13 +23,17 @@ import java.util.regex.Pattern;
  * Text without placeholders is not (RN2.3).
  */
 @ConfigKind(value = "Text", fieldName = "children", collection = true)
-public class Text extends AbstractPiece implements IInlinePiece {
+public class Text extends AbstractPiece implements IRolePiece {
 
     private static final Pattern PLACEHOLDER =
             Pattern.compile("\\{([A-Za-z_][A-Za-z0-9_.]*)(?::([A-Za-z]+)(?::([^{}]+))?)?}");
 
     @ConfigProperty(required = true)
     private String words;
+
+    /** The text role (RN14.7; phase R2B); none: the slot's default. Described only with the step 2 kinds. */
+    @ConfigProperty(requires = GroupTitle.class)
+    private TextRole role;
 
     public String getWords() { return words; }
     public void setWords(String words) { this.words = words; }
@@ -77,4 +81,8 @@ public class Text extends AbstractPiece implements IInlinePiece {
         if (at < text.length()) parts.add(new Words(text.substring(at)));
         return parts;
     }
+
+    @Override
+    public TextRole getRole() { return role; }
+    public void setRole(TextRole role) { this.role = role; }
 }

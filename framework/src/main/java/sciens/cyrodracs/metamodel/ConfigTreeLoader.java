@@ -2,6 +2,7 @@ package sciens.cyrodracs.metamodel;
 
 import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
+import sciens.cyrodracs.renderer.IconNames;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -65,7 +66,10 @@ public final class ConfigTreeLoader {
 
     public ConfigTreeLoader(MetamodelRegistry registry, Map<String, ValueSet> valueSets) {
         this.registry = registry;
-        this.valueSets = Map.copyOf(valueSets);
+        // the framework's own value sets (the icon names, renderables.md RN14.8) are always known
+        Map<String, ValueSet> all = new HashMap<>(valueSets);
+        all.putIfAbsent(IconNames.VALUE_SET_NAME, IconNames.VALUE_SET);
+        this.valueSets = Map.copyOf(all);
         for (KindDescriptor k : registry.kinds()) {
             for (PropertyDescriptor p : k.properties()) {
                 if (p.valueSet() != null && !this.valueSets.containsKey(p.valueSet())) {

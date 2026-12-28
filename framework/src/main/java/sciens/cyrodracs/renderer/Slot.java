@@ -52,6 +52,15 @@ public abstract class Slot {
         return getClass().getAnnotation(ConfigKind.class).value();
     }
 
+    /**
+     * The text role of the slot's word pieces that have none of their own
+     * (renderables.md RN14.7, P82 A; phase R2B): title in a title slot, body
+     * elsewhere (precedence piece › slot › body).
+     */
+    public TextRole defaultRole() {
+        return TextRole.body;
+    }
+
     /** The code suffix of this slot ({@code title} or {@code content}): its code is {@code <owner>_<suffix>}. */
     public abstract String suffix();
 }

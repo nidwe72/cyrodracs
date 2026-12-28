@@ -190,7 +190,7 @@ class GroupsAndGridsTest {
             assertTrue(registry.kind(kind).isPresent(), kind);
             assertTrue(MetamodelConfiguration.withStep1bKinds().kind(kind).isEmpty(), kind + " not in the 1b list");
         }
-        assertEquals(8, MetamodelConfiguration.STEP_2_KINDS.size());
+        assertEquals(11, MetamodelConfiguration.STEP_2_KINDS.size(), "R2A's eight and R2B's Icon, Image, FormLayout");
         assertTrue(production.kind("Text").orElseThrow().relation("hints").isEmpty(), "no hints in production");
     }
 
@@ -229,7 +229,7 @@ class GroupsAndGridsTest {
         assertEquals("1", registry.kind("LayoutHints").orElseThrow().property("columnSpan").orElseThrow().defaultValue());
         List<String> inSlot = registry.kind("GroupContent").orElseThrow().relation("children").orElseThrow().allowedKinds();
         assertTrue(inSlot.containsAll(List.of("Group", "Alert", "Separator", "Box", "Text")), inSlot.toString());
-        assertEquals(List.of("HBoxLayout", "VBoxLayout", "GridLayout"),
+        assertEquals(List.of("HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"),
                 registry.kind("AlertTitle").orElseThrow().relation("layout").orElseThrow().allowedKinds());
     }
 
@@ -376,7 +376,8 @@ class GroupsAndGridsTest {
                 "alignment", "center", "wrap", false);
         assertEquals(Map.of("kind", "Group", "code", "org", "frame", "card", "tone", "PRIMARY",
                 "collapsible", "closed", "children", List.of(
-                        Map.of("kind", "GroupTitle", "code", "org_title", "layout", hbox, "children", List.of("Organisation")),
+                        Map.of("kind", "GroupTitle", "code", "org_title", "layout", hbox, "children",
+                                List.of(Map.of("kind", "run", "spans", List.of(Map.of("text", "Organisation", "role", "title"))))),
                         Map.of("kind", "GroupContent", "code", "org_content", "layout", vbox,
                                 "children", List.of("1920https://chess.example.at")))),
                 ((List<?>) page.filled().toJson().get("children")).get(1),

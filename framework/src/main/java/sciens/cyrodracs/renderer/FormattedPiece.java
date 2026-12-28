@@ -14,7 +14,7 @@ import sciens.cyrodracs.renderer.format.Format;
  * <p>The words of yesNo are stored in the source language on the piece until
  * the translations (T1) come (parley P61 A).
  */
-public abstract class FormattedPiece extends AbstractPiece implements IInlinePiece, IFormatted {
+public abstract class FormattedPiece extends AbstractPiece implements IRolePiece, IFormatted {
 
     /** The value's path ({@code price}, {@code company.name}). */
     @ConfigProperty(required = true)
@@ -50,6 +50,10 @@ public abstract class FormattedPiece extends AbstractPiece implements IInlinePie
     @ConfigProperty(defaultValue = "false")
     private Boolean checkMark;
 
+    /** The text role (RN14.7; phase R2B); none: the slot's default. Described only with the step 2 kinds. */
+    @ConfigProperty(requires = GroupTitle.class)
+    private TextRole role;
+
     public String getPath() { return path; }
     public void setPath(String path) { this.path = path; }
 
@@ -82,4 +86,8 @@ public abstract class FormattedPiece extends AbstractPiece implements IInlinePie
 
     public Boolean getCheckMark() { return checkMark; }
     public void setCheckMark(Boolean checkMark) { this.checkMark = checkMark; }
+
+    @Override
+    public TextRole getRole() { return role; }
+    public void setRole(TextRole role) { this.role = role; }
 }

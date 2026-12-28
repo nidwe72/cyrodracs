@@ -34,4 +34,15 @@ public @interface ConfigProperty {
      * {@code enum_value}. Empty: no value set.
      */
     String valueSet() default "";
+
+    /**
+     * A kind that must be registered for this property to be described;
+     * {@code Void.class}: always. A property of a production kind that
+     * belongs to a later step (the text role of renderables.md RN14.7, phase
+     * R2B) names a kind of that step here: it stays out of the production
+     * descriptors, {@code descriptors.json}, the type rows and the schema
+     * until that kind is registered with its V script, like a relation whose
+     * kinds are not registered (MM3).
+     */
+    Class<?> requires() default Void.class;
 }

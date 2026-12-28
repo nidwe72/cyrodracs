@@ -14,8 +14,9 @@ import java.util.Map;
  * alignment across the parent's direction. Phase R2A adds the grid's
  * {@code columnSpan} (1 by default, RN14.1); the checker warns about a hint
  * the parent's layout ignores (a column span under a box layout, a stretch
- * in a grid). Size policy and minimum size of RN4 and the form fields
- * ({@code label}, {@code spanBothColumns}, R2B) come later. Hints act on
+ * in a grid). Phase R2B adds the form row's {@code label} and
+ * {@code spanBothColumns} (read by a FormLayout). Size policy and minimum
+ * size of RN4 come later. Hints act on
  * blocks only (RN2.9): on an inline piece the checker warns
  * ({@code HINT_ON_INLINE}). Its code is the child's code plus {@code _hints}.
  */
@@ -31,6 +32,16 @@ public class LayoutHints implements ILayoutHints {
     /** The columns taken in a GridLayout (phase R2A). */
     @ConfigProperty(defaultValue = "1")
     private Integer columnSpan;
+    /**
+     * The row's label in a FormLayout (phase R2B, RN14.2): stored in the source
+     * language before T1 (P61 A); its translation key follows the child
+     * ({@code app.renderer.<renderer>.<child>.label}, RN9).
+     */
+    @ConfigProperty
+    private String label;
+    /** The child takes the whole row of a FormLayout, without a label (phase R2B). */
+    @ConfigProperty(defaultValue = "false")
+    private Boolean spanBothColumns;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -51,7 +62,15 @@ public class LayoutHints implements ILayoutHints {
     public Integer getColumnSpan() { return columnSpan; }
     public void setColumnSpan(Integer columnSpan) { this.columnSpan = columnSpan; }
 
-    /** The hints in the Filled JSON (RN8): the stretch factor, the alignment only when set; the column span travels in the grid's cell node. */
+    @Override
+    public String getLabel() { return label; }
+    public void setLabel(String label) { this.label = label; }
+
+    @Override
+    public Boolean getSpanBothColumns() { return spanBothColumns; }
+    public void setSpanBothColumns(Boolean spanBothColumns) { this.spanBothColumns = spanBothColumns; }
+
+    /** The hints in the Filled JSON (RN8): the stretch factor, the alignment only when set; the column span travels in the grid's cell node, label and spanBothColumns in the form's row node. */
     static Map<String, Object> toJson(ILayoutHints hints) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("stretch", hints.getStretch() == null ? 0 : hints.getStretch());
