@@ -1,0 +1,115 @@
+package sciens.cyrodracs.renderer;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The result of a render call (renderables.md RN1.1, RN8): the filled tree.
+ * A filled node carries its kind, its code, its own values (layout values,
+ * a display piece's words; none in step 1a) and its children in order. A
+ * child is either a <b>text run</b>, a plain {@code String} (neighbouring
+ * inline pieces joined into one text, RN2.9), or a filled block node (from
+ * step 1b: Badge, Box …).
+ *
+ * <p>JSON ({@link #toJson()}, the web app draws it from phase 1a-4):
+ * <pre>
+ * {"v": 1, "kind": "EntityRenderer", "code": "eventCaption",
+ *  "children": ["Jazz Nights · 2026"]}
+ * </pre>
+ * {@code v} only on the root (the stable format's version, P6 A); a text
+ * run is a JSON string (no spans until links are built, P54 A); a block is
+ * an object of the same shape without {@code v}; values sit beside
+ * {@code kind} and {@code code}. Within version 1 changes only add.
+ */
+public final class Filled {
+
+    /** The version of the JSON shape (RN8, P6 A). */
+    public static final int VERSION = 1;
+    /** The visible separator between a text run and a block in the plain string (RN7.2). */
+    public static final String PLAIN_SEPARATOR = " \u00b7 ";
+
+    private final String kind;
+    private final String code;
+    private final Map<String, Object> values;
+    private final List<Object> children;
+
+    /**
+     * @param values   the node's own values (kept in order; may be empty)
+     * @param children text runs ({@code String}) and blocks ({@code Filled}); empty runs are dropped
+     */
+    public Filled(String kind, String code, Map<String, Object> values, List<?> children) {
+        this.kind = Objects.requireNonNull(kind);
+        this.code = code;
+        this.values = values == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(values));
+        List<Object> kept = new ArrayList<>();
+        if (children != null) {
+            for (Object c : children) {
+                if (c instanceof String s) {
+                    if (!s.isEmpty()) kept.add(s);
+                } else if (c instanceof Filled f) {
+                    kept.add(f);
+                } else {
+                    throw new IllegalArgumentException("A filled child is a text run or a Filled node, not " + c);
+                }
+            }
+        }
+        this.children = Collections.unmodifiableList(kept);
+    }
+
+    public String getKind() { return kind; }
+    public String getCode() { return code; }
+    public Map<String, Object> getValues() { return values; }
+    public List<Object> getChildren() { return children; }
+
+    /**
+     * True when the node holds one text run at most and no block: then only
+     * the plain string travels (RN8, R16 B), and the browser draws it.
+     */
+    public boolean isOnlyText() {
+        return children.size() <= 1 && children.stream().allMatch(c -> c instanceof String);
+    }
+
+    /**
+     * The plain string (RN7.2), flattened from this tree (P55 A): text runs
+     * as they are; a block's own plain string after the visible separator,
+     * which is not added after a part that already ends with it, nor for a
+     * block that gives nothing. An empty tree gives an empty string.
+     */
+    public String plain() {
+        StringBuilder out = new StringBuilder();
+        for (Object c : children) {
+            String part = c instanceof Filled f ? f.plain() : (String) c;
+            if (part.isEmpty()) continue;
+            boolean block = c instanceof Filled;
+            if (block && out.length() > 0 && !out.toString().endsWith(PLAIN_SEPARATOR)) out.append(PLAIN_SEPARATOR);
+            out.append(part);
+        }
+        return out.toString();
+    }
+
+    /** The JSON shape of the root (with {@code "v": 1}), as maps, lists and strings for the GraphQL scalar {@code JSON}. */
+    public Map<String, Object> toJson() {
+        return json(true);
+    }
+
+    private Map<String, Object> json(boolean root) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (root) out.put("v", VERSION);
+        out.put("kind", kind);
+        if (code != null) out.put("code", code);
+        out.putAll(values);
+        List<Object> list = new ArrayList<>();
+        for (Object c : children) list.add(c instanceof Filled f ? f.json(false) : c);
+        out.put("children", list);
+        return out;
+    }
+
+    @Override
+    public String toString() {
+        return toJson().toString();
+    }
+}

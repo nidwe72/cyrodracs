@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * A record's value at a dotted path ({@code company.name}) and the test "is
  * set" of renderables.md RN3.2, shared by the path form of the visibility rule
- * and (phase 1a-3) the word pieces.
+ * and the word pieces ({@link RenderService}).
  */
 public final class PathValues {
 
