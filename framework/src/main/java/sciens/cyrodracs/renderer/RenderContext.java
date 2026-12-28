@@ -20,7 +20,9 @@ public enum RenderContext {
      * A place with room (RN4, RN14.4; phase 1b-2, where a VBoxLayout is first
      * drawn as configured): a card, a detail view, the renderer playground,
      * the editor preview. The text as the pieces give it; the browser draws
-     * every layout as configured. Melting of Group and Alert comes in step 2.
+     * every layout as configured. The only context where Group and Alert
+     * draw frame, title and box and a Separator is drawn; in CELL and PLAIN they
+     * melt (phase R2A, RN14.4).
      */
     PAGE
 }

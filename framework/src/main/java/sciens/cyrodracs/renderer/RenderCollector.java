@@ -345,6 +345,9 @@ public final class RenderCollector {
             pieces(renderer, g.getChildren(), record, depth, visited, needs, row);
         } else if (piece instanceof Box b) {
             pieces(renderer, b.getChildren(), record, depth, visited, needs, row);
+        } else if (piece instanceof IComposite c) {
+            // a Group or Alert (phase R2A): its slots' pieces, on the same record
+            for (Slot slot : c.slots()) pieces(renderer, slot.getChildren(), record, depth, visited, needs, row);
         }
     }
 

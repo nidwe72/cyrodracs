@@ -191,7 +191,7 @@ final class InjectableRuns {
     /**
      * Why a returned object may not be used, or null (RN2.6, RN2.9): framework
      * kinds only, no Injectable; counts pieces and characters of words into
-     * {@code count} (nested pieces of a Box, an OptionalGroup, an Each's empty slot).
+     * {@code count} (nested pieces of a Box, an OptionalGroup, an Each's empty slot, the slots of a Group or Alert).
      */
     private static String refusal(Object returned, int[] count) {
         if (returned == null) return "returned NULL";
@@ -209,6 +209,19 @@ final class InjectableRuns {
             for (IPiece child : children) {
                 String inner = refusal(child, count);
                 if (inner != null) return inner;
+            }
+        }
+        if (piece instanceof IComposite composite) {
+            // a Group or Alert (phase R2A): the pieces of its slots, and slot layouts of the framework only
+            for (Slot slot : composite.slots()) {
+                if (slot.getLayout() != null && !slot.getLayout().getClass().getPackageName().equals(RENDERER_PACKAGE)) {
+                    return "returned a layout of its own class";
+                }
+                if (slot.getChildren() == null) continue;
+                for (IPiece child : slot.getChildren()) {
+                    String inner = refusal(child, count);
+                    if (inner != null) return inner;
+                }
             }
         }
         if (piece instanceof Box b && b.getLayout() != null

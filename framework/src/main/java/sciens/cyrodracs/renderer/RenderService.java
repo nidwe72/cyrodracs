@@ -90,6 +90,13 @@ import java.util.regex.Pattern;
  *       reverse path whose children were not collected (a single
  *       {@link #render} without {@link #renderAll}) gives an error piece in
  *       place of the piece and a log line, never a query.</li>
+ *   <li>Step 2a (phase R2A, RN14): a {@link GridLayout} makes every child a
+ *       {@code cell} node (row, column, span; runs cut, a hidden child closes
+ *       the gap, a Ref is one cell); a {@link Group} and an {@link Alert} send
+ *       their slots in context page and melt in cell and plain (content
+ *       only, an Alert keeps its tone); an Alert whose content draws nothing
+ *       leaves no trace; a {@link Separator} tidies itself (start, end,
+ *       doubled) and is dropped outside page.</li>
  * </ul>
  *
  * <p>Many records ({@link #renderAll}): the collect phase
@@ -215,7 +222,7 @@ public final class RenderService {
                                 RelatedChildren related, InjectableRuns runs) {
         Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale), 0,
                 Set.of(visitKey(renderer, record)), related, record, runs);
-        List<Object> children = pass.children(renderer.getChildren());
+        List<Object> children = pass.children(renderer.getChildren(), renderer.layoutOrDefault());
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("layout", renderer.layoutOrDefault().toJson());
         Filled filled = new Filled("EntityRenderer", renderer.getCode(), values, children);
@@ -329,6 +336,17 @@ public final class RenderService {
         }
     }
 
+    /** The transport kind of a grid cell (RN8; phase R2A): not a configured kind, so lower case. */
+    public static final String CELL_KIND = "cell";
+
+    /** A child of a grid before it is placed: the parts of one cell. */
+    private record GridItem(List<Object> parts) {}
+
+    /** True for a filled Separator (RN14.5). */
+    static boolean isSeparator(Object part) {
+        return part instanceof Filled f && "Separator".equals(f.getKind());
+    }
+
     /** A line break in a cell becomes one blank (RN4: a cell is one line). */
     private static String oneLineInCell(RenderContext ctx, String text) {
         return ctx == RenderContext.CELL ? LINE_BREAKS.matcher(text).replaceAll(" ") : text;
@@ -403,16 +421,86 @@ public final class RenderService {
         }
 
         /**
-         * The filled children of a container (RN2.9): neighbouring inline pieces
-         * join into one text run; a block ends the run before it, and the
-         * inline pieces after it start a new one. A block that is not drawn
-         * (hidden, empty words) leaves no trace: the run goes on across it. A
-         * Ref is replaced by what it returns.
+         * The filled children of a container placed by {@code layout} (RN2.9):
+         * neighbouring inline pieces join into one text run; a block ends the
+         * run before it, and the inline pieces after it start a new one. A
+         * block that is not drawn (hidden, empty words) leaves no trace: the run
+         * goes on across it. A Ref is replaced by what it returns. Separators
+         * tidy themselves afterwards (RN14.5). Under a {@link GridLayout} every
+         * child is its own cell (phase R2A, RN14.3).
          */
-        List<Object> children(List<? extends IPiece> pieces) {
+        List<Object> children(List<? extends IPiece> pieces, ILayout layout) {
+            if (layout instanceof GridLayout grid) return grid(pieces, grid);
             Sink sink = new Sink(ctx);
             addAll(pieces, sink);
-            return sink.finish();
+            return tidy(sink.finish(), layout);
+        }
+
+        /**
+         * A grid's cells (RN14.3, P75 A, P88 A; phase R2A): every child is its
+         * own cell, so cells cut text runs (a word piece, a Ref with all it
+         * returns, an optional group: one cell each). A child that draws nothing
+         * gives no cell and the next one moves up (no hole). Separators tidy
+         * among the cells (RN14.5) and span a whole row. The cells fill the grid
+         * row by row in position order; a span that does not fit into the rest
+         * of the row starts a new row; a span wider than the grid is cut to its
+         * columns (checker {@code GRID_SPAN_TOO_WIDE}). Each cell is a
+         * {@code cell} node with {@code row}, {@code column} and {@code span}
+         * (and the hint {@code alignment} when set).
+         */
+        private List<Object> grid(List<? extends IPiece> pieces, GridLayout grid) {
+            int columns = grid.columnsOrOne();
+            List<Object> items = new ArrayList<>();
+            List<ILayoutHints> hintsOf = new ArrayList<>();
+            if (pieces != null) {
+                for (IPiece piece : pieces) {
+                    Sink sink = new Sink(ctx);
+                    add(piece, sink);
+                    List<Object> parts = sink.finish();
+                    if (parts.size() == 1 && isSeparator(parts.get(0))) {
+                        items.add(parts.get(0)); // tidied among the cells below
+                    } else {
+                        parts = tidy(parts, null); // separators a Ref brought into its cell
+                        if (parts.isEmpty()) continue; // closes the gap (RN14.3)
+                        items.add(new GridItem(parts));
+                    }
+                    hintsOf.add(piece instanceof AbstractPiece a ? a.getHints() : null);
+                }
+            }
+            // separators among the cells: as in any container (RN14.5); kept ones span the row
+            boolean[] keep = keep(items);
+            List<Object> cells = new ArrayList<>();
+            int row = 0;
+            int column = 0;
+            for (int i = 0; i < items.size(); i++) {
+                if (!keep[i]) continue;
+                Object item = items.get(i);
+                ILayoutHints hints = hintsOf.get(i);
+                boolean separator = isSeparator(item);
+                if (separator) item = ((Filled) item).withValue("direction", "horizontal");
+                int span = separator ? columns
+                        : hints == null || hints.getColumnSpan() == null || hints.getColumnSpan() < 1 ? 1
+                        : Math.min(hints.getColumnSpan(), columns);
+                if (column > 0 && column + span > columns) {
+                    row++;
+                    column = 0;
+                }
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("row", row);
+                values.put("column", column);
+                values.put("span", span);
+                if (!separator && hints != null && hints.getAlignment() != null) {
+                    values.put("alignment", hints.getAlignment().name());
+                }
+                List<Object> parts = separator ? List.of(item) : ((GridItem) item).parts();
+                cells.add(new Filled(CELL_KIND, null, values, parts));
+                column += span;
+                if (column >= columns) {
+                    row++;
+                    column = 0;
+                }
+            }
+            return cells;
         }
 
         void addAll(List<? extends IPiece> pieces, Sink sink) {
@@ -479,8 +567,9 @@ public final class RenderService {
             if (!spliced.parts.isEmpty() && spliced.parts.stream().anyMatch(p -> p instanceof Filled)) {
                 spliced.valueShown = true;
             }
-            // R2A/R2B hook (P88 A, RN14.3): under a GridLayout or FormLayout a Ref is one cell or row holding
-            // its spliced result (its hints apply to that cell or row); box layouts have no cells, so it splices.
+            // P88 A, RN14.3: under a GridLayout a Ref is one cell holding its spliced result (grid() gives every
+            // child its own sink, and the Ref's hints place that cell; phase R2A); a FormLayout row follows in R2B.
+            // Box layouts have no cells, so here it splices into the surrounding run.
             sink.merge(spliced, new Filled.Origin(targetRenderer.getEntityType(), RecordKeys.idOf(target)));
         }
 
@@ -599,6 +688,7 @@ public final class RenderService {
                 if (empty == null) return null;
                 return Filled.withOwnPlain(kindOf(each), each.getCode(), values, List.of(empty), empty.plain());
             }
+            if (!asText) children = tidy(children, each.layoutOrDefault());
             String more = rest > 0 ? each.moreWordsFor(rest) : null;
             String plain = String.join(separator, plains) + (more == null ? "" : (plains.isEmpty() ? "" : " ") + more);
             if (asText) children.add(oneLineInCell(plain));
@@ -610,7 +700,7 @@ public final class RenderService {
         private Filled emptySlot(Each each) {
             EachEmpty slot = each.getEmpty();
             if (slot == null) return null;
-            List<Object> children = children(slot.getChildren());
+            List<Object> children = children(slot.getChildren(), slot.layoutOrDefault());
             if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
             Map<String, Object> values = new LinkedHashMap<>();
             values.put("layout", slot.layoutOrDefault().toJson());
@@ -674,8 +764,15 @@ public final class RenderService {
                 return new Filled(kindOf(piece), piece.getCode(), values, List.of(words),
                         display.getInPlain() != InPlain.leftOut);
             }
+            if (piece instanceof Group group) return group(group);
+            if (piece instanceof Alert alert) return alert(alert);
+            if (piece instanceof Separator separator) {
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("spacing", (separator.getSpacing() == null ? SpacingSize.none : separator.getSpacing()).name());
+                return new Filled(kindOf(piece), piece.getCode(), values, List.of());
+            }
             if (piece instanceof Box box) {
-                List<Object> children = children(box.getChildren());
+                List<Object> children = children(box.getChildren(), box.layoutOrDefault());
                 // a Box that holds nothing but spacers draws nothing (decided while building 1b-2)
                 if (children.stream().allMatch(Filled::isSpacer)) return null;
                 Map<String, Object> values = new LinkedHashMap<>();
@@ -695,6 +792,126 @@ public final class RenderService {
                 return new Filled(kindOf(piece), piece.getCode(), values, List.of());
             }
             throw unknown(piece);
+        }
+
+        /**
+         * A slot of a composite (RN14.2; phase R2A): its children placed by its
+         * layout (the slot's default when none is stored), or null when it is
+         * not stored or draws nothing (spacers at most).
+         */
+        private Filled slot(Slot slot) {
+            if (slot == null) return null;
+            List<Object> children = children(slot.getChildren(), slot.layoutOrDefault());
+            if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("layout", slot.layoutOrDefault().toJson());
+            return new Filled(slot.kind(), slot.getCode(), values, children);
+        }
+
+        /** True where Group and Alert melt (RN14.4, P77 A, P90 A): a cell and plain text. */
+        private boolean melts() {
+            return ctx != RenderContext.PAGE;
+        }
+
+        /**
+         * A Group (RN14.1, RN14.4; phase R2A). Page: {@code frame},
+         * {@code tone} (when set), {@code collapsible}, the title slot and the
+         * content slot (a closed Group's content is filled too). It never hides
+         * itself (P87 A): an empty Group still has its node. Cell and plain:
+         * it melts, {@code "melted": true} and the content slot only; a melted
+         * Group whose content draws nothing leaves no trace. Its plain string
+         * is its content's in every context (RN7.2).
+         */
+        private Filled group(Group group) {
+            Filled content = slot(group.getContent());
+            Map<String, Object> values = new LinkedHashMap<>();
+            List<Object> children = new ArrayList<>();
+            if (melts()) {
+                if (content == null) return null;
+                values.put("melted", true);
+            } else {
+                values.put("frame", group.frameOrDefault().name());
+                if (group.getTone() != null) values.put("tone", group.getTone().name());
+                values.put("collapsible", group.collapsibleOrDefault().name());
+                Filled title = slot(group.getTitle());
+                if (title != null) children.add(title);
+            }
+            hints(group, values);
+            if (content != null) children.add(content);
+            return Filled.withOwnPlain(kindOf(group), group.getCode(), values, children,
+                    content == null ? "" : content.plain());
+        }
+
+        /**
+         * An Alert (RN14.1, RN14.4; phase R2A): nothing when its content draws
+         * nothing (the optional group rule). Page: {@code tone}, the title slot
+         * and the content slot. Cell and plain: {@code tone},
+         * {@code "melted": true} and the content slot (the browser draws the
+         * tone's icon before it). Its plain string is its content's.
+         */
+        private Filled alert(Alert alert) {
+            Filled content = slot(alert.getContent());
+            if (content == null) return null;
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("tone", alert.toneOrNeutral().name());
+            List<Object> children = new ArrayList<>();
+            if (melts()) {
+                values.put("melted", true);
+            } else {
+                Filled title = slot(alert.getTitle());
+                if (title != null) children.add(title);
+            }
+            hints(alert, values);
+            children.add(content);
+            return Filled.withOwnPlain(kindOf(alert), alert.getCode(), values, children, content.plain());
+        }
+
+        /**
+         * Separators tidy themselves (RN14.5, P81 A; phase R2A), once visibility
+         * and emptiness are known: one at the start or end of the container and
+         * the second of two that meet are dropped (spacers do not count as
+         * content between them); a kept one gets its {@code direction} from the
+         * container's layout (vertical in an HBoxLayout, else horizontal). Not
+         * drawn in a cell, and nothing in plain text: dropped in both contexts.
+         */
+        List<Object> tidy(List<Object> parts, ILayout layout) {
+            if (parts.stream().noneMatch(RenderService::isSeparator)) return parts;
+            String direction = layout instanceof HBoxLayout ? "vertical" : "horizontal";
+            boolean[] keep = keep(parts);
+            List<Object> out = new ArrayList<>(parts.size());
+            for (int i = 0; i < parts.size(); i++) {
+                if (!keep[i]) continue;
+                Object part = parts.get(i);
+                out.add(isSeparator(part) ? ((Filled) part).withValue("direction", direction) : part);
+            }
+            return out;
+        }
+
+        /**
+         * Which parts stay (RN14.5): every part but separators at the start or
+         * end, the second of two that meet (spacers between them do not count),
+         * and every separator outside context page.
+         */
+        private boolean[] keep(List<Object> parts) {
+            boolean[] keep = new boolean[parts.size()];
+            boolean content = false;
+            int pending = -1;
+            for (int i = 0; i < parts.size(); i++) {
+                Object part = parts.get(i);
+                if (isSeparator(part)) {
+                    if (ctx != RenderContext.PAGE || !content || pending >= 0) continue;
+                    pending = i;
+                    keep[i] = true;
+                } else {
+                    keep[i] = true;
+                    if (!Filled.isSpacer(part)) {
+                        content = true;
+                        pending = -1;
+                    }
+                }
+            }
+            if (pending >= 0) keep[pending] = false;
+            return keep;
         }
 
         /** A block's hints for its parent's layout, as the value {@code hints} (RN4, RN8); none: nothing sent. */

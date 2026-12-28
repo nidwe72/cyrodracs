@@ -116,6 +116,13 @@ public final class Filled {
         return new Filled(kind, code, values, children, inPlain, origin, plainText);
     }
 
+    /** This node with one more value (or a value replaced), e.g. a Separator's {@code direction} from its container (phase R2A). */
+    public Filled withValue(String key, Object value) {
+        Map<String, Object> next = new LinkedHashMap<>(values);
+        next.put(key, value);
+        return new Filled(kind, code, next, children, inPlain, origin, plainText);
+    }
+
     /**
      * A node whose plain string is given instead of flattened from its
      * children (renderables.md RN7.2; phase 1b-4): an Each joins its items

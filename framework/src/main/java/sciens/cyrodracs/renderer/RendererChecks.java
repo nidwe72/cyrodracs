@@ -85,7 +85,20 @@ import java.util.function.Function;
  *       {@link #checkExpressions} (phase 1b-5): {@code INJECTABLE_NO_EXPRESSION},
  *       {@code INJECTABLE_UNKNOWN_EXPRESSION}, {@code INJECTABLE_WRONG_KIND},
  *       {@code RULE_UNKNOWN_EXPRESSION}, {@code RULE_WRONG_KIND}; hints on an
- *       Injectable are {@code IGNORED_HINT} like a Ref's.</li>
+ *       Injectable are {@code IGNORED_HINT} like a Ref's;</li>
+ *   <li>step 2 (RN14.1–RN14.3, phase R2A): {@code GRID_SPAN_TOO_WIDE} (a
+ *       column span wider than the grid), {@code GRID_NO_COLUMNS},
+ *       {@code GRID_BAD_WEIGHTS}, {@code IGNORED_HINT} for a hint the parent's
+ *       layout ignores (a column span under a box layout, a stretch or
+ *       baseline in a grid); in a grid hints on word pieces and Refs place
+ *       their cell (no {@code HINT_ON_INLINE}); {@code TONE_NOT_DRAWN} (a
+ *       Group's tone with frame line or none), {@code COLLAPSIBLE_WITHOUT_TITLE},
+ *       {@code ALERT_WITHOUT_CONTENT}, {@code HELPER_CODE} and
+ *       {@code DUPLICATE_CODE} of slots ({@code <owner>_title},
+ *       {@code <owner>_content}) and their layouts, {@code EMPTY_BOX} for a
+ *       stored slot without children. A child in a slot its kind does not have
+ *       (a GroupTitle under an Alert) is the loader's {@code UNKNOWN_CHILD}:
+ *       each slot is a kind of its own (P85 A).</li>
  * </ul>
  *
  * Every issue is a warning on the piece's row and names the renderer and the
@@ -141,6 +154,7 @@ public final class RendererChecks {
             else if (p instanceof OptionalGroup g) refs(g.getChildren(), true, out);
             else if (p instanceof Box b) refs(b.getChildren(), inGroup, out);
             else if (p instanceof Each e && e.getEmpty() != null) refs(e.getEmpty().getChildren(), inGroup, out);
+            else if (p instanceof IComposite c) c.slots().forEach(slot -> refs(slot.getChildren(), inGroup, out));
         }
         return out;
     }
@@ -254,6 +268,8 @@ public final class RendererChecks {
                 if (e.getEmpty() != null) eaches(e.getEmpty().getChildren(), out);
             } else if (p instanceof Box b) {
                 eaches(b.getChildren(), out);
+            } else if (p instanceof IComposite c) {
+                c.slots().forEach(slot -> eaches(slot.getChildren(), out));
             }
         }
         return out;
@@ -267,6 +283,7 @@ public final class RendererChecks {
             if (p instanceof OptionalGroup g) allPieces(g.getChildren(), out);
             else if (p instanceof Box b) allPieces(b.getChildren(), out);
             else if (p instanceof Each e && e.getEmpty() != null) allPieces(e.getEmpty().getChildren(), out);
+            else if (p instanceof IComposite c) c.slots().forEach(slot -> allPieces(slot.getChildren(), out));
         }
         return out;
     }
@@ -389,12 +406,43 @@ public final class RendererChecks {
     private static void checkLayout(EntityRenderer renderer, String owner, ILayout layout, Map<String, String> codes,
                                     List<ConfigIssue> issues) {
         if (layout == null) return;
-        Long id = layout instanceof BoxLayout b ? b.getId() : null;
+        Long id = layout instanceof BoxLayout b ? b.getId() : layout instanceof GridLayout g ? g.getId() : null;
         String what = "Renderer '" + renderer.getCode() + "', layout '" + layout.getCode() + "' of '" + owner + "'";
         helperCode(renderer, id, what, layout.getCode(), owner + "_layout", codes, issues);
         if (layout instanceof VBoxLayout v && v.getAlignment() == Alignment.baseline) {
             issues.add(ConfigIssue.warning("IGNORED_SETTING", id, what
                     + ": alignment baseline means something only in an HBoxLayout; a VBoxLayout ignores it"));
+        }
+        if (layout instanceof GridLayout grid) {
+            if (grid.getColumns() == null || grid.getColumns() < 1) {
+                issues.add(ConfigIssue.warning("GRID_NO_COLUMNS", id, what + ": the grid needs at least 1 column"
+                        + " (it has " + grid.getColumns() + "); it is placed with 1"));
+            } else if (grid.getColumnWeights() != null && !grid.getColumnWeights().isEmpty()
+                    && grid.weightsOrEmpty().isEmpty()) {
+                issues.add(ConfigIssue.warning("GRID_BAD_WEIGHTS", id, what + ": the column weights "
+                        + grid.getColumnWeights() + " are not one positive number per column (" + grid.getColumns()
+                        + "); the columns get equal widths"));
+            }
+        }
+    }
+
+    /**
+     * A slot of a Group or Alert (RN14.2; phase R2A): its code
+     * ({@code <owner>_title}, {@code <owner>_content}, unique), its layout
+     * ({@code <slot>_layout}), an empty slot ({@code EMPTY_BOX}) and its
+     * pieces under the slot's layout.
+     */
+    private static void checkSlot(EntityRenderer renderer, IPiece owner, Slot slot, Map<String, String> codes,
+                                  List<ConfigIssue> issues) {
+        if (slot == null) return;
+        String what = where(renderer, owner) + ": its slot " + slot.kind() + " '" + slot.getCode() + "'";
+        helperCode(renderer, slot.getId(), what, slot.getCode(), owner.getCode() + "_" + slot.suffix(), codes, issues);
+        checkLayout(renderer, slot.getCode(), slot.getLayout(), codes, issues);
+        if (slot.getChildren() == null || slot.getChildren().isEmpty()) {
+            issues.add(ConfigIssue.warning("EMPTY_BOX", slot.getId(), what
+                    + " has no children, so it is never drawn (an empty slot is not stored)"));
+        } else {
+            slot.getChildren().forEach(c -> checkPiece(renderer, c, slot.layoutOrDefault(), codes, issues));
         }
     }
 
@@ -447,7 +495,9 @@ public final class RendererChecks {
                         + " and has no visibility rule, so it would never disappear"));
             }
             if (group.getChildren() != null) {
-                group.getChildren().forEach(c -> checkPiece(renderer, c, parentLayout, codes, issues));
+                // inside an optional group the pieces join a run: not cells of a grid around it
+                ILayout inRun = parentLayout instanceof GridLayout ? null : parentLayout;
+                group.getChildren().forEach(c -> checkPiece(renderer, c, inRun, codes, issues));
             }
         } else if (piece instanceof Each each) {
             checkLayout(renderer, each.getCode(), each.getLayout(), codes, issues);
@@ -467,6 +517,27 @@ public final class RendererChecks {
                     empty.getChildren().forEach(c -> checkPiece(renderer, c, empty.layoutOrDefault(), codes, issues));
                 }
             }
+        } else if (piece instanceof Group group) {
+            if (group.getTone() != null && group.frameOrDefault() != GroupFrame.card) {
+                issues.add(ConfigIssue.warning("TONE_NOT_DRAWN", idOf(piece), where(renderer, piece) + ": the tone "
+                        + group.getTone() + " is not drawn with frame " + group.frameOrDefault()
+                        + "; only frame card has the tone strip"));
+            }
+            if (group.collapsibleOrDefault() != GroupCollapsible.no
+                    && (group.getTitle() == null || group.getTitle().getChildren() == null
+                    || group.getTitle().getChildren().isEmpty())) {
+                issues.add(ConfigIssue.warning("COLLAPSIBLE_WITHOUT_TITLE", idOf(piece), where(renderer, piece)
+                        + ": it is collapsible (" + group.collapsibleOrDefault() + ") but has no title to fold it by"));
+            }
+            checkSlot(renderer, piece, group.getTitle(), codes, issues);
+            checkSlot(renderer, piece, group.getContent(), codes, issues);
+        } else if (piece instanceof Alert alert) {
+            if (alert.getContent() == null) {
+                issues.add(ConfigIssue.warning("ALERT_WITHOUT_CONTENT", idOf(piece), where(renderer, piece)
+                        + ": it has no content slot, so it is never drawn (an Alert hides when its content is empty)"));
+            }
+            checkSlot(renderer, piece, alert.getTitle(), codes, issues);
+            checkSlot(renderer, piece, alert.getContent(), codes, issues);
         } else if (piece instanceof Box box) {
             checkLayout(renderer, box.getCode(), box.getLayout(), codes, issues);
             if (box.getChildren() == null || box.getChildren().isEmpty()) {
@@ -569,8 +640,34 @@ public final class RendererChecks {
         Long id = hints instanceof LayoutHints h ? h.getId() : null;
         String what = where(renderer, piece) + ": its hints '" + hints.getCode() + "'";
         helperCode(renderer, id, what, hints.getCode(), piece.getCode() + "_hints", codes, issues);
+        if (parentLayout instanceof GridLayout grid) {
+            // a grid: every child is a cell, word pieces and Refs included (RN14.3, P88 A; phase R2A)
+            Integer span = hints.getColumnSpan();
+            if (piece instanceof Separator) {
+                if (span != null && span != 1) {
+                    issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                            + ": a Separator spans the whole grid row; its column span is ignored"));
+                }
+            } else if (span != null && grid.getColumns() != null && span > grid.getColumns()) {
+                issues.add(ConfigIssue.warning("GRID_SPAN_TOO_WIDE", id, what + ": the column span " + span
+                        + " is wider than the grid's " + grid.getColumns() + " columns; it takes the whole row"));
+            }
+            if (hints.getStretch() != null && hints.getStretch() > 0) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                        + ": stretch is ignored by the parent's GridLayout (columns share the width by their weights)"));
+            }
+            if (hints.getAlignment() == Alignment.baseline) {
+                issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                        + ": alignment baseline is ignored by the parent's GridLayout"));
+            }
+            return;
+        }
+        if (hints.getColumnSpan() != null && hints.getColumnSpan() != 1) {
+            issues.add(ConfigIssue.warning("IGNORED_HINT", id, what + ": the column span "
+                    + hints.getColumnSpan() + " is ignored: the parent's layout is not a GridLayout"));
+        }
         if (piece instanceof ISplicedPiece) {
-            // R2A/R2B hook (P88 A): under a GridLayout or FormLayout a Ref's hints place its one cell or row
+            // P88 A: under a GridLayout (above) a Ref's hints place its one cell; form rows follow in R2B
             issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
                     + " are ignored: " + (piece instanceof Injectable ? "an Injectable" : "a Ref")
                     + " is spliced into a box layout; its hints"

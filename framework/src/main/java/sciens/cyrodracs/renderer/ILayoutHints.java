@@ -14,6 +14,9 @@ public interface ILayoutHints {
     /** The stretch factor (0: keeps its size). */
     Integer getStretch();
 
-    /** The alignment across the parent's direction; null: the parent layout's. */
+    /** The alignment across the parent's direction; null: the parent layout's. In a grid cell: across the cell (phase R2A). */
     Alignment getAlignment();
+
+    /** The columns a child takes in a GridLayout (RN14.1, RN14.3; phase R2A); null: 1. */
+    Integer getColumnSpan();
 }
