@@ -19,6 +19,11 @@ import java.util.Map;
  * {@code {config-tree}}) and {@code DescriptorsJsonTest} fails when it differs
  * from the registry (check, don't sync); {@code tools/write-descriptors.sh}
  * writes it anew. The output is stable: same registry, same text.
+ *
+ * <p>{@link #kinds(MetamodelRegistry)} is the same content as plain data
+ * (maps, lists, strings, Booleans, null; no reflection objects): the GraphQL
+ * query {@code configKinds} answers it (MM8, S0-4), so the committed file and
+ * the web app's answer have one shape.
  */
 public final class DescriptorsJson {
 
@@ -31,12 +36,20 @@ public final class DescriptorsJson {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("generated", "by DescriptorsJson from the framework's kinds (metamodel.md MM7);"
                 + " do not edit: cyrodracs/tools/write-descriptors.sh writes it anew");
-        List<Object> kinds = new ArrayList<>();
-        for (KindDescriptor k : registry.kinds()) kinds.add(kind(registry, k));
-        root.put("kinds", kinds);
+        root.put("kinds", kinds(registry));
         StringBuilder out = new StringBuilder();
         write(out, root, "");
         return out.append('\n').toString();
+    }
+
+    /**
+     * The descriptors as plain data, one map per kind in registry order: the
+     * {@code kinds} list of the committed file (MM8).
+     */
+    public static List<Map<String, Object>> kinds(MetamodelRegistry registry) {
+        List<Map<String, Object>> kinds = new ArrayList<>();
+        for (KindDescriptor k : registry.kinds()) kinds.add(kind(registry, k));
+        return kinds;
     }
 
     private static Map<String, Object> kind(MetamodelRegistry registry, KindDescriptor k) {

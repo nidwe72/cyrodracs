@@ -90,6 +90,8 @@ public class GraphQLSchemaConfig {
                 configIssues: [ConfigIssue]
                 appConfigTypes: [AppConfigTypeEntity]
                 appConfigTypeEnumValues(typeCode: String!): [String]
+                # metamodel.md MM8: the descriptors of the configured kinds
+                configKinds: JSON
                 dataFormData(dataFormCode: String!, entityId: Int!): DataFormData
                 dataFormDefaults(dataFormCode: String!): DataFormData
                 evaluateDataForm(input: EvaluateInput!): EvaluateResult

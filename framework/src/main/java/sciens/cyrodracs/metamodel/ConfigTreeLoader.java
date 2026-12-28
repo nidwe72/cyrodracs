@@ -45,7 +45,8 @@ import java.util.Set;
  * are new compared with the hand-written builder, on purpose (metamodel.md
  * MM6).
  *
- * <p>The row ids of property values are kept in {@link NodeIds}; a class
+ * <p>The row ids of property values are kept in {@link NodeIds}, keyed by
+ * the node's row id; a class
  * with a {@code <property>NodeId} field gets it filled too.
  */
 public final class ConfigTreeLoader {
@@ -125,7 +126,7 @@ public final class ConfigTreeLoader {
                 PropertyDescriptor property = properties.get(typeCode);
                 ChildSlot slot = children.get(typeCode);
                 if (property != null) {
-                    if (readValue(node, property, typeCode, child)) present.add(property.name());
+                    if (readValue(node, row.getId(), property, typeCode, child)) present.add(property.name());
                 } else if (slot != null) {
                     RelationDescriptor relation = slot.relation();
                     if (!relation.multiple() && singleChildrenSet.contains(relation.name())) {
@@ -167,7 +168,7 @@ public final class ConfigTreeLoader {
                             + p.name() + " (" + p.typeCodeUnder(propertyPrefix) + ") is missing"));
                 }
             }
-            fillNodeIdFields(kind, node);
+            fillNodeIdFields(kind, node, row.getId());
             return node;
         }
 
@@ -176,17 +177,17 @@ public final class ConfigTreeLoader {
          * value (an enum row without enum_value, a blank number or Boolean):
          * then it counts as missing.
          */
-        private boolean readValue(Object node, PropertyDescriptor p, String typeCode, AppConfigObjectEntity row) {
+        private boolean readValue(Object node, Long nodeId, PropertyDescriptor p, String typeCode, AppConfigObjectEntity row) {
             String raw = p.enumValued() ? row.getEnumValue() : row.getCode();
             if (raw == null) return false;
             if (!p.enumValued() && p.valueType() != String.class && raw.isBlank()) return false;
             Object value = convert(p, typeCode, raw, row);
             if (p.multiValued()) {
                 if (value == null) return true; // reported; its id is left out too (B1)
-                nodeIds.add(node, p.name(), row.getId());
+                nodeIds.add(nodeId, p.name(), row.getId());
                 list(p.field(), node).add(value);
             } else {
-                nodeIds.add(node, p.name(), row.getId());
+                nodeIds.add(nodeId, p.name(), row.getId());
                 set(p.field(), node, value);
             }
             return true;
@@ -222,10 +223,10 @@ public final class ConfigTreeLoader {
             }
         }
 
-        private void fillNodeIdFields(KindDescriptor kind, Object node) {
+        private void fillNodeIdFields(KindDescriptor kind, Object node, Long nodeId) {
             for (PropertyDescriptor p : kind.properties()) {
                 if (p.nodeIdField() == null) continue;
-                Long id = nodeIds.of(node, p.name());
+                Long id = nodeIds.of(nodeId, p.name());
                 if (id != null) set(p.nodeIdField(), node, id);
             }
         }

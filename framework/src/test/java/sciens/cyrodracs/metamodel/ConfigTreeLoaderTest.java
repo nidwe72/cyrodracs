@@ -131,10 +131,10 @@ class ConfigTreeLoaderTest {
 
         assertEquals(2L, b.pathNodeId);
         assertEquals(3L, b.formatNodeId);
-        assertEquals(2L, loaded.nodeIds().of(b, "path"));
-        assertEquals(List.of(5L, 6L), loaded.nodeIds().all(b, "tags"));
-        assertEquals(17L, loaded.nodeIds().of(b.oldRules.get(0), "path"));
-        assertNull(loaded.nodeIds().of(b, "visible"), "a default has no row");
+        assertEquals(2L, loaded.nodeIds().of(1L, "path"));
+        assertEquals(List.of(5L, 6L), loaded.nodeIds().all(b.id, "tags"));
+        assertEquals(17L, loaded.nodeIds().of(16L, "path"));
+        assertNull(loaded.nodeIds().of(b.id, "visible"), "a default has no row");
     }
 
     @Test
@@ -231,7 +231,7 @@ class ConfigTreeLoaderTest {
         LoadedTree<Box> loaded = loader.load(Box.class, rows.get(box), rows);
 
         assertEquals(List.of(Format.UPPER, Format.AS_IS), loaded.root().formats);
-        assertEquals(List.of(3L, 5L), loaded.nodeIds().all(loaded.root(), "formats"),
+        assertEquals(List.of(3L, 5L), loaded.nodeIds().all(1L, "formats"),
                 "values and node ids stay in step");
         assertEquals(List.of(ConfigIssue.warning("UNKNOWN_ENUM_VALUE", 4L,
                 "Row 4 (BoxFormats): 'SIDEWAYS' is not a value of Format; ignored")), loaded.issues());
@@ -253,7 +253,7 @@ class ConfigTreeLoaderTest {
         assertEquals(Boolean.FALSE, gauge.flag, "the default applies");
         assertNull(gauge.flagNodeId);
         assertEquals(List.of(7), gauge.sizes);
-        assertEquals(List.of(5L), loaded.nodeIds().all(gauge, "sizes"));
+        assertEquals(List.of(5L), loaded.nodeIds().all(1L, "sizes"));
         assertEquals(List.of(ConfigIssue.warning("MISSING_REQUIRED", 1L,
                 "Gauge 'g' (row 1): the required property level (GaugeLevel) is missing")), loaded.issues());
     }
@@ -298,7 +298,7 @@ class ConfigTreeLoaderTest {
         assertEquals(3L, rule.id, "the first one wins");
         assertEquals("country", rule.path);
         assertEquals(4L, rule.pathNodeId);
-        assertEquals(List.of(4L), loaded.nodeIds().all(rule, "path"));
+        assertEquals(List.of(4L), loaded.nodeIds().all(rule.id, "path"));
         assertEquals(List.of(ConfigIssue.warning("DUPLICATE_CHILD", 5L,
                 "Row 5 ('second', Rule) is a second rule of Box 'box1'; the first one is kept, this one ignored")),
                 loaded.issues(), "nothing from the skipped subtree");
