@@ -55,6 +55,7 @@ public class AppConfigTypeSeeder {
     @PostConstruct
     @Transactional
     public void seedIfNeeded() {
+        requirePositionColumn();
         fresh = typeRepo.count() == 0;
         seen.clear();
         seededKinds.clear();
@@ -68,6 +69,22 @@ public class AppConfigTypeSeeder {
                             + " in line with the descriptors)", d));
         }
         seedDefaultRootIfAbsent();
+    }
+
+    /**
+     * The column {@code position} (V0069, renderables.md phase 1a-0) must
+     * exist: every read of the configuration names it. A database that lags
+     * behind stops the start here with a message that says what to do,
+     * instead of an SQL error in the first configuration build.
+     */
+    private void requirePositionColumn() {
+        try {
+            objectRepo.countPositioned();
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("The configuration table APP_CONFIG_OBJECT has no column 'position':"
+                    + " the database lags behind the framework's migration scripts (V0069). Apply them first"
+                    + " (tools/apply-migrations.sh <db>), then start again.", e);
+        }
     }
 
     /**
@@ -257,12 +274,9 @@ public class AppConfigTypeSeeder {
         ensureType("Mandatory", dataFormElementType, "mandatory", false, false,
                 "java.lang.Boolean");
 
-        // VisibilityRule on DataFormElement
-        AppConfigTypeEntity visibilityRuleType = ensureType("VisibilityRule", dataFormElementType, "visibilityRule", false, false,
-                "sciens.cyrodracs.appconfig.VisibilityRule");
-
-        ensureType("VisibilityExpressionRef", visibilityRuleType, "expressionRef", false, false,
-                "java.lang.String");
+        // VisibilityRule on DataFormElement: an annotated kind since phase 1a-0
+        // (renderables.md RN3.1; legacy place P69 A), its rows from the descriptors
+        seedKindTypes("VisibilityRule");
 
         // Editability (F1): a stored value per element, or a rule. The seeder
         // only makes sure the types exist; Editable rows are data and come from

@@ -36,6 +36,21 @@ public class AppConfigObjectEntity {
     @Column(name = "enum_value")
     private String enumValue;
 
+    /**
+     * The row's place among its siblings in a list (renderables.md RN5,
+     * metamodel.md MM4; migration V0069, phase 1a-0): 1, 2, 3 ... per parent
+     * for rows of a collection type; NULL for single values, the root and rows
+     * a script wrote without one. Siblings are read by position, NULL last,
+     * then by id (P67 A, {@link #SIBLING_ORDER}).
+     */
+    @Column(name = "position")
+    private Integer position;
+
+    /** Sibling order (P67 A): position with NULL last, then id. */
+    public static final java.util.Comparator<AppConfigObjectEntity> SIBLING_ORDER = java.util.Comparator
+            .comparing(AppConfigObjectEntity::getPosition, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+            .thenComparing(AppConfigObjectEntity::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+
     public Long getId() { return id; }
 
     public AppConfigTypeEntity getType() { return type; }
@@ -54,4 +69,7 @@ public class AppConfigObjectEntity {
 
     public String getEnumValue() { return enumValue; }
     public void setEnumValue(String enumValue) { this.enumValue = enumValue; }
+
+    public Integer getPosition() { return position; }
+    public void setPosition(Integer position) { this.position = position; }
 }

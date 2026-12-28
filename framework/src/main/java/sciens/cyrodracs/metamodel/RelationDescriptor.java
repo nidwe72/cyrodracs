@@ -14,15 +14,17 @@ public final class RelationDescriptor {
     private final List<String> allowedKinds;
     private final String typeCode;
     private final String propertyPrefix;
+    private final boolean ordered;
     private final Field field;
 
     RelationDescriptor(String name, boolean multiple, List<String> allowedKinds,
-                       String typeCode, String propertyPrefix, Field field) {
+                       String typeCode, String propertyPrefix, boolean ordered, Field field) {
         this.name = name;
         this.multiple = multiple;
         this.allowedKinds = List.copyOf(allowedKinds);
         this.typeCode = typeCode;
         this.propertyPrefix = propertyPrefix;
+        this.ordered = ordered;
         this.field = field;
     }
 
@@ -40,6 +42,9 @@ public final class RelationDescriptor {
 
     /** The legacy prefix of the child's property codes in this relation, or null. */
     public String propertyPrefix() { return propertyPrefix; }
+
+    /** Every child row needs a position ({@link ConfigChildren#ordered()}, MM4). */
+    public boolean ordered() { return ordered; }
 
     Field field() { return field; }
 

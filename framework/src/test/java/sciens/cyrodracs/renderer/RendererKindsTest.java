@@ -24,30 +24,37 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class RendererKindsTest {
 
-    private final MetamodelRegistry registry = MetamodelConfiguration.rendererRegistry();
+    private final MetamodelRegistry registry = MetamodelConfiguration.frameworkRegistry();
     private final ConfigTreeLoader loader = new ConfigTreeLoader(registry, MemoryRows.VALUE_SETS);
     private final MemoryRows rows = new MemoryRows();
 
-    // ---- production stays as in step 0 ----
+    // ---- production (phase 1a-0) ----
 
     @Test
-    void theProductionRegistryHasNoPieceKindsAndNoChildrenRelation() {
+    void theProductionRegistryHoldsThePieceKindsAndTheOrderedChildrenRelation() {
         MetamodelRegistry production = MetamodelConfiguration.frameworkRegistry();
-        assertEquals(List.of("EntityRenderer", "SortField"), production.kinds().stream().map(KindDescriptor::code).toList());
-        assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").isEmpty(),
-                "the relation joins with the piece kinds (phase 1a-0)");
-        assertNotEquals(DescriptorsJson.of(production), DescriptorsJson.of(registry));
+        assertEquals(List.of("EntityRenderer", "SortField", "Text", "Field", "Literal", "Range", "OptionalGroup",
+                "VisibilityRule"), production.kinds().stream().map(KindDescriptor::code).toList());
+        assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().ordered());
+        assertTrue(production.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().ordered());
+        assertFalse(production.kind("EntityRenderer").orElseThrow().relation("sortFields").orElseThrow().ordered(),
+                "legacy rows predate the position column");
     }
 
     @Test
-    void productionReportsPieceRowsBelowARendererAsUnknown() {
+    void aPieceWithoutPositionIsReportedAndStillLoadedLast() {
         var r = rows.add(1, null, "EntityRenderer", "addressCaption");
-        var f = rows.add(2, r, "Field", "street");
-        rows.add(3, f, "FieldPath", "street");
-        LoadedTree<EntityRenderer> loaded = new ConfigTreeLoader(MetamodelConfiguration.frameworkRegistry(),
-                MemoryRows.VALUE_SETS).load(EntityRenderer.class, rows.get(r), rows);
-        assertEquals(List.of(), loaded.root().getChildren());
-        assertEquals(List.of("UNKNOWN_CHILD"), codes(loaded.issues()));
+        var late = rows.add(2, r, "Literal", "late");
+        rows.add(3, late, "LiteralValue", "!");
+        var first = rows.add(4, r, "Literal", "first");
+        rows.add(5, first, "LiteralValue", "a");
+        rows.get(late).setPosition(null);
+        rows.get(first).setPosition(1);
+        // the loader reads the rows in the order the source gives (AppConfigTreeBuilder sorts, P67 A)
+        LoadedTree<EntityRenderer> loaded = loader.load(EntityRenderer.class, rows.get(r), rows);
+        assertEquals(List.of("MISSING_POSITION"), codes(loaded.issues()));
+        assertEquals(late, loaded.issues().get(0).nodeId());
+        assertEquals(2, loaded.root().getChildren().size());
     }
 
     // ---- descriptors ----

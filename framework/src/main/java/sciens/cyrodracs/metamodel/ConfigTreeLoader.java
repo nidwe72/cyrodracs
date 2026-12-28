@@ -37,6 +37,9 @@ import java.util.Set;
  *       ({@code DUPLICATE_CHILD}) and skipped with its subtree: the first one
  *       wins. A row met twice while loading (rows forming a cycle) is
  *       reported ({@code CONFIG_CYCLE}) and cut.</li>
+ *   <li>A child row in an ordered relation ({@link ConfigChildren#ordered()})
+ *       without a {@code position} is reported ({@code MISSING_POSITION}) and
+ *       still loaded, in sibling order (metamodel.md MM4, P67 A).</li>
  *   <li>Properties without a row get their default; a missing required one is
  *       reported ({@code MISSING_REQUIRED}).</li>
  * </ul>
@@ -142,6 +145,13 @@ public final class ConfigTreeLoader {
                                 + ") is met a second time below " + kind.code() + " '" + row.getCode()
                                 + "' (the rows form a cycle); cut here"));
                         continue;
+                    }
+                    if (relation.ordered() && child.getPosition() == null) {
+                        issues.add(ConfigIssue.warning("MISSING_POSITION", child.getId(),
+                                "Row " + child.getId() + " ('" + child.getCode() + "', " + typeCode
+                                + ") in the ordered relation " + relation.name() + " of " + kind.code() + " '"
+                                + row.getCode() + "' has no position; it is placed behind the positioned ones"
+                                + " (metamodel.md MM4: a script must write positions)"));
                     }
                     Object loaded = loadNode(slot.kind(), relation.propertyPrefix(), child);
                     if (relation.multiple()) {

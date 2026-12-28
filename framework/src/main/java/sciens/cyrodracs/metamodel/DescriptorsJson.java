@@ -10,7 +10,7 @@ import java.util.Map;
  * The descriptors as plain JSON data (metamodel.md MM7, S0-5): per kind its
  * code, class, legacy place, properties (name, type code, Java type,
  * multi-valued, default, required, value set, enum values), relations
- * (name, multiple, allowed kinds, legacy type code and prefix) and its
+ * (name, multiple, ordered, allowed kinds, legacy type code and prefix) and its
  * expected type rows ({@link TypeRowView}).
  *
  * <p>The framework commits the result as
@@ -86,6 +86,7 @@ public final class DescriptorsJson {
             Map<String, Object> rm = new LinkedHashMap<>();
             rm.put("name", r.name());
             rm.put("multiple", r.multiple());
+            rm.put("ordered", r.ordered());
             rm.put("allowedKinds", r.allowedKinds());
             rm.put("typeCode", r.typeCode());
             rm.put("propertyPrefix", r.propertyPrefix());

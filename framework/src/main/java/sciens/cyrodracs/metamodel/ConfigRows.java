@@ -7,7 +7,7 @@ import java.util.List;
 /** The rows the {@link ConfigTreeLoader} reads: children by parent and each row's type code. */
 public interface ConfigRows {
 
-    /** The child rows of a node, in load order (id order until the {@code position} column, MM4). */
+    /** The child rows of a node, in sibling order (position with NULL last, then id; MM4, P67 A). */
     List<AppConfigObjectEntity> childrenOf(Long parentId);
 
     /**

@@ -45,9 +45,18 @@
         {
           "name": "sortFields",
           "multiple": true,
+          "ordered": false,
           "allowedKinds": ["SortField"],
           "typeCode": "EntityRendererSortField",
           "propertyPrefix": "EntityRendererSortField"
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup"],
+          "typeCode": null,
+          "propertyPrefix": null
         }
       ],
       "typeRows": [
@@ -164,6 +173,730 @@
           "collection": false,
           "enum": true,
           "javaType": "sciens.cyrodracs.appconfig.SortDirection"
+        }
+      ]
+    },
+    {
+      "code": "Text",
+      "class": "sciens.cyrodracs.renderer.Text",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "words",
+          "typeCode": "TextWords",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Text",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Text"
+        },
+        {
+          "code": "TextWords",
+          "parent": "Text",
+          "fieldName": "words",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "Field",
+      "class": "sciens.cyrodracs.renderer.Field",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "path",
+          "typeCode": "FieldPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "format",
+          "typeCode": "FieldFormat",
+          "javaType": "sciens.cyrodracs.renderer.format.Format",
+          "multiValued": false,
+          "default": "asIs",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["asIs", "number", "decimal", "money", "year", "date", "time", "dateTime", "enumText", "yesNo"]
+        },
+        {
+          "name": "pattern",
+          "typeCode": "FieldPattern",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "digits",
+          "typeCode": "FieldDigits",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currency",
+          "typeCode": "FieldCurrency",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currencyPath",
+          "typeCode": "FieldCurrencyPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "style",
+          "typeCode": "FieldStyle",
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["SHORT", "MEDIUM", "LONG"]
+        },
+        {
+          "name": "seconds",
+          "typeCode": "FieldSeconds",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "yesWord",
+          "typeCode": "FieldYesWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "noWord",
+          "typeCode": "FieldNoWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "checkMark",
+          "typeCode": "FieldCheckMark",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Field",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Field"
+        },
+        {
+          "code": "FieldPath",
+          "parent": "Field",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "FieldFormat",
+          "parent": "Field",
+          "fieldName": "format",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.Format"
+        },
+        {
+          "code": "FieldPattern",
+          "parent": "Field",
+          "fieldName": "pattern",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "FieldDigits",
+          "parent": "Field",
+          "fieldName": "digits",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "FieldCurrency",
+          "parent": "Field",
+          "fieldName": "currency",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "FieldCurrencyPath",
+          "parent": "Field",
+          "fieldName": "currencyPath",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "FieldStyle",
+          "parent": "Field",
+          "fieldName": "style",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle"
+        },
+        {
+          "code": "FieldSeconds",
+          "parent": "Field",
+          "fieldName": "seconds",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "FieldYesWord",
+          "parent": "Field",
+          "fieldName": "yesWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "FieldNoWord",
+          "parent": "Field",
+          "fieldName": "noWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "FieldCheckMark",
+          "parent": "Field",
+          "fieldName": "checkMark",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        }
+      ]
+    },
+    {
+      "code": "Literal",
+      "class": "sciens.cyrodracs.renderer.Literal",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "value",
+          "typeCode": "LiteralValue",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Literal",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Literal"
+        },
+        {
+          "code": "LiteralValue",
+          "parent": "Literal",
+          "fieldName": "value",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "Range",
+      "class": "sciens.cyrodracs.renderer.Range",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "path",
+          "typeCode": "RangePath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "format",
+          "typeCode": "RangeFormat",
+          "javaType": "sciens.cyrodracs.renderer.format.Format",
+          "multiValued": false,
+          "default": "asIs",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["asIs", "number", "decimal", "money", "year", "date", "time", "dateTime", "enumText", "yesNo"]
+        },
+        {
+          "name": "pattern",
+          "typeCode": "RangePattern",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "digits",
+          "typeCode": "RangeDigits",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currency",
+          "typeCode": "RangeCurrency",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currencyPath",
+          "typeCode": "RangeCurrencyPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "style",
+          "typeCode": "RangeStyle",
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["SHORT", "MEDIUM", "LONG"]
+        },
+        {
+          "name": "seconds",
+          "typeCode": "RangeSeconds",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "yesWord",
+          "typeCode": "RangeYesWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "noWord",
+          "typeCode": "RangeNoWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "checkMark",
+          "typeCode": "RangeCheckMark",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "toPath",
+          "typeCode": "RangeToPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "separator",
+          "typeCode": "RangeSeparator",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": "–",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "openEndWord",
+          "typeCode": "RangeOpenEndWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Range",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Range"
+        },
+        {
+          "code": "RangePath",
+          "parent": "Range",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeFormat",
+          "parent": "Range",
+          "fieldName": "format",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.Format"
+        },
+        {
+          "code": "RangePattern",
+          "parent": "Range",
+          "fieldName": "pattern",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeDigits",
+          "parent": "Range",
+          "fieldName": "digits",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "RangeCurrency",
+          "parent": "Range",
+          "fieldName": "currency",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeCurrencyPath",
+          "parent": "Range",
+          "fieldName": "currencyPath",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeStyle",
+          "parent": "Range",
+          "fieldName": "style",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle"
+        },
+        {
+          "code": "RangeSeconds",
+          "parent": "Range",
+          "fieldName": "seconds",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "RangeYesWord",
+          "parent": "Range",
+          "fieldName": "yesWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeNoWord",
+          "parent": "Range",
+          "fieldName": "noWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeCheckMark",
+          "parent": "Range",
+          "fieldName": "checkMark",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "RangeToPath",
+          "parent": "Range",
+          "fieldName": "toPath",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeSeparator",
+          "parent": "Range",
+          "fieldName": "separator",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RangeOpenEndWord",
+          "parent": "Range",
+          "fieldName": "openEndWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "OptionalGroup",
+      "class": "sciens.cyrodracs.renderer.OptionalGroup",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "OptionalGroup",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.OptionalGroup"
+        }
+      ]
+    },
+    {
+      "code": "VisibilityRule",
+      "class": "sciens.cyrodracs.appconfig.VisibilityRule",
+      "legacyPlace": {
+        "parent": "DataFormElement",
+        "fieldName": "visibilityRule",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "expressionRef",
+          "typeCode": "VisibilityExpressionRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "path",
+          "typeCode": "VisibilityRulePath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "negate",
+          "typeCode": "VisibilityRuleNegate",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "VisibilityRule",
+          "parent": "DataFormElement",
+          "fieldName": "visibilityRule",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.VisibilityRule"
+        },
+        {
+          "code": "VisibilityExpressionRef",
+          "parent": "VisibilityRule",
+          "fieldName": "expressionRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "VisibilityRulePath",
+          "parent": "VisibilityRule",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "VisibilityRuleNegate",
+          "parent": "VisibilityRule",
+          "fieldName": "negate",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
         }
       ]
     }

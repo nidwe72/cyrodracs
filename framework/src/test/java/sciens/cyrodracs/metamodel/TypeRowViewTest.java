@@ -2,8 +2,12 @@ package sciens.cyrodracs.metamodel;
 
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -31,7 +35,33 @@ class TypeRowViewTest {
 
     @Test
     void thePilotsRowsAreTheOldRows() {
-        assertEquals(PILOT_ROWS, TypeRowView.lines(MetamodelConfiguration.frameworkRegistry()));
+        assertEquals(PILOT_ROWS, TypeRowView.lines(MetamodelConfiguration.frameworkRegistry()).subList(0, PILOT_ROWS.size()));
+    }
+
+    /**
+     * Descriptors = rows of the migration (renderables.md phase 1a-0, P57 A):
+     * the type rows V0069 writes are exactly the rows of the kinds registered
+     * after the pilot, in the same order. The script is the copy the
+     * databases get; a kind changed without a new script fails here.
+     */
+    @Test
+    void theRowsOfV0069AreTheRendererKindsRows() throws Exception {
+        Path script = Path.of("src/main/resources/db/migrations/V0069__renderer_types_and_position.py");
+        String text = Files.readString(script);
+        String rows = text.substring(text.indexOf("ROWS = ["), text.indexOf("]\n", text.indexOf("ROWS = [")));
+        Matcher m = Pattern.compile("\\(\\s*'([^']*)',\\s*(None|'[^']*'),\\s*(None|'[^']*'),\\s*(\\d),\\s*(\\d),\\s*'([^']*)'\\)")
+                .matcher(rows);
+        List<String> fromScript = new ArrayList<>();
+        while (m.find()) {
+            fromScript.add(String.join("|", m.group(1), unquote(m.group(2)), unquote(m.group(3)), m.group(4),
+                    m.group(5), m.group(6)));
+        }
+        List<String> all = TypeRowView.lines(MetamodelConfiguration.frameworkRegistry());
+        assertEquals(all.subList(PILOT_ROWS.size(), all.size()), fromScript);
+    }
+
+    private static String unquote(String s) {
+        return s.equals("None") ? "-" : s.substring(1, s.length() - 1);
     }
 
     @ConfigKind("Box")

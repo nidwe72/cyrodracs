@@ -125,7 +125,7 @@ public final class MetamodelRegistry {
                 if (f.getType() != List.class) {
                     throw new MetamodelException(where(c, f) + ": @ConfigChildren needs a List field");
                 }
-                RelationDescriptor r = relation(c, f, true, a.allowed(), a.typeCode(), a.propertyPrefix(),
+                RelationDescriptor r = relation(c, f, true, a.ordered(), a.allowed(), a.typeCode(), a.propertyPrefix(),
                         listElementType(c, f), codeOfClass);
                 if (r != null) relations.add(r);
             } else {
@@ -133,7 +133,7 @@ public final class MetamodelRegistry {
                 if (f.getType() == List.class) {
                     throw new MetamodelException(where(c, f) + ": @ConfigChild is for a single child; use @ConfigChildren on a List");
                 }
-                RelationDescriptor r = relation(c, f, false, a.allowed(), a.typeCode(), a.propertyPrefix(),
+                RelationDescriptor r = relation(c, f, false, false, a.allowed(), a.typeCode(), a.propertyPrefix(),
                         f.getType(), codeOfClass);
                 if (r != null) relations.add(r);
             }
@@ -185,7 +185,7 @@ public final class MetamodelRegistry {
      * kinds, renderables.md step 1a). A concrete class that is not registered
      * is refused.
      */
-    private static RelationDescriptor relation(Class<?> c, Field f, boolean multiple, Class<?>[] allowed,
+    private static RelationDescriptor relation(Class<?> c, Field f, boolean multiple, boolean ordered, Class<?>[] allowed,
                                                String typeCode, String propertyPrefix, Class<?> fieldType,
                                                Map<Class<?>, String> codeOfClass) {
         List<Class<?>> wanted = allowed.length == 0 ? List.of(fieldType) : Arrays.asList(allowed);
@@ -216,7 +216,7 @@ public final class MetamodelRegistry {
         if (prefix != null && legacyCode == null) {
             throw new MetamodelException(where(c, f) + ": propertyPrefix needs a legacy typeCode");
         }
-        return new RelationDescriptor(f.getName(), multiple, kinds, legacyCode, prefix, f);
+        return new RelationDescriptor(f.getName(), multiple, kinds, legacyCode, prefix, ordered, f);
     }
 
     /** Without a legacy type code, a child kind is placed by its code: only one relation may allow it. */

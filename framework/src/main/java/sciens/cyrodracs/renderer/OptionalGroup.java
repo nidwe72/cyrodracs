@@ -25,7 +25,7 @@ import java.util.List;
 @ConfigKind(value = "OptionalGroup", fieldName = "children", collection = true)
 public class OptionalGroup extends AbstractPiece implements IInlinePiece {
 
-    @ConfigChildren(allowed = IInlinePiece.class)
+    @ConfigChildren(allowed = IInlinePiece.class, ordered = true)
     private List<IInlinePiece> children = new ArrayList<>();
 
     public List<IInlinePiece> getChildren() { return children; }

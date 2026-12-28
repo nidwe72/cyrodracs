@@ -264,7 +264,7 @@ class RenderServiceTest {
         rows.add(337, rows.add(336, noCountry, "Text", "no"), "TextWords", "no country");
         rows.add(339, rows.add(338, noCountry, "Literal", "lit6"), "LiteralValue", ")");
 
-        LoadedTree<EntityRenderer> loaded = new ConfigTreeLoader(MetamodelConfiguration.rendererRegistry(),
+        LoadedTree<EntityRenderer> loaded = new ConfigTreeLoader(MetamodelConfiguration.frameworkRegistry(),
                 MemoryRows.VALUE_SETS).load(EntityRenderer.class, rows.get(r), rows);
         assertEquals(List.of(), loaded.issues());
         Rec address = new Rec();

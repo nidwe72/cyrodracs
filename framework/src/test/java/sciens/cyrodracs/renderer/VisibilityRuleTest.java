@@ -21,7 +21,7 @@ import static sciens.cyrodracs.renderer.RendererKindsTest.*;
 /** The shared VisibilityRule as a kind with the path form (renderables.md RN3.1–RN3.3; phase 1a-2). */
 class VisibilityRuleTest {
 
-    private final MetamodelRegistry registry = MetamodelConfiguration.rendererRegistry();
+    private final MetamodelRegistry registry = MetamodelConfiguration.frameworkRegistry();
     private final ConfigTreeLoader loader = new ConfigTreeLoader(registry, MemoryRows.VALUE_SETS);
     private final MemoryRows rows = new MemoryRows();
 
@@ -42,8 +42,8 @@ class VisibilityRuleTest {
             assertEquals(List.of("VisibilityRule"),
                     registry.kind(piece).orElseThrow().relation("visibilityRule").orElseThrow().allowedKinds(), piece);
         }
-        assertTrue(MetamodelConfiguration.frameworkRegistry().kind("VisibilityRule").isEmpty(),
-                "not in production before phase 1a-0");
+        assertTrue(MetamodelConfiguration.frameworkRegistry().kind("VisibilityRule").isPresent(),
+                "in production since phase 1a-0");
     }
 
     // ---- loading ----

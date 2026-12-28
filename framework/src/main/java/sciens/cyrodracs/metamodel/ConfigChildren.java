@@ -33,4 +33,13 @@ public @interface ConfigChildren {
      * {@link #typeCode()}.
      */
     String propertyPrefix() default "";
+
+    /**
+     * The relation's order is stored: every child row needs a {@code position}
+     * (metamodel.md MM4, parley P67 A). A child row without one is reported by
+     * the loader ({@code MISSING_POSITION}, a hand-written script that forgot
+     * it); it still loads, behind the positioned ones. Legacy relations whose
+     * rows predate the column (sort fields) leave it false.
+     */
+    boolean ordered() default false;
 }

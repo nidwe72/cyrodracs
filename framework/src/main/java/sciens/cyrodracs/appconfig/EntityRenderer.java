@@ -18,11 +18,9 @@ import java.util.List;
  * MM2, parley P68 A) until AppConfig is annotated.
  *
  * <p>The root {@link IRenderer} of renderables.md (RN1): its ordered relation
- * {@code children} allows every registered {@link IPiece} kind (RN5). While no
- * piece kind is registered (the production registry until phase 1a-0 brings
- * their type rows), the registry leaves the relation out of the descriptor
- * (metamodel.md MM3), so descriptors and type rows stay those of step 0. Not
- * part of the GraphQL type yet (trees travel as JSON, MM8).
+ * {@code children} allows every registered {@link IPiece} kind (RN5); its
+ * rows carry a position (MM4, since phase 1a-0). Not part of the GraphQL type
+ * yet (trees travel as JSON, MM8).
  */
 @ConfigKind(value = "EntityRenderer", legacyParent = "AppConfig", fieldName = "entityRenderers", collection = true)
 public class EntityRenderer implements Coded, IRenderer {
@@ -40,7 +38,7 @@ public class EntityRenderer implements Coded, IRenderer {
     @ConfigChildren(typeCode = "EntityRendererSortField", propertyPrefix = "EntityRendererSortField")
     private List<SortField> sortFields = new ArrayList<>();
     @GraphQLInternal
-    @ConfigChildren(allowed = IPiece.class)
+    @ConfigChildren(allowed = IPiece.class, ordered = true)
     private List<IPiece> children = new ArrayList<>();
 
     public Long getId() { return id; }

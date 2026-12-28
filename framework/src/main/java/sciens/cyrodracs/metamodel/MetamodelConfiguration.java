@@ -23,25 +23,25 @@ import java.util.List;
 @Configuration(proxyBeanMethods = false)
 public class MetamodelConfiguration {
 
-    /** The configured kinds, listed by hand until scanning (MM11): the pilot (MM9). */
-    public static final List<Class<?>> FRAMEWORK_KINDS = List.of(EntityRenderer.class, SortField.class);
-
     /**
      * The renderer kinds of renderables.md step 1a and the shared
-     * {@link VisibilityRule} (RN3.1), not registered in production yet: they
-     * join {@link #FRAMEWORK_KINDS} in phase 1a-0 together with the V script of
-     * their type rows (the rule's path form needs two new ones), since the seeder's check (MM7) would report
-     * every kind without type rows at each start. Until then only tests use
-     * them, through {@link #rendererRegistry()}.
+     * {@link VisibilityRule} (RN3.1). Registered in production since phase
+     * 1a-0, together with the V script of their type rows (V0069) and the
+     * {@code position} column.
      */
     public static final List<Class<?>> RENDERER_KINDS = List.of(
             Text.class, Field.class, Literal.class, Range.class, OptionalGroup.class, VisibilityRule.class);
 
-    /** The framework kinds plus {@link #RENDERER_KINDS}: the registry of step 1a, for tests until phase 1a-0. */
-    public static MetamodelRegistry rendererRegistry() {
-        List<Class<?>> kinds = new ArrayList<>(FRAMEWORK_KINDS);
+    /**
+     * The configured kinds, listed by hand until scanning (MM11): the pilot
+     * (MM9) and, since phase 1a-0, {@link #RENDERER_KINDS}.
+     */
+    public static final List<Class<?>> FRAMEWORK_KINDS = frameworkKinds();
+
+    private static List<Class<?>> frameworkKinds() {
+        List<Class<?>> kinds = new ArrayList<>(List.of(EntityRenderer.class, SortField.class));
         kinds.addAll(RENDERER_KINDS);
-        return MetamodelRegistry.of(kinds);
+        return List.copyOf(kinds);
     }
 
     /** The registry of {@link #FRAMEWORK_KINDS}; also for unit tests that build services by hand. */

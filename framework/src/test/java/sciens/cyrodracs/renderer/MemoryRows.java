@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Configuration rows in memory, in insertion order, for loader tests of the renderer kinds. */
+/** Configuration rows in memory, in insertion order (each row gets the next position among its siblings), for loader tests of the renderer kinds. */
 final class MemoryRows implements ConfigRows {
 
     /** The value set of {@code EntityRenderer.entityType} for tests: ADDRESS and EVENT. */
@@ -41,7 +41,11 @@ final class MemoryRows implements ConfigRows {
         row.setType(type);
         row.setCode(code);
         row.setEnumValue(enumValue);
-        if (parent != null) row.setParentObject(byId.get(parent));
+        if (parent != null) {
+            row.setParentObject(byId.get(parent));
+            // the next place among the siblings, as written since V0069 (MM4)
+            row.setPosition((int) byId.values().stream().filter(r -> parent.equals(r.getParentObjectId())).count() + 1);
+        }
         byId.put(id, row);
         return id;
     }

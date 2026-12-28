@@ -31,8 +31,8 @@ import java.util.List;
  * </ul>
  *
  * Every issue is a warning on the piece's row and names the renderer and the
- * piece by their codes. Not yet called by the configuration check: the kinds
- * join the production registry with their type rows (phase 1a-0).
+ * piece by their codes. Called by {@code ConfigIntegrityChecker} for every
+ * renderer since phase 1a-0.
  */
 public final class RendererChecks {
 

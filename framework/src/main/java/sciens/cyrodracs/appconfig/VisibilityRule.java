@@ -20,11 +20,12 @@ import sciens.cyrodracs.renderer.PathValues;
  * <p>An annotated kind of the metamodel (metamodel.md MM2) with its old codes.
  * Its type row keeps its legacy place under {@code DataFormElement} until step
  * 3 (P68 A, P69 A), while renderer pieces allow it as their child
- * {@code visibilityRule}. Not in the production registry yet (it joins with
- * the renderer kinds and the type rows of the path form in phase 1a-0): form
- * elements are still read by the hand-written {@code AppConfigTreeBuilder},
- * which reads the expression form only. The path form is not part of the
- * GraphQL type yet.
+ * {@code visibilityRule}. In the production registry since phase 1a-0 (type
+ * rows of the path form: V0069). Form elements are still read by the
+ * hand-written {@code AppConfigTreeBuilder}; forms evaluate the expression
+ * form only, and the checker refuses the path form on a form element until
+ * step 3 ({@code VISIBILITY_PATH_ON_FORM}, renderables.md RN3.4, P7 A). The
+ * path form is not part of the GraphQL type yet.
  */
 @ConfigKind(value = "VisibilityRule", legacyParent = "DataFormElement", fieldName = "visibilityRule")
 public class VisibilityRule implements Coded {

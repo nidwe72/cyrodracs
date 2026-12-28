@@ -80,12 +80,17 @@ public class AppConfigTreeBuilder {
      * Builds the configuration tree from the stored rows, leniently: an
      * unknown enum value, a row without type, a duplicate code or a broken
      * reference is skipped and reported as a {@link ConfigIssue} instead of
-     * failing (bug-fix plan B1). Rows are read in id order, the order of
-     * creation, which is the official order of elements, columns and views.
+     * failing (bug-fix plan B1). Siblings are read in their stored order,
+     * for every type: by {@code position}, NULL last, then by id, the order
+     * of creation (metamodel.md MM4, parley P67 A; the column since V0069).
+     * Rows a script writes without a position so keep their place behind the
+     * positioned ones; that is the official order of elements, columns,
+     * views and renderer pieces.
      */
     @Transactional(readOnly = true)
     public BuildResult build() {
-        List<AppConfigObjectEntity> all = objectRepo.findAll(Sort.by("id"));
+        List<AppConfigObjectEntity> all = new ArrayList<>(objectRepo.findAll(Sort.by("id")));
+        all.sort(AppConfigObjectEntity.SIBLING_ORDER);
         BuildContext ctx = new BuildContext(entityTypes, all.stream()
                 .filter(o -> o.getParentObjectId() != null)
                 .collect(Collectors.groupingBy(AppConfigObjectEntity::getParentObjectId,
@@ -486,6 +491,15 @@ public class AppConfigTreeBuilder {
             if ("VisibilityExpressionRef".equals(childTypeCode)) {
                 rule.setExpressionRef(child.getCode());
                 rule.setExpressionRefNodeId(child.getId());
+            } else if ("VisibilityRulePath".equals(childTypeCode)) {
+                // the path form is read only so the checker can refuse it on a
+                // form element (renderables.md RN3.4, P7 A); forms evaluate the
+                // expression form only until step 3
+                rule.setPath(child.getCode());
+                rule.setPathNodeId(child.getId());
+            } else if ("VisibilityRuleNegate".equals(childTypeCode)) {
+                rule.setNegate(Boolean.parseBoolean(child.getCode() == null ? null : child.getCode().strip()));
+                rule.setNegateNodeId(child.getId());
             }
         }
         return rule;

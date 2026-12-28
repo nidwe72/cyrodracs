@@ -173,7 +173,7 @@ class AppConfigTreeBuilderTest {
             }
         };
         AppConfigObjectEntity ruleRow = r.rows.stream().filter(x -> x.getId() == 5L).findFirst().orElseThrow();
-        LoadedTree<VisibilityRule> loaded = new ConfigTreeLoader(MetamodelConfiguration.rendererRegistry(),
+        LoadedTree<VisibilityRule> loaded = new ConfigTreeLoader(MetamodelConfiguration.frameworkRegistry(),
                 Map.of("entityType", new ValueSet() {
                     @Override public boolean contains(String value) { return false; }
                     @Override public String issueCode() { return "UNKNOWN_ENTITY_TYPE"; }
@@ -327,6 +327,45 @@ class AppConfigTreeBuilderTest {
         EntityRenderer renderer = result.config().getEntityRenderers().get("nullEnum");
         assertNull(renderer.getEntityTypeNodeId());
         assertNull(renderer.getSortFields().get(0).getDirectionNodeId());
+    }
+
+    /** Siblings by position, NULL last, then id, for every type (metamodel.md MM4, P67 A; phase 1a-0). */
+    @Test
+    void siblingsAreReadByPositionWithNullLastThenById() {
+        AppConfigObjectEntity root = objectEntity(1L, appConfigType, "default", null);
+        AppConfigObjectEntity form = objectEntity(2L, dataFormType, "f", root);
+        AppConfigObjectEntity a = objectEntity(3L, dataFormElementType, "a", form);
+        AppConfigObjectEntity b = objectEntity(4L, dataFormElementType, "b", form);
+        AppConfigObjectEntity c = objectEntity(5L, dataFormElementType, "c", form);
+        AppConfigObjectEntity d = objectEntity(6L, dataFormElementType, "d", form);
+        b.setPosition(1);
+        a.setPosition(2);
+        // c and d: written by a script without a position, behind the positioned ones in id order
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(List.of(root, form, a, b, c, d));
+
+        AppConfig config = builder.buildTree();
+
+        assertEquals(List.of("b", "a", "c", "d"), new ArrayList<>(config.getDataForms().get("f").getElements().keySet()));
+    }
+
+    /** The path form on a form element is read, so the checker can refuse it (renderables.md RN3.4, P7 A). */
+    @Test
+    void thePathFormOfAFormElementsRuleIsRead() {
+        Rows rows = new Rows();
+        rows.add(1, null, "AppConfig", "default", null);
+        rows.add(2, 1L, "DataForm", "f", null);
+        rows.add(3, 2L, "DataFormElement", "name", null);
+        rows.add(4, 3L, "VisibilityRule", "rule", null);
+        rows.add(5, 4L, "VisibilityRulePath", "company", null);
+        rows.add(6, 4L, "VisibilityRuleNegate", "true", null);
+        when(objectRepo.findAll(any(Sort.class))).thenReturn(rows.rows);
+
+        VisibilityRule rule = builder.buildTree().getDataForms().get("f").getElements().get("name").getVisibilityRule();
+
+        assertEquals("company", rule.getPath());
+        assertEquals(5L, rule.getPathNodeId());
+        assertEquals(Boolean.TRUE, rule.getNegate());
+        assertNull(rule.getExpressionRef());
     }
 
     /** Rows in memory, in id order, as the repository returns them. */

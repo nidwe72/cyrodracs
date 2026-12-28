@@ -14,6 +14,7 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 import sciens.cyrodracs.expression.ExpressionResolver;
 import sciens.cyrodracs.metamodel.MetamodelRegistry;
+import sciens.cyrodracs.renderer.RendererChecks;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -33,7 +34,10 @@ import java.util.stream.Collectors;
  * the prefix {@code cyConfig_} of the editor's coded forms (RESERVED_PREFIX),
  * display elements made editable (DISPLAY_EDITABLE) and tones on other
  * elements (TONE_WITHOUT_DISPLAY), type rows of annotated kinds that differ
- * from their descriptors (TYPE_ROW_MISMATCH, metamodel.md MM7).
+ * from their descriptors (TYPE_ROW_MISMATCH, metamodel.md MM7), the
+ * renderer trees ({@link RendererChecks}: GROUP_WITHOUT_VALUE, INVALID_PATTERN,
+ * UNKNOWN_FORMAT, VISIBILITY_*) and the path form of a visibility rule on a
+ * form element (VISIBILITY_PATH_ON_FORM, renderables.md RN3.4, P7 A).
  */
 @Service
 public class ConfigIntegrityChecker {
@@ -171,6 +175,13 @@ public class ConfigIntegrityChecker {
                 String where = "Form '" + form.getCode() + "', element '" + el.getCode() + "'";
                 ref(issues, el.getId(), where, "entity provider", el.getEntityProviderRef(), config.getEntityProviders());
                 ref(issues, el.getId(), where, "entity renderer", el.getEntityRendererRef(), config.getEntityRenderers());
+                if (el.getVisibilityRule() != null && el.getVisibilityRule().getPath() != null) {
+                    // renderables.md RN3.4, P7 A: forms keep their expression rules until step 3
+                    issues.add(ConfigIssue.warning("VISIBILITY_PATH_ON_FORM", el.getVisibilityRule().getPathNodeId(),
+                            where + ": the visibility rule '" + el.getVisibilityRule().getCode() + "' uses the path form ('"
+                                    + el.getVisibilityRule().getPath() + "'); form elements take only the expression"
+                                    + " form until step 3, the path is ignored"));
+                }
                 if (el.getVisibilityRule() != null) {
                     ref(issues, el.getId(), where, "visibility expression",
                             el.getVisibilityRule().getExpressionRef(), config.getExpressions());
@@ -244,6 +255,10 @@ public class ConfigIntegrityChecker {
             }
         }
         checkViews(issues, config.getViewTree().values(), config);
+        // renderer trees (renderables.md RN2.3, RN2.7, RN3; since phase 1a-0)
+        for (EntityRenderer renderer : config.getEntityRenderers().values()) {
+            issues.addAll(RendererChecks.check(renderer));
+        }
     }
 
     private void checkFilter(List<ConfigIssue> issues, String where, FilterNode node, Class<?> entity,
