@@ -30,7 +30,11 @@ import java.util.regex.Pattern;
  *       (from step 1b) ends the run: a display leaf (Badge, Chip, StatusDot,
  *       phase 1b-1) becomes a filled node with its tone and its words as one
  *       run; it is not drawn when its words are empty (RN2.8). A block that
- *       is not drawn leaves no trace.</li>
+ *       is not drawn leaves no trace. A Box (phase 1b-2) is a block with its
+ *       own runs and its layout's settings ({@code layout}); Stretch and
+ *       Spacing are spacer blocks; a block's {@link LayoutHints} travel as
+ *       its value {@code hints}. The root carries its layout too (the
+ *       default HBoxLayout when none is stored).</li>
  *   <li>A piece whose visibility rule (path form, RN3.1, RN3.2) does not hold
  *       is left out. Only the path form takes effect in step 1a; a rule
  *       without a path (no way, the expression form, both ways) is not
@@ -41,8 +45,8 @@ import java.util.regex.Pattern;
  *       placeholder with words; a nested group: shown with a value). A group
  *       without value pieces is decided by its own rule alone.</li>
  *   <li>Context (RN4): {@link RenderContext#CELL} keeps one line (line breaks
- *       in a run become one blank); {@link RenderContext#PLAIN} keeps the text
- *       as the pieces give it.</li>
+ *       in a run become one blank); {@link RenderContext#PLAIN} and
+ *       {@link RenderContext#PAGE} keep the text as the pieces give it.</li>
  * </ul>
  *
  * Not used by any place yet (RN11: every place keeps its template until the
@@ -78,7 +82,9 @@ public final class RenderService {
         RenderContext ctx = context == null ? RenderContext.PLAIN : context;
         Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale));
         List<Object> children = pass.children(renderer.getChildren());
-        Filled filled = new Filled("EntityRenderer", renderer.getCode(), null, children);
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("layout", renderer.layoutOrDefault().toJson());
+        Filled filled = new Filled("EntityRenderer", renderer.getCode(), values, children);
         return new RenderResult(filled.plain(), filled, ctx);
     }
 
@@ -154,10 +160,36 @@ public final class RenderService {
                 if (words.isEmpty()) return null;
                 Map<String, Object> values = new LinkedHashMap<>();
                 values.put("tone", display.toneOrNeutral().name());
+                hints(piece, values);
                 return new Filled(kindOf(piece), piece.getCode(), values, List.of(words),
                         display.getInPlain() != InPlain.leftOut);
             }
+            if (piece instanceof Box box) {
+                List<Object> children = children(box.getChildren());
+                // a Box that holds nothing but spacers draws nothing (decided while building 1b-2)
+                if (children.stream().allMatch(Filled::isSpacer)) return null;
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("layout", box.layoutOrDefault().toJson());
+                hints(piece, values);
+                return new Filled(kindOf(piece), piece.getCode(), values, children);
+            }
+            if (piece instanceof Stretch) {
+                Map<String, Object> values = new LinkedHashMap<>();
+                hints(piece, values);
+                return new Filled(kindOf(piece), piece.getCode(), values, List.of());
+            }
+            if (piece instanceof Spacing spacing) {
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("size", (spacing.getSize() == null ? SpacingSize.medium : spacing.getSize()).name());
+                hints(piece, values);
+                return new Filled(kindOf(piece), piece.getCode(), values, List.of());
+            }
             throw unknown(piece);
+        }
+
+        /** A block's hints for its parent's layout, as the value {@code hints} (RN4, RN8); none: nothing sent. */
+        private void hints(IPiece piece, Map<String, Object> values) {
+            if (piece instanceof AbstractPiece a && a.getHints() != null) values.put("hints", LayoutHints.toJson(a.getHints()));
         }
 
         /** The words of a display leaf: its path's value formatted, else its fixed words with their placeholders (RN2.2). */

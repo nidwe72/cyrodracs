@@ -6,13 +6,19 @@ import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.renderer.Badge;
+import sciens.cyrodracs.renderer.Box;
 import sciens.cyrodracs.renderer.Chip;
 import sciens.cyrodracs.renderer.Field;
+import sciens.cyrodracs.renderer.HBoxLayout;
+import sciens.cyrodracs.renderer.LayoutHints;
 import sciens.cyrodracs.renderer.Literal;
 import sciens.cyrodracs.renderer.OptionalGroup;
 import sciens.cyrodracs.renderer.Range;
+import sciens.cyrodracs.renderer.Spacing;
 import sciens.cyrodracs.renderer.StatusDot;
+import sciens.cyrodracs.renderer.Stretch;
 import sciens.cyrodracs.renderer.Text;
+import sciens.cyrodracs.renderer.VBoxLayout;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,15 +42,17 @@ public class MetamodelConfiguration {
             Text.class, Field.class, Literal.class, Range.class, OptionalGroup.class, VisibilityRule.class);
 
     /**
-     * The renderer kinds of renderables.md step 1b built so far (phase 1b-1:
-     * the display leaves Badge, Chip, StatusDot). <b>Not</b> in
+     * The renderer kinds of renderables.md step 1b built so far: the display
+     * leaves Badge, Chip, StatusDot (phase 1b-1); Box with HBoxLayout and
+     * VBoxLayout, LayoutHints, Stretch and Spacing (phase 1b-2). <b>Not</b> in
      * {@link #FRAMEWORK_KINDS}: they join it together with the V script of
      * their type rows (phase 1b-8 or a script of their own), so production
      * descriptors, {@code descriptors.json}, the type rows and the GraphQL
      * schema stay unchanged until then. Tests and previews use
      * {@link #withStep1bKinds()}.
      */
-    public static final List<Class<?>> STEP_1B_KINDS = List.of(Badge.class, Chip.class, StatusDot.class);
+    public static final List<Class<?>> STEP_1B_KINDS = List.of(Badge.class, Chip.class, StatusDot.class,
+            Box.class, HBoxLayout.class, VBoxLayout.class, LayoutHints.class, Stretch.class, Spacing.class);
 
     /**
      * The configured kinds, listed by hand until scanning (MM11): the pilot

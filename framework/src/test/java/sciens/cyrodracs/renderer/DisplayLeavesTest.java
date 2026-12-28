@@ -155,10 +155,11 @@ class DisplayLeavesTest {
 
         RenderResult freeEvent = render(r, event("Jazz Nights", 2026, null), RenderContext.CELL);
         assertEquals("Jazz Nights · 2026 · free", freeEvent.plain());
-        assertEquals(Map.of("v", 1, "kind", "EntityRenderer", "code", "eventCaption", "children",
+        assertEquals(Map.of("v", 1, "kind", "EntityRenderer", "code", "eventCaption",
+                        "layout", new HBoxLayout().toJson(), "children",
                         List.of("Jazz Nights · 2026", Map.of("kind", "Badge", "code", "free", "tone", "SUCCESS",
                                 "children", List.of("free")))),
-                freeEvent.toTransportJson().get("filled"), "the shape of the 1a-3 example");
+                freeEvent.toTransportJson().get("filled"), "the shape of the 1a-3 example, plus the root's layout (1b-2)");
         Map<?, ?> badgeJson = (Map<?, ?>) ((List<?>) freeEvent.filled().toJson().get("children")).get(1);
         assertEquals(List.of("kind", "code", "tone", "children"), List.copyOf(badgeJson.keySet()));
     }

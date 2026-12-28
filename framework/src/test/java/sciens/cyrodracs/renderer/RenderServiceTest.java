@@ -210,8 +210,11 @@ class RenderServiceTest {
         r.setCode("eventCaption");
         RenderResult result = service.render(r, event("Jazz Nights", 2026, null, null), RenderContext.CELL, GB);
         assertEquals(Map.of("v", 1, "kind", "EntityRenderer", "code", "eventCaption",
-                "children", List.of("Jazz Nights · 2026")), result.filled().toJson());
-        assertEquals(List.of("v", "kind", "code", "children"), List.copyOf(result.filled().toJson().keySet()));
+                "layout", Map.of("kind", "HBoxLayout", "spacing", "small", "margins", "none", "alignment", "center",
+                        "wrap", false),
+                "children", List.of("Jazz Nights · 2026")), result.filled().toJson(),
+                "since 1b-2 the root carries its layout, the default HBoxLayout without a stored node");
+        assertEquals(List.of("v", "kind", "code", "layout", "children"), List.copyOf(result.filled().toJson().keySet()));
         assertTrue(result.filled().isOnlyText());
         assertNull(result.filledForTransport(), "only text: no tree travels (R16 B)");
         assertEquals(Map.of("plain", "Jazz Nights · 2026"), result.toTransportJson());

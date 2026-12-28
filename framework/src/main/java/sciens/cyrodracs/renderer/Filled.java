@@ -27,6 +27,9 @@ import java.util.Objects;
  */
 public final class Filled {
 
+    /** The spacer kinds (RN2.3): they give nothing in plain text and do not make a tree "more than text" (RN8). */
+    public static final java.util.Set<String> SPACER_KINDS = java.util.Set.of("Stretch", "Spacing");
+
     /** The version of the JSON shape (RN8, P6 A). */
     public static final int VERSION = 1;
     /** The visible separator between a text run and a block in the plain string (RN7.2). */
@@ -77,11 +80,18 @@ public final class Filled {
     public List<Object> getChildren() { return children; }
 
     /**
-     * True when the node holds one text run at most and no block: then only
-     * the plain string travels (RN8, R16 B), and the browser draws it.
+     * True when the node holds one text run at most and no block but spacers
+     * (Stretch, Spacing): then only the plain string travels (RN8, R16 B),
+     * and the browser draws it.
      */
     public boolean isOnlyText() {
-        return children.size() <= 1 && children.stream().allMatch(c -> c instanceof String);
+        return children.stream().filter(c -> c instanceof String).count() <= 1
+                && children.stream().allMatch(c -> c instanceof String || isSpacer(c));
+    }
+
+    /** True for a filled Stretch or Spacing (RN2.3). */
+    public static boolean isSpacer(Object child) {
+        return child instanceof Filled f && SPACER_KINDS.contains(f.kind);
     }
 
     /** False when the node gives nothing in the plain string (RN7.2: a display leaf "left out"). */

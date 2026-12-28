@@ -1,9 +1,12 @@
 package sciens.cyrodracs.appconfig;
 
 import sciens.cyrodracs.graphql.GraphQLInternal;
+import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.metamodel.ConfigProperty;
+import sciens.cyrodracs.renderer.HBoxLayout;
+import sciens.cyrodracs.renderer.ILayout;
 import sciens.cyrodracs.renderer.IPiece;
 import sciens.cyrodracs.renderer.IRenderer;
 
@@ -38,6 +41,9 @@ public class EntityRenderer implements Coded, IRenderer {
     @ConfigChildren(typeCode = "EntityRendererSortField", propertyPrefix = "EntityRendererSortField")
     private List<SortField> sortFields = new ArrayList<>();
     @GraphQLInternal
+    @ConfigChild(allowed = ILayout.class)
+    private ILayout layout;
+    @GraphQLInternal
     @ConfigChildren(allowed = IPiece.class, ordered = true)
     private List<IPiece> children = new ArrayList<>();
 
@@ -66,6 +72,17 @@ public class EntityRenderer implements Coded, IRenderer {
 
     public List<SortField> getSortFields() { return sortFields; }
     public void setSortFields(List<SortField> sortFields) { this.sortFields = sortFields; }
+
+    /**
+     * The root's layout node (renderables.md RN1, RN4, RN14.2; phase 1b-2);
+     * null: the default HBoxLayout with default settings (no row stored). Left
+     * out of the descriptors while no layout kind is registered.
+     */
+    public ILayout getLayout() { return layout; }
+    public void setLayout(ILayout layout) { this.layout = layout; }
+
+    /** The layout to use: the stored one, else the default HBoxLayout. */
+    public ILayout layoutOrDefault() { return layout != null ? layout : new HBoxLayout(); }
 
     /** The pieces of the tree, in sibling order (renderables.md RN5). */
     public List<IPiece> getChildren() { return children; }

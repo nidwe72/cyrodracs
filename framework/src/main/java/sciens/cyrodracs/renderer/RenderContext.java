@@ -4,8 +4,8 @@ package sciens.cyrodracs.renderer;
  * Where a renderer is drawn (renderables.md RN4, parley P27 A, P40 A). Set by
  * the calling service: list and table cells ({@code GridDataService},
  * {@code ViewDataService}) render in {@link #CELL}; selects, titles and
- * breadcrumbs ({@code EntitySelectService}) in {@link #PLAIN}. Step 3 adds
- * {@code FORM}.
+ * breadcrumbs ({@code EntitySelectService}) in {@link #PLAIN}; cards and
+ * previews in {@link #PAGE}. Step 3 adds {@code FORM}.
  */
 public enum RenderContext {
     /**
@@ -15,5 +15,12 @@ public enum RenderContext {
      */
     CELL,
     /** A plain-text place (RN7.2): a select entry, a title, a breadcrumb; the text as the pieces give it. */
-    PLAIN
+    PLAIN,
+    /**
+     * A place with room (RN4, RN14.4; phase 1b-2, where a VBoxLayout is first
+     * drawn as configured): a card, a detail view, the renderer playground,
+     * the editor preview. The text as the pieces give it; the browser draws
+     * every layout as configured. Melting of Group and Alert comes in step 2.
+     */
+    PAGE
 }

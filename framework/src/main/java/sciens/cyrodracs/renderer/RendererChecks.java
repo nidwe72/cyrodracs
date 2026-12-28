@@ -8,7 +8,9 @@ import sciens.cyrodracs.renderer.format.Format;
 import java.text.DecimalFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The checker's rules for a loaded renderer tree (renderables.md RN2.3,
@@ -27,6 +29,14 @@ import java.util.List;
  *   <li>display leaves (RN2.2, phase 1b-1): {@code DISPLAY_NO_WORD} (neither
  *       words nor a path: never drawn), {@code DISPLAY_TWO_WORDS} (both; the
  *       path wins);</li>
+ *   <li>codes and boxes (RN5, RN14.2, phase 1b-2): {@code DUPLICATE_CODE} (a
+ *       code of a piece, layout or hints node taken twice in one renderer;
+ *       visibility rules are not counted), {@code HELPER_CODE} (a layout node
+ *       not coded {@code <owner>_layout}, a hints node not
+ *       {@code <child>_hints}), {@code EMPTY_BOX}, {@code HINT_ON_INLINE}
+ *       (hints on a word piece, ignored, RN2.9), {@code IGNORED_HINT} and
+ *       {@code IGNORED_SETTING} (alignment baseline under or on a
+ *       VBoxLayout);</li>
  *   <li>visibility rules (RN3.1, parley P58 A): {@code VISIBILITY_NO_WAY} (a
  *       rule with neither a path nor an expression), {@code VISIBILITY_TWO_WAYS}
  *       (both), {@code VISIBILITY_EXPRESSION_LATER} (the expression form on a
@@ -45,14 +55,52 @@ public final class RendererChecks {
     /** The issues of one renderer's tree. */
     public static List<ConfigIssue> check(EntityRenderer renderer) {
         List<ConfigIssue> issues = new ArrayList<>();
+        Map<String, String> codes = new HashMap<>();
+        checkLayout(renderer, renderer.getCode(), renderer.getLayout(), codes, issues);
         if (renderer.getChildren() != null) {
-            renderer.getChildren().forEach(p -> checkPiece(renderer, p, issues));
+            renderer.getChildren().forEach(p -> checkPiece(renderer, p, renderer.layoutOrDefault(), codes, issues));
         }
         return issues;
     }
 
-    private static void checkPiece(EntityRenderer renderer, IPiece piece, List<ConfigIssue> issues) {
+    /** A layout node: its code ({@code <owner>_layout}, unique) and settings it ignores. */
+    private static void checkLayout(EntityRenderer renderer, String owner, ILayout layout, Map<String, String> codes,
+                                    List<ConfigIssue> issues) {
+        if (layout == null) return;
+        Long id = layout instanceof BoxLayout b ? b.getId() : null;
+        String what = "Renderer '" + renderer.getCode() + "', layout '" + layout.getCode() + "' of '" + owner + "'";
+        helperCode(renderer, id, what, layout.getCode(), owner + "_layout", codes, issues);
+        if (layout instanceof VBoxLayout v && v.getAlignment() == Alignment.baseline) {
+            issues.add(ConfigIssue.warning("IGNORED_SETTING", id, what
+                    + ": alignment baseline means something only in an HBoxLayout; a VBoxLayout ignores it"));
+        }
+    }
+
+    private static void helperCode(EntityRenderer renderer, Long id, String what, String code, String expected,
+                                   Map<String, String> codes, List<ConfigIssue> issues) {
+        if (!expected.equals(code)) {
+            issues.add(ConfigIssue.warning("HELPER_CODE", id, what + ": its code should be '" + expected
+                    + "' (the owner's code, RN14.2)"));
+        }
+        unique(renderer, id, what, code, codes, issues);
+    }
+
+    /** RN5: a code is unique within its renderer (pieces, layout and hint nodes; not visibility rules). */
+    private static void unique(EntityRenderer renderer, Long id, String what, String code, Map<String, String> codes,
+                               List<ConfigIssue> issues) {
+        if (code == null) return;
+        String other = codes.putIfAbsent(code, what);
+        if (other != null) {
+            issues.add(ConfigIssue.warning("DUPLICATE_CODE", id, what + ": the code '" + code
+                    + "' is taken in renderer '" + renderer.getCode() + "' (" + other + ")"));
+        }
+    }
+
+    private static void checkPiece(EntityRenderer renderer, IPiece piece, ILayout parentLayout,
+                                   Map<String, String> codes, List<ConfigIssue> issues) {
+        unique(renderer, idOf(piece), where(renderer, piece), piece.getCode(), codes, issues);
         checkRule(renderer, piece, issues);
+        checkHints(renderer, piece, parentLayout, codes, issues);
         if (piece instanceof DisplayPiece d) {
             boolean words = d.getWords() != null;
             boolean path = d.getPath() != null;
@@ -76,8 +124,33 @@ public final class RendererChecks {
                         + " and has no visibility rule, so it would never disappear"));
             }
             if (group.getChildren() != null) {
-                group.getChildren().forEach(c -> checkPiece(renderer, c, issues));
+                group.getChildren().forEach(c -> checkPiece(renderer, c, parentLayout, codes, issues));
             }
+        } else if (piece instanceof Box box) {
+            checkLayout(renderer, box.getCode(), box.getLayout(), codes, issues);
+            if (box.getChildren() == null || box.getChildren().isEmpty()) {
+                issues.add(ConfigIssue.warning("EMPTY_BOX", idOf(piece), where(renderer, piece)
+                        + ": the box has no children, so it is never drawn"));
+            } else {
+                box.getChildren().forEach(c -> checkPiece(renderer, c, box.layoutOrDefault(), codes, issues));
+            }
+        }
+    }
+
+    /** Hints (RN4, RN14.2): code {@code <child>_hints}, not on inline pieces, nothing the parent's layout ignores. */
+    private static void checkHints(EntityRenderer renderer, IPiece piece, ILayout parentLayout,
+                                   Map<String, String> codes, List<ConfigIssue> issues) {
+        if (!(piece instanceof AbstractPiece a) || a.getHints() == null) return;
+        ILayoutHints hints = a.getHints();
+        Long id = hints instanceof LayoutHints h ? h.getId() : null;
+        String what = where(renderer, piece) + ": its hints '" + hints.getCode() + "'";
+        helperCode(renderer, id, what, hints.getCode(), piece.getCode() + "_hints", codes, issues);
+        if (piece instanceof IInlinePiece) {
+            issues.add(ConfigIssue.warning("HINT_ON_INLINE", id, what
+                    + " are ignored: layouts and hints act on blocks only, a word piece is part of a text run (RN2.9)"));
+        } else if (hints.getAlignment() == Alignment.baseline && parentLayout instanceof VBoxLayout) {
+            issues.add(ConfigIssue.warning("IGNORED_HINT", id, what
+                    + ": alignment baseline is ignored by the parent's VBoxLayout"));
         }
     }
 
