@@ -1,0 +1,171 @@
+{
+  "generated": "by DescriptorsJson from the framework's kinds (metamodel.md MM7); do not edit: cyrodracs/tools/write-descriptors.sh writes it anew",
+  "kinds": [
+    {
+      "code": "EntityRenderer",
+      "class": "sciens.cyrodracs.appconfig.EntityRenderer",
+      "legacyPlace": {
+        "parent": "AppConfig",
+        "fieldName": "entityRenderers",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "entityType",
+          "typeCode": "EntityRendererEntityType",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": "entityType",
+          "enumValues": null
+        },
+        {
+          "name": "template",
+          "typeCode": "EntityRendererTemplate",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "searchFields",
+          "typeCode": "EntityRendererSearchField",
+          "javaType": "java.lang.String",
+          "multiValued": true,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "sortFields",
+          "multiple": true,
+          "allowedKinds": ["SortField"],
+          "typeCode": "EntityRendererSortField",
+          "propertyPrefix": "EntityRendererSortField"
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "EntityRenderer",
+          "parent": "AppConfig",
+          "fieldName": "entityRenderers",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.EntityRenderer"
+        },
+        {
+          "code": "EntityRendererEntityType",
+          "parent": "EntityRenderer",
+          "fieldName": "entityType",
+          "collection": false,
+          "enum": true,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EntityRendererTemplate",
+          "parent": "EntityRenderer",
+          "fieldName": "template",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EntityRendererSearchField",
+          "parent": "EntityRenderer",
+          "fieldName": "searchFields",
+          "collection": true,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EntityRendererSortField",
+          "parent": "EntityRenderer",
+          "fieldName": "sortFields",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.SortField"
+        },
+        {
+          "code": "EntityRendererSortFieldField",
+          "parent": "EntityRendererSortField",
+          "fieldName": "field",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EntityRendererSortFieldDirection",
+          "parent": "EntityRendererSortField",
+          "fieldName": "direction",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.SortDirection"
+        }
+      ]
+    },
+    {
+      "code": "SortField",
+      "class": "sciens.cyrodracs.appconfig.SortField",
+      "legacyPlace": {
+        "parent": "EntityProvider",
+        "fieldName": "sortFields",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "field",
+          "typeCode": "SortFieldField",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "direction",
+          "typeCode": "SortDirection",
+          "javaType": "sciens.cyrodracs.appconfig.SortDirection",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["ASC", "DESC"]
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "SortField",
+          "parent": "EntityProvider",
+          "fieldName": "sortFields",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.SortField"
+        },
+        {
+          "code": "SortFieldField",
+          "parent": "SortField",
+          "fieldName": "field",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "SortDirection",
+          "parent": "SortField",
+          "fieldName": "direction",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.SortDirection"
+        }
+      ]
+    }
+  ]
+}

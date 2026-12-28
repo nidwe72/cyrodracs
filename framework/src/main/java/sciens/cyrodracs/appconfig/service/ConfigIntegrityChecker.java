@@ -13,6 +13,7 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 import sciens.cyrodracs.expression.ExpressionResolver;
+import sciens.cyrodracs.metamodel.MetamodelRegistry;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -31,7 +32,8 @@ import java.util.stream.Collectors;
  * renderer codes with the reserved prefix {@code cy:} and form codes with
  * the prefix {@code cyConfig_} of the editor's coded forms (RESERVED_PREFIX),
  * display elements made editable (DISPLAY_EDITABLE) and tones on other
- * elements (TONE_WITHOUT_DISPLAY).
+ * elements (TONE_WITHOUT_DISPLAY), type rows of annotated kinds that differ
+ * from their descriptors (TYPE_ROW_MISMATCH, metamodel.md MM7).
  */
 @Service
 public class ConfigIntegrityChecker {
@@ -49,10 +51,13 @@ public class ConfigIntegrityChecker {
 
     private final EntityTypeRegistry entityTypes;
     private final UniqueRules uniqueRules;
+    private final MetamodelRegistry metamodel;
 
     public ConfigIntegrityChecker(AppConfigObjectRepository objectRepo, AppConfigTypeRepository typeRepo,
                                   EntityManager entityManager,
-                                  EntityTypeRegistry entityTypes, UniqueRules uniqueRules) {
+                                  EntityTypeRegistry entityTypes, UniqueRules uniqueRules,
+                                  MetamodelRegistry metamodel) {
+        this.metamodel = metamodel;
         this.entityTypes = entityTypes;
         this.uniqueRules = uniqueRules;
         this.objectRepo = objectRepo;
@@ -66,7 +71,20 @@ public class ConfigIntegrityChecker {
         checkRows(issues);
         if (config != null) checkReferences(config, issues);
         checkUniqueRules(issues);
+        checkTypeRows(issues);
         return issues;
+    }
+
+    /**
+     * Type rows of annotated kinds against their descriptors (metamodel.md
+     * MM7, S0-3): a row that is missing or differs (parent type, field_name,
+     * collection, enum, java_type). The seeder logs the same at start as an
+     * ERROR; listed here so it shows in the issue list.
+     */
+    private void checkTypeRows(List<ConfigIssue> issues) {
+        TypeRowCheck.differences(metamodel, typeRepo.findAll()).forEach(d -> issues.add(ConfigIssue.warning(
+                TypeRowCheck.ISSUE_CODE, null, "Configuration " + d
+                        + "; a migration script must bring the rows in line with the descriptors")));
     }
 
     /**

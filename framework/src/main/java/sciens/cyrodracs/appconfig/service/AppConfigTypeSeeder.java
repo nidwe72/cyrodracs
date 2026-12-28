@@ -1,33 +1,96 @@
 package sciens.cyrodracs.appconfig.service;
 
 import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
+import sciens.cyrodracs.metamodel.KindDescriptor;
+import sciens.cyrodracs.metamodel.MetamodelRegistry;
+import sciens.cyrodracs.metamodel.TypeRow;
+import sciens.cyrodracs.metamodel.TypeRowView;
+
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Seeds APP_CONFIG_TYPE rows (the schema) and an initial root APP_CONFIG_OBJECT
  * row if the tables are empty. Runs once at startup before AppConfigStore loads.
+ *
+ * <p>Types of annotated kinds (metamodel.md MM7, S0-3) come from the
+ * descriptors ({@link TypeRowView}): on a fresh database (no type row yet)
+ * they are created; otherwise they are only checked, and each difference is
+ * an ERROR log line (the integrity checker lists it as {@code TYPE_ROW_MISMATCH}).
+ * Their rows reach existing databases through migration scripts. Other types
+ * keep {@code ensureType}: a missing row is created, an existing one is left as it is.
  */
 @Component
 public class AppConfigTypeSeeder {
 
+    private static final Logger log = LoggerFactory.getLogger(AppConfigTypeSeeder.class);
+
     private final AppConfigTypeRepository typeRepo;
     private final AppConfigObjectRepository objectRepo;
+    private final MetamodelRegistry registry;
 
-    public AppConfigTypeSeeder(AppConfigTypeRepository typeRepo, AppConfigObjectRepository objectRepo) {
+    /** True while seeding a database that had no type row. */
+    private boolean fresh;
+    /** Type rows by code, as created or found during one seeding (parents of annotated kinds). */
+    private final Map<String, AppConfigTypeEntity> seen = new HashMap<>();
+    private final Set<String> seededKinds = new LinkedHashSet<>();
+
+    public AppConfigTypeSeeder(AppConfigTypeRepository typeRepo, AppConfigObjectRepository objectRepo,
+                               MetamodelRegistry registry) {
         this.typeRepo = typeRepo;
         this.objectRepo = objectRepo;
+        this.registry = registry;
     }
 
     @PostConstruct
     @Transactional
     public void seedIfNeeded() {
+        fresh = typeRepo.count() == 0;
+        seen.clear();
+        seededKinds.clear();
         seedTypes();
+        // annotated kinds seedTypes() does not place (new kinds): after the others
+        registry.kinds().stream().map(KindDescriptor::code).filter(c -> !seededKinds.contains(c))
+                .forEach(this::seedKindTypes);
+        if (!fresh) {
+            TypeRowCheck.differences(registry, typeRepo.findAll()).forEach(d -> log.error(
+                    "Configuration type rows: {} (metamodel.md MM7: a migration script must bring the rows"
+                            + " in line with the descriptors)", d));
+        }
         seedDefaultRootIfAbsent();
+    }
+
+    /**
+     * The type rows of one annotated kind from the descriptors: created on a
+     * fresh database (parents first, in {@link TypeRowView} order), else left
+     * to the check in {@link #seedIfNeeded()}. The docs' {@code {config-tree}}
+     * shows the kind's rows at the place of this call
+     * ({@code cyrodracs_docs/docs/_ext/codefacts.py}).
+     */
+    private void seedKindTypes(String kindCode) {
+        KindDescriptor kind = registry.kind(kindCode).orElseThrow(() -> new IllegalStateException(
+                "AppConfigTypeSeeder: no registered kind " + kindCode));
+        seededKinds.add(kindCode);
+        if (!fresh) return;
+        for (TypeRow row : TypeRowView.ofKind(registry, kind)) {
+            AppConfigTypeEntity parent = row.parentCode() == null ? null
+                    : seen.computeIfAbsent(row.parentCode(), c -> typeRepo.findByCode(c).orElse(null));
+            if (row.parentCode() != null && parent == null) {
+                throw new IllegalStateException("AppConfigTypeSeeder: type " + row.code()
+                        + " needs the parent type " + row.parentCode() + ", which is not seeded");
+            }
+            ensureType(row.code(), parent, row.fieldName(), row.collection(), row.enumType(), row.javaType());
+        }
     }
 
     private void seedTypes() {
@@ -104,40 +167,13 @@ public class AppConfigTypeSeeder {
         ensureType("FilterNodeChildren", filterNodeType, "children", true, false,
                 "sciens.cyrodracs.appconfig.FilterNode");
 
-        // SortField types (child of EntityProvider)
-        AppConfigTypeEntity sortFieldType = ensureType("SortField", entityProviderType, "sortFields", true, false,
-                "sciens.cyrodracs.appconfig.SortField");
+        // SortField: an annotated kind (metamodel.md MM7, S0-3): its rows come
+        // from the descriptors, here so a fresh database gets them in the old order
+        seedKindTypes("SortField");
 
-        ensureType("SortFieldField", sortFieldType, "field", false, false,
-                "java.lang.String");
-
-        ensureType("SortDirection", sortFieldType, "direction", false, true,
-                "sciens.cyrodracs.appconfig.SortDirection");
-
-        // EntityRenderer types
-        AppConfigTypeEntity entityRendererType = ensureType("EntityRenderer", appConfigType, "entityRenderers", true, false,
-                "sciens.cyrodracs.appconfig.EntityRenderer");
-
-        ensureType("EntityRendererEntityType", entityRendererType, "entityType", false, true,
-                "java.lang.String"); // entity type name, checked by EntityTypeRegistry (S2c, V0067)
-
-        ensureType("EntityRendererTemplate", entityRendererType, "template", false, false,
-                "java.lang.String");
-
-        // searchFields and sortFields drive picker typeahead and ordering when
-        // an EntityRenderer is referenced from a column-filter / form picker.
-        ensureType("EntityRendererSearchField", entityRendererType, "searchFields", true, false,
-                "java.lang.String");
-
-        AppConfigTypeEntity entityRendererSortFieldType = ensureType(
-                "EntityRendererSortField", entityRendererType, "sortFields", true, false,
-                "sciens.cyrodracs.appconfig.SortField");
-
-        ensureType("EntityRendererSortFieldField", entityRendererSortFieldType, "field", false, false,
-                "java.lang.String");
-
-        ensureType("EntityRendererSortFieldDirection", entityRendererSortFieldType, "direction", false, true,
-                "sciens.cyrodracs.appconfig.SortDirection");
+        // EntityRenderer (with its relation copy EntityRendererSortField): an
+        // annotated kind, rows from the descriptors (metamodel.md MM7, S0-3)
+        seedKindTypes("EntityRenderer");
 
         // ViewTree types
         AppConfigTypeEntity viewNodeType = ensureType("ViewNode", appConfigType, "viewTree", true, false,
@@ -273,7 +309,7 @@ public class AppConfigTypeSeeder {
     private AppConfigTypeEntity ensureType(String code, AppConfigTypeEntity parent,
                                            String fieldName, boolean collection,
                                            boolean enumType, String javaType) {
-        return typeRepo.findByCode(code).orElseGet(() -> {
+        AppConfigTypeEntity type = typeRepo.findByCode(code).orElseGet(() -> {
             AppConfigTypeEntity t = new AppConfigTypeEntity();
             t.setCode(code);
             t.setParentType(parent);
@@ -283,6 +319,8 @@ public class AppConfigTypeSeeder {
             t.setJavaType(javaType);
             return typeRepo.save(t);
         });
+        seen.put(code, type);
+        return type;
     }
 
     private void seedDefaultRootIfAbsent() {
