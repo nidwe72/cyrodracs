@@ -83,6 +83,51 @@ public final class MetamodelRegistry {
         return byCode.values();
     }
 
+    /**
+     * The property stored in rows of type {@code typeCode} below a node whose
+     * row has the type {@code parentTypeCode} (a kind's code, or a legacy
+     * relation's type code such as {@code EntityRendererSortField}, whose
+     * properties carry the relation's prefix); empty when the registry does
+     * not describe that pair (metamodel.md MM4; the write path, MM6, phase 1a-0b).
+     */
+    public Optional<PropertyDescriptor> property(String parentTypeCode, String typeCode) {
+        return nodeKind(parentTypeCode).flatMap(n -> n.kind().properties().stream()
+                .filter(p -> p.typeCodeUnder(n.prefix()).equals(typeCode)).findFirst());
+    }
+
+    /**
+     * True when the descriptors allow a row of type {@code childTypeCode}
+     * below a node row of type {@code parentTypeCode}: a property of the
+     * parent's kind, or a kind allowed in one of its relations (by the
+     * relation's legacy type code where it has one). False when the registry
+     * does not know the parent; the caller then asks the type rows
+     * ({@code AppConfigMutationService.fitsParent}, metamodel.md MM4, P48 A).
+     */
+    public boolean allowsChild(String parentTypeCode, String childTypeCode) {
+        Optional<NodeKind> parent = nodeKind(parentTypeCode);
+        if (parent.isEmpty()) return false;
+        if (property(parentTypeCode, childTypeCode).isPresent()) return true;
+        return parent.get().kind().relations().stream().anyMatch(r -> r.typeCode() != null
+                ? r.typeCode().equals(childTypeCode) : r.allowedKinds().contains(childTypeCode));
+    }
+
+    /** The kind of a node row's type code and the legacy prefix of its property codes (null: none). */
+    private record NodeKind(KindDescriptor kind, String prefix) {}
+
+    private Optional<NodeKind> nodeKind(String typeCode) {
+        if (typeCode == null) return Optional.empty();
+        KindDescriptor own = byCode.get(typeCode);
+        if (own != null) return Optional.of(new NodeKind(own, null));
+        for (KindDescriptor k : byCode.values()) {
+            for (RelationDescriptor r : k.relations()) {
+                if (typeCode.equals(r.typeCode())) {
+                    return Optional.of(new NodeKind(byCode.get(r.allowedKinds().get(0)), r.propertyPrefix()));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
     // ---- reading one class ----
 
     private static KindDescriptor describe(Class<?> c, String code, Map<Class<?>, String> codeOfClass) {

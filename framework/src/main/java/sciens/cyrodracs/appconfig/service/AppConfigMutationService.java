@@ -10,17 +10,36 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
 import sciens.cyrodracs.appconfig.web.UpdateNodeRequest;
+import sciens.cyrodracs.metamodel.MetamodelRegistry;
+import sciens.cyrodracs.metamodel.PropertyDescriptor;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
+/**
+ * Writes the configuration rows: add, update, copy, delete a node, and set
+ * the values of a node in one step (the config editor's save).
+ *
+ * <p>Since renderables.md phase 1a-0b (metamodel.md MM6, parley P70 A) it
+ * writes by descriptor where the metamodel describes the rows: a row fits
+ * its parent when the registry allows it ({@link MetamodelRegistry#allowsChild}),
+ * else by the type rows as before; a property value equal to its default is
+ * not stored (no row means the default); members of a list (rows of a
+ * collection type) get a {@code position}, appended at the end of their
+ * parent's list, kept by a copy, and written anew when the values of a
+ * multi-valued property are replaced. Old types behave as before.
+ */
 @Service
 public class AppConfigMutationService {
 
     private final AppConfigObjectRepository objectRepo;
     private final AppConfigTypeRepository typeRepo;
     private final EntityTypeRegistry entityTypes;
+    private final MetamodelRegistry metamodel;
 
     /** Types whose value is an entity type name, checked against the registry before writing (S2c). */
     static final Set<String> ENTITY_TYPE_KINDS =
@@ -28,10 +47,12 @@ public class AppConfigMutationService {
 
     public AppConfigMutationService(AppConfigObjectRepository objectRepo,
                                     AppConfigTypeRepository typeRepo,
-                                    EntityTypeRegistry entityTypes) {
+                                    EntityTypeRegistry entityTypes,
+                                    MetamodelRegistry metamodel) {
         this.objectRepo = objectRepo;
         this.typeRepo = typeRepo;
         this.entityTypes = entityTypes;
+        this.metamodel = metamodel;
     }
 
     /**
@@ -64,6 +85,7 @@ public class AppConfigMutationService {
             entity.setParentObject(parent);
         }
         checkParentType(type, parent);
+        if (type.isCollection() && parent != null) entity.setPosition(nextPosition(parent));
 
         objectRepo.save(entity);
 
@@ -81,14 +103,41 @@ public class AppConfigMutationService {
     }
 
     /**
-     * A row's type must fit its parent's type (bug-fix plan B3): the type's
-     * {@code parent_type}, or the same type when the parent type has a
-     * {@code <Type>Children} collection (nested views and filter groups).
-     * Only the type {@code AppConfig} has no parent.
+     * The next position in the list of {@code parent} (metamodel.md MM4,
+     * phase 1a-0b): one more than the highest. List members of the parent
+     * without a position (written by a script, P67 A) get theirs first, in
+     * the order they are read (behind the positioned ones, by id), so the new
+     * row is really the last and the order seen so far stays as it was.
+     */
+    private int nextPosition(AppConfigObjectEntity parent) {
+        List<AppConfigObjectEntity> listed = objectRepo.findByParentObject(parent).stream()
+                .filter(c -> c.getType() != null && c.getType().isCollection())
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER).toList();
+        int max = listed.stream().map(AppConfigObjectEntity::getPosition).filter(Objects::nonNull)
+                .mapToInt(Integer::intValue).max().orElse(0);
+        for (AppConfigObjectEntity c : listed) {
+            if (c.getPosition() == null) {
+                c.setPosition(++max);
+                objectRepo.save(c);
+            }
+        }
+        return max + 1;
+    }
+
+    /**
+     * A row's type must fit its parent's type (bug-fix plan B3). First the
+     * metamodel (phase 1a-0b, metamodel.md MM4, P48 A): a row the registry
+     * allows below the parent's kind fits (renderer pieces have no parent
+     * type row). Else the type rows: the type's {@code parent_type}, or the
+     * same type when the parent type has a {@code <Type>Children} collection
+     * (nested views and filter groups). Only the type {@code AppConfig} has
+     * no parent.
      */
     public static boolean fitsParent(AppConfigTypeEntity type, AppConfigTypeEntity parentType,
-                                     java.util.function.Function<String, Boolean> typeExists) {
+                                     java.util.function.Function<String, Boolean> typeExists,
+                                     MetamodelRegistry metamodel) {
         if (parentType == null) return "AppConfig".equals(type.getCode());
+        if (metamodel != null && metamodel.allowsChild(parentType.getCode(), type.getCode())) return true;
         if (type.getParentType() != null && type.getParentType().getId().equals(parentType.getId())) return true;
         return type.getCode().equals(parentType.getCode())
                 && typeExists.apply(parentType.getCode() + "Children");
@@ -96,7 +145,7 @@ public class AppConfigMutationService {
 
     private void checkParentType(AppConfigTypeEntity type, AppConfigObjectEntity parent) {
         AppConfigTypeEntity parentType = parent == null ? null : parent.getType();
-        if (!fitsParent(type, parentType, code -> typeRepo.findByCode(code).isPresent())) {
+        if (!fitsParent(type, parentType, code -> typeRepo.findByCode(code).isPresent(), metamodel)) {
             throw new IllegalArgumentException("A " + type.getCode() + " cannot be added "
                     + (parent == null ? "without a parent"
                        : "under " + (parentType == null ? "a row without type" : parentType.getCode())
@@ -110,6 +159,13 @@ public class AppConfigMutationService {
      * exist, the newest is kept and the others are removed), created, or,
      * for an empty value, deleted. {@code newCode} renames the node itself.
      * This is how the config editor saves a node; it needs no child ids.
+     *
+     * <p>Written by descriptor where the metamodel describes the value
+     * (phase 1a-0b): a value equal to the property's default is stored as no
+     * row (an existing row is removed); the values of a multi-valued property
+     * are replaced as a whole: all values given for its type replace its rows,
+     * in the given order, with positions (one value that is empty removes
+     * them all). Other list types are refused as before.
      */
     @Transactional
     public void setChildValues(Long nodeId, String newCode, List<ChildValue> values) {
@@ -119,6 +175,7 @@ public class AppConfigMutationService {
         if (newCode != null && !newCode.equals(node.getCode())) {
             updateNode(nodeId, new UpdateNodeRequest(newCode, null));
         }
+        Set<String> replaced = new HashSet<>();
         for (ChildValue value : values) {
             String[] path = value.typeCode().split("/");
             AppConfigObjectEntity parent = node;
@@ -132,7 +189,7 @@ public class AppConfigMutationService {
                 parent = step;
             }
             if (parent == null) continue;
-            setSingleChild(parent, path[path.length - 1], value);
+            setSingleChild(parent, path[path.length - 1], value, replaced);
             // An intermediate node without children left is removed with its last value
             if (path.length > 1 && value.isDelete() && objectRepo.findByParentObject(parent).isEmpty()) {
                 objectRepo.delete(parent);
@@ -140,15 +197,22 @@ public class AppConfigMutationService {
         }
     }
 
-    private void setSingleChild(AppConfigObjectEntity parent, String typeCode, ChildValue value) {
+    private void setSingleChild(AppConfigObjectEntity parent, String typeCode, ChildValue value,
+                                Set<String> replaced) {
         AppConfigTypeEntity type = typeRepo.findByCode(typeCode)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown type code: " + typeCode));
+        Optional<PropertyDescriptor> property = parent.getType() == null ? Optional.empty()
+                : metamodel.property(parent.getType().getCode(), typeCode);
         if (type.isCollection()) {
-            throw new IllegalArgumentException(typeCode + " holds a list; it cannot be set as one value");
+            if (property.isEmpty() || !property.get().multiValued()) {
+                throw new IllegalArgumentException(typeCode + " holds a list; it cannot be set as one value");
+            }
+            replaceValue(parent, type, value, replaced);
+            return;
         }
         if (!value.isDelete()) checkEntityTypeValue(type, value.enumValue());
         List<AppConfigObjectEntity> existing = childrenOfType(parent, typeCode);
-        if (value.isDelete()) {
+        if (value.isDelete() || (property.isPresent() && holdsDefault(property.get(), value))) {
             existing.forEach(this::deleteRecursive);
             return;
         }
@@ -163,6 +227,36 @@ public class AppConfigMutationService {
         if (value.code() != null) keep.setCode(value.code());
         if (value.enumValue() != null) keep.setEnumValue(value.enumValue());
         objectRepo.save(keep);
+    }
+
+    /**
+     * One value of a multi-valued property (phase 1a-0b): the first value for
+     * this parent and type in one save removes the old rows; each non-empty
+     * value is appended with the next position.
+     */
+    private void replaceValue(AppConfigObjectEntity parent, AppConfigTypeEntity type, ChildValue value,
+                              Set<String> replaced) {
+        if (replaced.add(parent.getId() + "/" + type.getCode())) {
+            childrenOfType(parent, type.getCode()).forEach(this::deleteRecursive);
+            objectRepo.flush();
+        }
+        if (value.isDelete()) return;
+        checkEntityTypeValue(type, value.enumValue());
+        String code = value.code() != null ? value.code() : value.enumValue();
+        addNode(new AddNodeRequest(parent.getId(), type.getCode(), code, value.enumValue()));
+    }
+
+    /**
+     * The value is the property's default (metamodel.md MM4: a missing row
+     * means the default, so such a row is not written; phase 1a-0b): the
+     * stored text, or the enum value, equal to the default; a Boolean in any
+     * case, blanks around ignored.
+     */
+    static boolean holdsDefault(PropertyDescriptor p, ChildValue value) {
+        String raw = p.enumValued() ? value.enumValue() : value.code();
+        if (raw == null || p.defaultValue() == null) return false;
+        if (p.valueType() == Boolean.class) return raw.strip().equalsIgnoreCase(p.defaultValue());
+        return raw.equals(p.defaultValue());
     }
 
     private AppConfigObjectEntity singleChild(AppConfigObjectEntity parent, String typeCode) {
@@ -264,24 +358,31 @@ public class AppConfigMutationService {
     public Long copyNode(Long sourceId, String newCode) {
         AppConfigObjectEntity source = objectRepo.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + sourceId));
-        AppConfigObjectEntity copy = copyRecursive(source, source.getParentObject(), newCode);
+        requireType(source);
+        // the copy is a new member at the end of its list (phase 1a-0b); below it positions are kept
+        Integer position = source.getType().isCollection() && source.getParentObject() != null
+                ? nextPosition(source.getParentObject()) : null;
+        AppConfigObjectEntity copy = copyRecursive(source, source.getParentObject(), newCode, position);
         return copy.getId();
     }
 
     private AppConfigObjectEntity copyRecursive(AppConfigObjectEntity source,
                                                  AppConfigObjectEntity newParent,
-                                                 String overrideCode) {
+                                                 String overrideCode, Integer position) {
         requireType(source);
         AppConfigObjectEntity copy = new AppConfigObjectEntity();
         copy.setType(source.getType());
         copy.setCode(overrideCode != null ? overrideCode : source.getCode());
         copy.setEnumValue(source.getEnumValue());
         copy.setParentObject(newParent);
+        copy.setPosition(position);
         copy = objectRepo.save(copy);
 
-        List<AppConfigObjectEntity> children = objectRepo.findByParentObject(source);
+        // in sibling order, so children without a position keep their order by id too
+        List<AppConfigObjectEntity> children = objectRepo.findByParentObject(source).stream()
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER).toList();
         for (AppConfigObjectEntity child : children) {
-            copyRecursive(child, copy, null);
+            copyRecursive(child, copy, null, child.getPosition());
         }
         return copy;
     }

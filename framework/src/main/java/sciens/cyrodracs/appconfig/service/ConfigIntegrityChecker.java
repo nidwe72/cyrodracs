@@ -126,7 +126,7 @@ public class ConfigIntegrityChecker {
             }
             byParent.computeIfAbsent(parentId, k -> new ArrayList<>()).add(row);
             if (parent.getType() != null && !AppConfigMutationService.fitsParent(
-                    row.getType(), parent.getType(), typeCodes::contains)) {
+                    row.getType(), parent.getType(), typeCodes::contains, metamodel)) {
                 issues.add(ConfigIssue.warning("WRONG_PARENT_TYPE", row.getId(), "Row " + row.getId() + " ("
                         + row.getType().getCode() + " '" + row.getCode() + "') does not belong under "
                         + parent.getType().getCode() + " '" + parent.getCode() + "'; ignored"));
