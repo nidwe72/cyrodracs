@@ -38,7 +38,7 @@ public class Table implements IFormPiece {
 
     private Long id;
     private String code;
-    @ConfigProperty
+    @ConfigProperty(refersTo = ConfigProperty.PROVIDER)
     private String entityProviderRef;
     private Long entityProviderRefNodeId;
     @ConfigProperty(defaultValue = "false")
@@ -46,7 +46,7 @@ public class Table implements IFormPiece {
     private Long editableNodeId;
     @ConfigProperty
     private List<String> reloadOnChangeOf = new ArrayList<>();
-    @ConfigProperty(typeCode = "GridDataFormRef")
+    @ConfigProperty(typeCode = "GridDataFormRef", refersTo = ConfigProperty.FORM)
     private String dataFormRef;
     private Long dataFormRefNodeId;
     @ConfigProperty(typeCode = "GridAllowAdd", defaultValue = "true")

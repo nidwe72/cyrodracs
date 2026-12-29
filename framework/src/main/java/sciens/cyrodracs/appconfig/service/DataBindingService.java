@@ -5,18 +5,37 @@ import jakarta.persistence.metamodel.Attribute;
 import jakarta.persistence.metamodel.EntityType;
 import jakarta.persistence.metamodel.SingularAttribute;
 import org.springframework.stereotype.Service;
+import sciens.cyrodracs.appconfig.AppConfig;
+import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.BindingCompletion;
 import sciens.cyrodracs.appconfig.BindingProposalResponse;
+import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.DataFormElement;
+import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.EntityProvider;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.ReverseLinkProposal;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+/**
+ * The binding proposals of an entity ({@code bindingProposals}): its plain
+ * fields and many-to-one links with a suggested editor. Since phase D1a
+ * (formDesigner.md DS3.6, DS6.2, DS8) for a form too: which fields an Input
+ * of the form is bound to already, the label a new Input gets, the reverse
+ * links (candidates for a table, with their entity and that entity's forms),
+ * and a better editor guess ({@link #suggestEditor}).
+ */
 @Service
 public class DataBindingService {
 
@@ -41,17 +60,58 @@ public class DataBindingService {
     );
 
     private final EntityTypeRegistry entityTypes;
+    private final AppConfigStore store;
+
+    /** An enum with at most this many values is proposed as radio buttons, a longer one as a select (DS8). */
+    static final int RADIO_LIMIT = 4;
+
+    /** The number of columns proposed for a table from a reverse link. */
+    static final int SUGGESTED_COLUMNS = 4;
+
+    private static final Set<Class<?>> WHOLE_NUMBERS = Set.of(Integer.class, int.class, Long.class, long.class,
+            Short.class, short.class);
 
     public DataBindingService(EntityManager entityManager,
-                              EntityTypeRegistry entityTypes) {
+                              EntityTypeRegistry entityTypes,
+                              AppConfigStore store) {
         this.entityTypes = entityTypes;
         this.entityManager = entityManager;
+        this.store = store;
     }
 
     /** Fails with {@link EntityTypeRegistry.UnknownEntityTypeException} for a name that is not an entity type. */
     public BindingProposalResponse getProposals(String entityType, String prefix) {
+        return getProposals(entityType, prefix, null);
+    }
+
+    /**
+     * The proposals for {@code entityType}, or for the entity of form
+     * {@code formCode} when no entity type is given; {@code prefix} walks
+     * many-to-one links first ({@code partOf.nationality}). With a form, a
+     * field an Input of the form is bound to (the path {@code prefix.field})
+     * and a reverse link a Table of the form shows are marked {@code bound}.
+     * Refused: neither an entity type nor a known form, or a form of another
+     * entity type than the one given.
+     */
+    public BindingProposalResponse getProposals(String entityType, String prefix, String formCode) {
+        DataForm form = null;
+        if (formCode != null && !formCode.isBlank()) {
+            AppConfig config = store == null ? null : store.getAppConfig();
+            form = config == null ? null : config.getDataForms().get(formCode);
+            if (form == null) throw new IllegalArgumentException("Unknown form '" + formCode + "'");
+            if (entityType == null || entityType.isBlank()) entityType = form.getEntity();
+            else if (form.getEntity() != null && !form.getEntity().equals(entityType)) {
+                throw new IllegalArgumentException("Form '" + formCode + "' edits " + form.getEntity()
+                        + ", not " + entityType);
+            }
+        }
+        if (entityType == null || entityType.isBlank()) {
+            throw new IllegalArgumentException("bindingProposals needs an entity type or a form with one");
+        }
         Class<?> rootClass = resolveClass(entityType);
         Class<?> targetClass = walkPrefix(rootClass, prefix);
+        String path = prefix == null || prefix.isBlank() ? "" : prefix.replaceAll("\\.+$", "") + ".";
+        Set<String> boundPaths = form == null ? Set.of() : boundPaths(form);
 
         EntityType<?> metamodel = entityManager.getMetamodel().entity(targetClass);
         List<BindingCompletion> completions = new ArrayList<>();
@@ -60,31 +120,166 @@ public class DataBindingService {
             if ("id".equals(attr.getName())) continue;
 
             Attribute.PersistentAttributeType pat = attr.getPersistentAttributeType();
-
+            BindingCompletion completion = null;
             if (pat == Attribute.PersistentAttributeType.BASIC) {
                 Class<?> javaType = attr.getJavaType();
-                String suggested = TYPE_TO_ELEMENT.getOrDefault(javaType, "INPUT_STRING");
-                completions.add(new BindingCompletion(
+                completion = new BindingCompletion(
                         attr.getName(),
                         javaType.getSimpleName(),
                         true,
-                        suggested,
+                        suggestEditor(attr.getName(), javaType),
                         null
-                ));
+                );
             } else if (pat == Attribute.PersistentAttributeType.MANY_TO_ONE) {
                 Class<?> javaType = attr.getJavaType();
                 String referencedEntityType = resolveEntityTypeName(javaType);
-                completions.add(new BindingCompletion(
+                completion = new BindingCompletion(
                         attr.getName(),
                         javaType.getSimpleName(),
                         false,
                         "ENTITY_SELECT",
                         referencedEntityType
-                ));
+                );
+            }
+            if (completion != null) {
+                completion.setBound(boundPaths.contains(path + attr.getName()));
+                completion.setSuggestedLabel(FieldLabels.fromFieldName(attr.getName()));
+                completions.add(completion);
             }
         }
 
-        return new BindingProposalResponse(targetClass.getSimpleName(), completions);
+        BindingProposalResponse response = new BindingProposalResponse(targetClass.getSimpleName(), completions);
+        response.setReverseLinks(reverseLinks(targetClass, path.isEmpty() ? form : null));
+        return response;
+    }
+
+    /**
+     * The editor a new Input bound to a plain field gets (formDesigner.md
+     * DS3.6, DS8; phase D1a): a whole number whose name ends in {@code Year}
+     * a YEAR_PICKER, an enum RADIO_GROUP with at most {@link #RADIO_LIMIT}
+     * values, else SELECT; a text named {@code email} or ending in
+     * {@code Email} INPUT_EMAIL; otherwise by its type (INPUT_STRING when
+     * the type is not known). Never a display editor (DS4.5).
+     */
+    public static String suggestEditor(String name, Class<?> javaType) {
+        DataFormElementType editor;
+        if (javaType.isEnum()) {
+            editor = javaType.getEnumConstants().length <= RADIO_LIMIT
+                    ? DataFormElementType.RADIO_GROUP : DataFormElementType.SELECT;
+        } else if (WHOLE_NUMBERS.contains(javaType) && name.endsWith("Year")) {
+            editor = DataFormElementType.YEAR_PICKER;
+        } else if (javaType == String.class && (name.equals("email") || name.endsWith("Email"))) {
+            editor = DataFormElementType.INPUT_EMAIL;
+        } else {
+            editor = DataFormElementType.valueOf(TYPE_TO_ELEMENT.getOrDefault(javaType, "INPUT_STRING"));
+        }
+        return editor.display() ? DataFormElementType.INPUT_STRING.name() : editor.name();
+    }
+
+    /** The bindings of the form's Inputs (not its Tables). */
+    private static Set<String> boundPaths(DataForm form) {
+        Set<String> out = new HashSet<>();
+        for (DataFormElement e : form.getElements().values()) {
+            if (e.getType() != DataFormElementType.GRID && e.getDataBinding() != null) out.add(e.getDataBinding());
+        }
+        return out;
+    }
+
+    /**
+     * The reverse links to {@code target}: every many-to-one link of an
+     * entity type to it, in the order of the registry's entity types and of
+     * the declared fields. With {@code form}: marked bound when one of its
+     * Tables has that link as its parent reference and rows of that entity
+     * (by its row form or its provider).
+     */
+    private List<ReverseLinkProposal> reverseLinks(Class<?> target, DataForm form) {
+        AppConfig config = store == null ? null : store.getAppConfig();
+        Map<Class<?>, List<String>> linksByEntity = new LinkedHashMap<>();
+        for (EntityType<?> et : entityManager.getMetamodel().getEntities()) {
+            Class<?> source = et.getJavaType();
+            if (!entityTypes.isEntityType(source)) continue;
+            List<String> links = new ArrayList<>();
+            for (Field f : declaredFields(source)) {
+                SingularAttribute<?, ?> attr = singular(et, f.getName());
+                if (attr != null && attr.getPersistentAttributeType() == Attribute.PersistentAttributeType.MANY_TO_ONE
+                        && attr.getJavaType().isAssignableFrom(target)) {
+                    links.add(attr.getName());
+                }
+            }
+            if (!links.isEmpty()) linksByEntity.put(source, links);
+        }
+        List<Class<?>> ordered = new ArrayList<>(linksByEntity.keySet());
+        ordered.sort(java.util.Comparator.comparing(c -> entityTypes.nameOf(c)));
+        List<ReverseLinkProposal> out = new ArrayList<>();
+        for (Class<?> source : ordered) {
+            String name = entityTypes.nameOf(source);
+            List<String> forms = new ArrayList<>();
+            if (config != null) {
+                for (DataForm f : config.getDataForms().values()) if (name.equals(f.getEntity())) forms.add(f.getCode());
+            }
+            List<String> links = linksByEntity.get(source);
+            for (String link : links) {
+                String code = plural(lowerFirst(source.getSimpleName()))
+                        + (links.size() > 1 ? "By" + Character.toUpperCase(link.charAt(0)) + link.substring(1) : "");
+                out.add(new ReverseLinkProposal(code, name, source.getSimpleName(), link, List.copyOf(forms),
+                        forms.size() == 1 ? forms.get(0) : null, suggestedColumns(source, link),
+                        form != null && hasTable(config, form, name, link)));
+            }
+        }
+        return out;
+    }
+
+    /** True when a Table of {@code form} has the link {@code link} and rows of entity type {@code entityType}. */
+    private static boolean hasTable(AppConfig config, DataForm form, String entityType, String link) {
+        for (DataFormElement e : form.getElements().values()) {
+            if (e.getType() != DataFormElementType.GRID || !link.equals(e.getParentReference())) continue;
+            DataForm rows = e.getDataFormRef() == null ? null : config.getDataForms().get(e.getDataFormRef());
+            EntityProvider provider = e.getEntityProviderRef() == null ? null
+                    : config.getEntityProviders().get(e.getEntityProviderRef());
+            if ((rows != null && entityType.equals(rows.getEntity()))
+                    || (provider != null && entityType.equals(provider.getEntityType()))) return true;
+        }
+        return false;
+    }
+
+    /** The first plain fields of {@code source} (declaration order), not its id and not the link back. */
+    private List<String> suggestedColumns(Class<?> source, String link) {
+        EntityType<?> et = entityManager.getMetamodel().entity(source);
+        List<String> out = new ArrayList<>();
+        for (Field f : declaredFields(source)) {
+            if (out.size() >= SUGGESTED_COLUMNS) break;
+            SingularAttribute<?, ?> attr = singular(et, f.getName());
+            if (attr == null || attr.isId() || attr.getName().equals(link)) continue;
+            if (attr.getPersistentAttributeType() == Attribute.PersistentAttributeType.BASIC) out.add(attr.getName());
+        }
+        return out;
+    }
+
+    /** The fields of {@code c} and its superclasses, the superclasses' first, each in declaration order. */
+    private static List<Field> declaredFields(Class<?> c) {
+        List<Field> out = new ArrayList<>();
+        if (c.getSuperclass() != null && c.getSuperclass() != Object.class) out.addAll(declaredFields(c.getSuperclass()));
+        for (Field f : c.getDeclaredFields()) if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) out.add(f);
+        return out;
+    }
+
+    private static SingularAttribute<?, ?> singular(EntityType<?> et, String name) {
+        try {
+            return et.getSingularAttribute(name);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static String lowerFirst(String s) {
+        return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
+    }
+
+    /** A plain English plural for a code: address → addresses, category → categories, phone → phones. */
+    static String plural(String word) {
+        if (word.matches(".*[^aeiou]y")) return word.substring(0, word.length() - 1) + "ies";
+        if (word.matches(".*(s|x|z|ch|sh)")) return word + "es";
+        return word + "s";
     }
 
     /**

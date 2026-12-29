@@ -50,7 +50,7 @@ public class Each extends AbstractPiece implements IBlockPiece {
     @ConfigProperty(required = true)
     private String path;
     /** The code of the item renderer. */
-    @ConfigProperty(required = true)
+    @ConfigProperty(required = true, refersTo = ConfigProperty.RENDERER)
     private String renderer;
     @ConfigProperty(defaultValue = "chips")
     private EachShowAs showAs;

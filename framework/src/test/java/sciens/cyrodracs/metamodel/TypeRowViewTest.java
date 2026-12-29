@@ -47,8 +47,10 @@ class TypeRowViewTest {
      * pilot, compared by code (the role rows of V0072 sit between the step-1a
      * rows in the view's order). V0073 lists every row of the form kinds
      * after its moves, the 8 new ones of V0072 included (equal there); the
-     * rows it moves are the old rows before. The scripts are the copies the
-     * databases get; a kind changed without a new script fails here.
+     * rows it moves are the old rows before. Later rows come one script per
+     * change: V0075 adds the Input's label (formDesigner.md DS4.5, FD31 B;
+     * phase D1a). The scripts are the copies the databases get; a kind
+     * changed without a new script fails here.
      */
     @Test
     void theRowsOfV0069V0072AndV0073AreTheProductionKindsRows() throws Exception {
@@ -72,7 +74,25 @@ class TypeRowViewTest {
                 assertNull(before, "V0073 names a row of V0069 or V0072: " + line);
             }
         }
+        List<String> v0075 = sqlRows(V0075);
+        assertEquals(List.of("DataFormElementLabel|DataFormElement|label|0|0|java.lang.String"), v0075);
+        for (String line : v0075) {
+            assertNull(written.put(code(line), line), "V0075 writes an older row again: " + line);
+        }
         assertEquals(expected, written);
+    }
+
+    static final Path V0075 = Path.of("src/main/resources/db/migrations/V0075__input_label_type.sql");
+
+    /** The rows of an SQL script in the shape of V0016/V0068: SELECT 'code', coll, enum, 'field', 'java', p.id … p.code = 'parent'. */
+    private static List<String> sqlRows(Path script) throws Exception {
+        Matcher m = Pattern.compile("SELECT '([^']*)', (\\d), (\\d), '([^']*)', '([^']*)', p\\.id\\s+FROM app_config_type p\\s+"
+                + "WHERE p\\.code = '([^']*)'").matcher(Files.readString(script));
+        List<String> out = new ArrayList<>();
+        while (m.find()) {
+            out.add(String.join("|", m.group(1), m.group(6), m.group(4), m.group(2), m.group(3), m.group(5)));
+        }
+        return out;
     }
 
     /** The new codes of step 3's storage part that V0072 adds (RN15.2); the kept ones move with V0073. */

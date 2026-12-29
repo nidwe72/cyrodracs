@@ -34,7 +34,7 @@ import sciens.cyrodracs.metamodel.ConfigProperty;
 public class Injectable extends AbstractPiece implements ISplicedPiece {
 
     /** The code of the central expression (base class RENDERER) that returns the pieces. */
-    @ConfigProperty(required = true)
+    @ConfigProperty(required = true, refersTo = ConfigProperty.EXPRESSION)
     private String expressionRef;
 
     public String getExpressionRef() { return expressionRef; }

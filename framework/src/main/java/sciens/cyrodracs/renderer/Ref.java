@@ -43,7 +43,7 @@ public class Ref extends AbstractPiece implements ISplicedPiece {
     @ConfigProperty(required = true)
     private String path;
     /** The code of the renderer that draws the related record. */
-    @ConfigProperty(required = true)
+    @ConfigProperty(required = true, refersTo = ConfigProperty.RENDERER)
     private String renderer;
 
     public String getPath() { return path; }

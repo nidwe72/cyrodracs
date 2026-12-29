@@ -80,6 +80,16 @@ public final class PropertyDescriptor {
     /** The value is stored in {@code enum_value} (an enum, or a text with a value set). */
     public boolean enumValued() { return valueType.isEnum() || valueSet != null; }
 
+    /**
+     * What the value names when it is another configuration object's code
+     * ({@link ConfigProperty#refersTo()}: {@code form}, {@code provider},
+     * {@code renderer}, {@code expression}), or null.
+     */
+    public String refersTo() {
+        ConfigProperty a = field == null ? null : field.getAnnotation(ConfigProperty.class);
+        return a == null || a.refersTo().isEmpty() ? null : a.refersTo();
+    }
+
     Field field() { return field; }
 
     /** The class's {@code <name>NodeId} field (a {@code Long}) the loader fills, or null. */

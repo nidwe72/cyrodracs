@@ -24,9 +24,11 @@ import java.util.List;
  * editable (default not editable, as today), the provider and renderer of a
  * select, the reload entries, the tone of the five display elements, and the
  * visibility rule, and (since phase 3-1, their classes are kinds now) the
- * validity and editability rules with their old rows. Not in the storage
- * part (P120 A): label, placeholder, help and widget get their type rows with
- * the phase that first edits or draws them. The context bindings belong to
+ * validity and editability rules with their old rows. The label people read
+ * came with the designer (formDesigner.md DS4.5, FD31 B; phase D1a, V0075):
+ * the web app shows it, else the code. Not in the storage part (P120 A):
+ * placeholder, help and widget get their type rows with the phase that first
+ * edits or draws them. The context bindings belong to
  * the {@link Table} (they fill a table's row form, `gridElement.md` G9.6).
  * The form loader ({@link FormLoader}) turns an Input into the derived
  * {@code DataFormElement} the services read.
@@ -46,16 +48,20 @@ public class Input implements IFormPiece {
     @ConfigProperty(typeCode = "DataBinding")
     private String binding;
     private Long bindingNodeId;
+    /** The label people read (FD31 B, phase D1a); null: none, the web app shows the code. */
+    @ConfigProperty(typeCode = "DataFormElementLabel")
+    private String label;
+    private Long labelNodeId;
     @ConfigProperty(typeCode = "Mandatory", defaultValue = "false")
     private Boolean mandatory;
     private Long mandatoryNodeId;
     @ConfigProperty(typeCode = "Editable", defaultValue = "false")
     private Boolean editable;
     private Long editableNodeId;
-    @ConfigProperty(typeCode = "EntityProviderRef")
+    @ConfigProperty(typeCode = "EntityProviderRef", refersTo = ConfigProperty.PROVIDER)
     private String entityProviderRef;
     private Long entityProviderRefNodeId;
-    @ConfigProperty(typeCode = "EntityRendererRef")
+    @ConfigProperty(typeCode = "EntityRendererRef", refersTo = ConfigProperty.RENDERER)
     private String entityRendererRef;
     private Long entityRendererRefNodeId;
     @ConfigProperty(typeCode = "ReloadOnChangeOf")
@@ -84,6 +90,10 @@ public class Input implements IFormPiece {
     public String getBinding() { return binding; }
     public void setBinding(String binding) { this.binding = binding; }
     public Long getBindingNodeId() { return bindingNodeId; }
+
+    public String getLabel() { return label; }
+    public void setLabel(String label) { this.label = label; }
+    public Long getLabelNodeId() { return labelNodeId; }
 
     public Boolean getMandatory() { return mandatory; }
     public void setMandatory(Boolean mandatory) { this.mandatory = mandatory; }

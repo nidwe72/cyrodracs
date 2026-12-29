@@ -14,6 +14,7 @@ import sciens.cyrodracs.appconfig.service.ConfigEdit;
 import sciens.cyrodracs.appconfig.service.ConfigEditLog;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
+import sciens.cyrodracs.appconfig.web.InsertChild;
 import sciens.cyrodracs.appconfig.web.UpdateNodeRequest;
 
 import java.util.List;
@@ -188,14 +189,28 @@ public class AppConfigMutationController {
     public AppConfig insertConfigNode(@Argument Map<String, Object> input, @Argument Map<String, Object> edit) {
         Long parentId = ((Number) input.get("parentId")).longValue();
         Integer position = input.get("position") == null ? null : ((Number) input.get("position")).intValue();
-        List<ChildValue> values = input.get("values") == null ? List.of()
-                : ((List<Map<String, Object>>) input.get("values")).stream()
-                        .map(v -> new ChildValue((String) v.get("typeCode"), (String) v.get("code"),
-                                (String) v.get("enumValue")))
-                        .toList();
+        List<ChildValue> values = childValues(input.get("values"));
+        List<InsertChild> children = insertChildren(input.get("children"));
         return change(edit, "insert " + input.get("typeCode") + " " + input.get("code"),
                 () -> mutationService.insertNode(parentId, (String) input.get("slot"), (String) input.get("typeCode"),
-                        (String) input.get("code"), position, values));
+                        (String) input.get("code"), position, values, children));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ChildValue> childValues(Object raw) {
+        return raw == null ? List.of() : ((List<Map<String, Object>>) raw).stream()
+                .map(v -> new ChildValue((String) v.get("typeCode"), (String) v.get("code"),
+                        (String) v.get("enumValue")))
+                .toList();
+    }
+
+    /** The children of an insert (formDesigner.md DS6.2, phase D1a), nested. */
+    @SuppressWarnings("unchecked")
+    private static List<InsertChild> insertChildren(Object raw) {
+        return raw == null ? List.of() : ((List<Map<String, Object>>) raw).stream()
+                .map(c -> new InsertChild((String) c.get("typeCode"), (String) c.get("code"),
+                        childValues(c.get("values")), insertChildren(c.get("children"))))
+                .toList();
     }
 
     /** Moves a piece to a parent and position, renumbering the siblings (DS6.2); see AppConfigMutationService.moveNode. */

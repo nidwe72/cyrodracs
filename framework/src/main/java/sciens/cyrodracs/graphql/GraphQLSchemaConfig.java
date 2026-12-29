@@ -49,6 +49,9 @@ public class GraphQLSchemaConfig {
         gen.addType(ElementState.class);
         gen.addType(BindingProposalResponse.class);
         gen.addType(BindingCompletion.class);
+        // formDesigner.md DS6.2, DS6.3, phase D1a
+        gen.addType(ReverseLinkProposal.class);
+        gen.addType(ConfigReferenceIndex.ConfigUse.class);
         gen.addType(DataFormData.class);
         gen.addType(PendingChild.class);
         gen.addType(ParentLink.class);
@@ -102,7 +105,14 @@ public class GraphQLSchemaConfig {
                 dataFormDefaults(dataFormCode: String!): DataFormData
                 evaluateDataForm(input: EvaluateInput!): EvaluateResult
                 checkDataForm(input: DataFormDataInput!): [ValidityResult!]!
-                bindingProposals(entityType: String!, prefix: String): BindingProposalResponse
+                # formDesigner.md DS3.6, phase D1a: entityType or formCode
+                bindingProposals(entityType: String, prefix: String, formCode: String): BindingProposalResponse
+                # formDesigner.md DS3.5, DS6.2, phase D1a: the record picker
+                records(entityType: String!, search: String, page: Int, size: Int,
+                        renderer: String): ProviderListPage!
+                # formDesigner.md DS6.3, phase D1a: who uses a code (formId:
+                # a piece of that form)
+                configUses(code: String!, formId: Int): [ConfigUse!]!
                 providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
@@ -319,6 +329,15 @@ public class GraphQLSchemaConfig {
                 code: String!
                 position: Int
                 values: [ChildValueInput!]
+                # formDesigner.md DS6.2, phase D1a: children inserted in the
+                # same change (one undo step), e.g. a Table's columns
+                children: [InsertChildInput!]
+            }
+            input InsertChildInput {
+                typeCode: String!
+                code: String!
+                values: [ChildValueInput!]
+                children: [InsertChildInput!]
             }
             input AddNodeInput {
                 parentObjectId: Int

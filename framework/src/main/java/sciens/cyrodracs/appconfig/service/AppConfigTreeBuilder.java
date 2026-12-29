@@ -31,6 +31,9 @@ import sciens.cyrodracs.metamodel.ValueSet;
 
 import org.springframework.data.domain.Sort;
 import sciens.cyrodracs.appconfig.ConfigIssue;
+import sciens.cyrodracs.appconfig.ConfigReferenceIndex;
+import java.util.HashSet;
+import java.util.Set;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -54,10 +57,14 @@ public class AppConfigTreeBuilder {
     /** Forms (renderables.md RN15.7, phase 3-1): the generic loader on the form kinds, both shapes. */
     private final FormLoader formLoader;
 
+    /** The descriptors, for the reference index (formDesigner.md DS6.3; phase D1a). */
+    private final MetamodelRegistry metamodel;
+
     public AppConfigTreeBuilder(AppConfigObjectRepository objectRepo, EntityTypeRegistry entityTypes,
                                 MetamodelRegistry metamodel) {
         this.objectRepo = objectRepo;
         this.entityTypes = entityTypes;
+        this.metamodel = metamodel;
         this.loader = new ConfigTreeLoader(metamodel, Map.of("entityType", new EntityTypeValueSet()));
         this.formLoader = new FormLoader(metamodel, Map.of("entityType", new EntityTypeValueSet()));
     }
@@ -99,13 +106,26 @@ public class AppConfigTreeBuilder {
                 .filter(o -> o.getParentObjectId() == null)
                 .toList();
         if (roots.isEmpty()) return new BuildResult(null, ctx.issues);
+        ConfigReferenceIndex references = references(all);
         AppConfigObjectEntity root = roots.get(0);
         for (AppConfigObjectEntity other : roots.subList(1, roots.size())) {
             ctx.issues.add(ConfigIssue.warning("SEVERAL_ROOTS", other.getId(),
                     "Row " + other.getId() + " ('" + other.getCode() + "', " + ctx.typeOf(other)
                     + ") has no parent; only row " + root.getId() + " is the root, it is ignored"));
         }
-        return new BuildResult(buildAppConfig(root, ctx), List.copyOf(ctx.issues));
+        return new BuildResult(buildAppConfig(root, ctx), List.copyOf(ctx.issues), List.of(), references);
+    }
+
+    /** Who points at which code (formDesigner.md DS6.3; phase D1a), from the same rows. */
+    private ConfigReferenceIndex references(List<AppConfigObjectEntity> all) {
+        Set<String> pieces = new HashSet<>();
+        if (metamodel != null) {
+            for (var k : metamodel.kinds()) {
+                k.relation("children").filter(r -> r.typeCode() == null).ifPresent(r -> pieces.addAll(r.allowedKinds()));
+            }
+        }
+        return ConfigReferenceIndex.build(all, r -> r.getType() == null ? null : r.getType().getCode(),
+                pieces::contains, metamodel);
     }
 
     /**
@@ -113,13 +133,22 @@ public class AppConfigTreeBuilder {
      * may not add new ones) and the integrity check warnings
      * ({@link ConfigIntegrityChecker}; never blocking).
      */
-    public record BuildResult(AppConfig config, List<ConfigIssue> issues, List<ConfigIssue> checks) {
+    public record BuildResult(AppConfig config, List<ConfigIssue> issues, List<ConfigIssue> checks,
+                              ConfigReferenceIndex references) {
         public BuildResult(AppConfig config, List<ConfigIssue> issues) {
-            this(config, issues, List.of());
+            this(config, issues, List.of(), ConfigReferenceIndex.EMPTY);
+        }
+
+        public BuildResult(AppConfig config, List<ConfigIssue> issues, List<ConfigIssue> checks) {
+            this(config, issues, checks, ConfigReferenceIndex.EMPTY);
+        }
+
+        public BuildResult {
+            if (references == null) references = ConfigReferenceIndex.EMPTY;
         }
 
         public BuildResult withChecks(List<ConfigIssue> checks) {
-            return new BuildResult(config, issues, List.copyOf(checks));
+            return new BuildResult(config, issues, List.copyOf(checks), references);
         }
 
         /** Problems and warnings together. */

@@ -961,6 +961,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "expression",
           "enumValues": null
         },
         {
@@ -2351,6 +2352,7 @@
           "default": null,
           "required": true,
           "valueSet": null,
+          "refersTo": "renderer",
           "enumValues": null
         }
       ],
@@ -2426,6 +2428,7 @@
           "default": null,
           "required": true,
           "valueSet": null,
+          "refersTo": "renderer",
           "enumValues": null
         },
         {
@@ -2617,6 +2620,7 @@
           "default": null,
           "required": true,
           "valueSet": null,
+          "refersTo": "expression",
           "enumValues": null
         }
       ],
@@ -3679,6 +3683,16 @@
           "enumValues": null
         },
         {
+          "name": "label",
+          "typeCode": "DataFormElementLabel",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
           "name": "mandatory",
           "typeCode": "Mandatory",
           "javaType": "java.lang.Boolean",
@@ -3706,6 +3720,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "provider",
           "enumValues": null
         },
         {
@@ -3716,6 +3731,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "renderer",
           "enumValues": null
         },
         {
@@ -3791,6 +3807,14 @@
           "javaType": "java.lang.String"
         },
         {
+          "code": "DataFormElementLabel",
+          "parent": "DataFormElement",
+          "fieldName": "label",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
           "code": "Mandatory",
           "parent": "DataFormElement",
           "fieldName": "mandatory",
@@ -3857,6 +3881,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "provider",
           "enumValues": null
         },
         {
@@ -3887,6 +3912,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "form",
           "enumValues": null
         },
         {
@@ -4052,6 +4078,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "expression",
           "enumValues": null
         }
       ],
@@ -4092,6 +4119,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "expression",
           "enumValues": null
         }
       ],
@@ -4210,6 +4238,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "refersTo": "renderer",
           "enumValues": null
         },
         {

@@ -39,6 +39,7 @@ public class AppConfigStore {
     private volatile AppConfig appConfig;
     private volatile List<ConfigIssue> issues = List.of();
     private volatile String version;
+    private volatile ConfigReferenceIndex references = ConfigReferenceIndex.EMPTY;
 
     public AppConfigStore(AppConfigTreeBuilder treeBuilder, ConfigIntegrityChecker checker,
                           AppConfigTypeSeeder seeder) {
@@ -64,6 +65,7 @@ public class AppConfigStore {
         if (result.config() != null) result.config().setVersion(version);
         this.appConfig = result.config();
         this.issues = result.all();
+        this.references = result.references();
         for (ConfigIssue issue : issues) {
             log.warn("Configuration {} {}: {}", issue.severity(), issue.code(), issue.message());
         }
@@ -76,6 +78,14 @@ public class AppConfigStore {
     /** Problems found in the live configuration: skipped pieces and integrity warnings. */
     public List<ConfigIssue> getIssues() {
         return issues;
+    }
+
+    /**
+     * Who points at which code in the live configuration (formDesigner.md
+     * DS6.3; phase D1a): renewed with every swap.
+     */
+    public ConfigReferenceIndex getReferences() {
+        return references;
     }
 
     /** "start id:counter"; changes with every swap, never repeats across restarts. */

@@ -68,6 +68,19 @@ public class ConfigChangeExceptionResolver extends DataFetcherExceptionResolverA
                     .message(bad.getMessage())
                     .build();
         }
+        // A designer query asked wrongly (formDesigner.md DS6.2, phase D1a): a form
+        // of another entity type, neither an entity type nor a form
+        if (ex instanceof IllegalArgumentException bad
+                && env.getParentType() instanceof graphql.schema.GraphQLObjectType parent
+                && "Query".equals(parent.getName()) && REFUSING_QUERIES.contains(env.getField().getName())) {
+            return GraphqlErrorBuilder.newError(env)
+                    .errorType(ErrorType.BAD_REQUEST)
+                    .message(bad.getMessage())
+                    .build();
+        }
         return null;
     }
+
+    /** Queries whose IllegalArgumentException means "asked wrongly". */
+    static final java.util.Set<String> REFUSING_QUERIES = java.util.Set.of("bindingProposals", "records", "configUses");
 }

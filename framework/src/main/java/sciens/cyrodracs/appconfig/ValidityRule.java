@@ -21,7 +21,7 @@ public class ValidityRule implements Coded {
 
     private Long id;
     private String code;
-    @ConfigProperty(typeCode = "ValidityExpressionRef")
+    @ConfigProperty(typeCode = "ValidityExpressionRef", refersTo = ConfigProperty.EXPRESSION)
     private String expressionRef;
     private Long expressionRefNodeId;
 

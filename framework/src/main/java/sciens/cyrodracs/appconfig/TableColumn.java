@@ -26,7 +26,7 @@ public class TableColumn implements Coded {
     @ConfigProperty
     private String header;
     private Long headerNodeId;
-    @ConfigProperty(typeCode = "TableColumnRendererRef")
+    @ConfigProperty(typeCode = "TableColumnRendererRef", refersTo = ConfigProperty.RENDERER)
     private String entityRendererRef;
     private Long entityRendererRefNodeId;
     /** CF3.4.5 — when true (default), the column's filter input restricts

@@ -3,11 +3,15 @@ package sciens.cyrodracs.graphql.controller;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
+import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.BindingProposalResponse;
+import sciens.cyrodracs.appconfig.ConfigReferenceIndex;
 import sciens.cyrodracs.appconfig.ProviderListPage;
 import sciens.cyrodracs.appconfig.service.DataBindingService;
 import sciens.cyrodracs.appconfig.service.ProviderListService;
+import sciens.cyrodracs.appconfig.service.RecordPickerService;
 
+import java.util.List;
 import java.util.Map;
 
 @Controller
@@ -15,11 +19,17 @@ public class EntityQueryController {
 
     private final ProviderListService providerLists;
     private final DataBindingService dataBindingService;
+    private final RecordPickerService recordPicker;
+    private final AppConfigStore store;
 
     public EntityQueryController(ProviderListService providerLists,
-                                  DataBindingService dataBindingService) {
+                                  DataBindingService dataBindingService,
+                                  RecordPickerService recordPicker,
+                                  AppConfigStore store) {
         this.providerLists = providerLists;
         this.dataBindingService = dataBindingService;
+        this.recordPicker = recordPicker;
+        this.store = store;
     }
 
     /**
@@ -33,9 +43,37 @@ public class EntityQueryController {
                 (String) input.get("search"), (Integer) input.get("page"), (Integer) input.get("size"));
     }
 
-    /** An unknown entity type name is answered with a BAD_REQUEST error naming it (S2c). */
+    /**
+     * An unknown entity type name is answered with a BAD_REQUEST error naming it (S2c).
+     * Since phase D1a (formDesigner.md DS3.6, DS6.2) also for a form: {@code formCode}
+     * marks what its Inputs and Tables show already and gives the entity type when
+     * none is named.
+     */
     @QueryMapping
-    public BindingProposalResponse bindingProposals(@Argument String entityType, @Argument String prefix) {
-        return dataBindingService.getProposals(entityType, prefix != null ? prefix : "");
+    public BindingProposalResponse bindingProposals(@Argument String entityType, @Argument String prefix,
+                                                    @Argument String formCode) {
+        return dataBindingService.getProposals(entityType, prefix != null ? prefix : "", formCode);
+    }
+
+    /**
+     * The records of an entity type for the designer's record picker
+     * (formDesigner.md DS3.5, DS6.2; phase D1a), each labelled by a renderer
+     * of the entity type, else "#id"; see RecordPickerService.
+     */
+    @QueryMapping
+    public ProviderListPage records(@Argument String entityType, @Argument String search, @Argument Integer page,
+                                    @Argument Integer size, @Argument String renderer) {
+        return recordPicker.records(entityType, search, page, size, renderer);
+    }
+
+    /**
+     * Who uses a code (formDesigner.md DS6.3, DS4.4, DS4.8; phase D1a): with
+     * {@code formId} the uses of a piece of that form (its reload entries),
+     * without it the uses of a form's, provider's, renderer's or expression's
+     * code; from the reference index of the live configuration.
+     */
+    @QueryMapping
+    public List<ConfigReferenceIndex.ConfigUse> configUses(@Argument String code, @Argument Long formId) {
+        return store.getReferences().uses(code, formId);
     }
 }

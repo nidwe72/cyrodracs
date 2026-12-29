@@ -35,7 +35,7 @@ public class VisibilityRule implements Coded {
 
     private Long id;
     private String code;
-    @ConfigProperty(typeCode = "VisibilityExpressionRef")
+    @ConfigProperty(typeCode = "VisibilityExpressionRef", refersTo = ConfigProperty.EXPRESSION)
     private String expressionRef;
     private Long expressionRefNodeId;
     @GraphQLInternal

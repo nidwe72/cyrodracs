@@ -9,6 +9,7 @@ import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 import sciens.cyrodracs.appconfig.web.AddNodeRequest;
 import sciens.cyrodracs.appconfig.web.ChildValue;
+import sciens.cyrodracs.appconfig.web.InsertChild;
 import sciens.cyrodracs.appconfig.web.UpdateNodeRequest;
 import sciens.cyrodracs.metamodel.MetamodelRegistry;
 import sciens.cyrodracs.metamodel.PropertyDescriptor;
@@ -506,15 +507,12 @@ public class AppConfigMutationService {
         objectRepo.save(entity);
 
         // A piece's derived codes follow it (renderables.md RN5, RN14.2; phase 1b-6):
-        // organiser_title, organiser_content, organiser_rule, organiser_layout …
-        if (newCode != null && !newCode.equals(oldCode) && isPiece(entity)) {
-            for (AppConfigObjectEntity child : objectRepo.findByParentObject(entity)) {
-                if (isKindRow(child) && !isPiece(child) && child.getCode() != null
-                        && child.getCode().startsWith(oldCode + "_")) {
-                    child.setCode(newCode + child.getCode().substring(oldCode.length()));
-                    objectRepo.save(child);
-                }
-            }
+        // organiser_title, organiser_content, organiser_rule, organiser_layout …;
+        // since phase D1a (formDesigner.md DS4.4, DS6.2) also below them
+        // (organiser_title_layout) and for a form or renderer itself
+        // (contactForm_content, contactForm_content_layout)
+        if (newCode != null && !newCode.equals(oldCode) && hasDerivedCodes(entity)) {
+            renameDerived(entity, oldCode, newCode);
         }
 
         // Cascade rename: an Input's or Table's code changed, so the reload
@@ -527,6 +525,29 @@ public class AppConfigMutationService {
                 entry.setCode(newCode);
                 objectRepo.save(entry);
             }
+        }
+    }
+
+    /** A piece, a form or a renderer: its slots, layout, hints and rules are coded after it. */
+    private boolean hasDerivedCodes(AppConfigObjectEntity row) {
+        if (isPiece(row)) return true;
+        String type = row.getType() == null ? null : row.getType().getCode();
+        return "DataForm".equals(type) || "EntityRenderer".equals(type);
+    }
+
+    /**
+     * Renames the kind rows below {@code node} coded {@code <old>_…} to
+     * {@code <new>_…}, depth first, not into pieces (a piece has a code of
+     * its own; its derived rows follow it when it is renamed itself).
+     */
+    private void renameDerived(AppConfigObjectEntity node, String oldCode, String newCode) {
+        for (AppConfigObjectEntity child : objectRepo.findByParentObject(node)) {
+            if (!isKindRow(child) || isPiece(child)) continue;
+            if (child.getCode() != null && child.getCode().startsWith(oldCode + "_")) {
+                child.setCode(newCode + child.getCode().substring(oldCode.length()));
+                objectRepo.save(child);
+            }
+            renameDerived(child, oldCode, newCode);
         }
     }
 
@@ -845,6 +866,46 @@ public class AppConfigMutationService {
     @Transactional
     public Long insertNode(Long parentId, String slot, String typeCode, String code, Integer position,
                            List<ChildValue> values) {
+        return insertNode(parentId, slot, typeCode, code, position, values, List.of());
+    }
+
+    /**
+     * {@link #insertNode(Long, String, String, String, Integer, List)} with
+     * {@code children} inserted below the new row in the same change
+     * (formDesigner.md DS4.1, DS6.2; phase D1a): e.g. a Table from a reverse
+     * link with its columns. A child of a kind the parent holds in a relation
+     * (a piece, a slot, a rule) goes in as the tree editor inserts it, with the
+     * same structure rules; a row of a legacy collection type (a Table's
+     * {@code GridTableColumn}) is added at the end of its list after the type
+     * rows' check. A refused child refuses the whole insert.
+     */
+    @Transactional
+    public Long insertNode(Long parentId, String slot, String typeCode, String code, Integer position,
+                           List<ChildValue> values, List<InsertChild> children) {
+        Long id = insertOne(parentId, slot, typeCode, code, position, values);
+        for (InsertChild child : children == null ? List.<InsertChild>of() : children) insertChild(id, child);
+        return id;
+    }
+
+    private void insertChild(Long parentId, InsertChild child) {
+        AppConfigObjectEntity parent = objectRepo.findById(parentId)
+                .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
+        Long id;
+        if (relationFor(parent, child.typeCode()) != null || pieceKinds().contains(child.typeCode())) {
+            id = insertOne(parentId, null, child.typeCode(), child.code(), null, child.values());
+        } else {
+            if (child.code() == null || child.code().isBlank()) throw new IllegalArgumentException("A new node needs a code");
+            typeRepo.findByCode(child.typeCode())
+                    .orElseThrow(() -> new IllegalArgumentException("Unknown type code: " + child.typeCode()));
+            AppConfigObjectEntity row = add(new AddNodeRequest(parentId, child.typeCode(), child.code(), null));
+            if (!child.values().isEmpty()) setChildValues(row.getId(), null, child.values());
+            id = row.getId();
+        }
+        for (InsertChild grandChild : child.children()) insertChild(id, grandChild);
+    }
+
+    private Long insertOne(Long parentId, String slot, String typeCode, String code, Integer position,
+                           List<ChildValue> values) {
         AppConfigObjectEntity parent = objectRepo.findById(parentId)
                 .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
         requireType(parent);
@@ -862,9 +923,31 @@ public class AppConfigMutationService {
             setChildValues(row.getId(), null,
                     List.of(new ChildValue("Table".equals(typeCode) ? "TableEditable" : "Editable", "true", null)));
         }
-        if (values != null && !values.isEmpty()) setChildValues(row.getId(), null, values);
+        if (values != null && !values.isEmpty()) setChildValues(row.getId(), null, withLabel(typeCode, values));
         return row.getId();
     }
+
+    /**
+     * A new Input bound to a field gets the label from the field name when
+     * the values name none (formDesigner.md DS4.1, DS4.5; FD31 B, phase D1a):
+     * {@code foundedYear} becomes "Founded year".
+     */
+    static List<ChildValue> withLabel(String typeCode, List<ChildValue> values) {
+        if (!"DataFormElement".equals(typeCode)) return values;
+        String binding = null;
+        for (ChildValue v : values) {
+            if (INPUT_LABEL.equals(v.typeCode())) return values;
+            if ("DataBinding".equals(v.typeCode())) binding = v.code();
+        }
+        String label = FieldLabels.fromFieldName(binding);
+        if (label == null) return values;
+        List<ChildValue> out = new java.util.ArrayList<>(values);
+        out.add(new ChildValue(INPUT_LABEL, label, null));
+        return out;
+    }
+
+    /** The type of an Input's label (V0075; FD31 B). */
+    static final String INPUT_LABEL = "DataFormElementLabel";
 
     /**
      * Moves piece {@code id} under {@code newParentId} at {@code position}

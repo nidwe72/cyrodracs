@@ -17,7 +17,7 @@ public class EditabilityRule implements Coded {
 
     private Long id;
     private String code;
-    @ConfigProperty(typeCode = "EditabilityExpressionRef")
+    @ConfigProperty(typeCode = "EditabilityExpressionRef", refersTo = ConfigProperty.EXPRESSION)
     private String expressionRef;
     private Long expressionRefNodeId;
 

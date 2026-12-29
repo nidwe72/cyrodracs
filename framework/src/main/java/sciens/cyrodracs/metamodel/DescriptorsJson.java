@@ -75,6 +75,8 @@ public final class DescriptorsJson {
             pm.put("default", p.defaultValue());
             pm.put("required", p.required());
             pm.put("valueSet", p.valueSet());
+            // what a code value names (formDesigner.md DS6.3, phase D1a); only where set
+            if (p.refersTo() != null) pm.put("refersTo", p.refersTo());
             pm.put("enumValues", p.valueType().isEnum()
                     ? Arrays.stream(p.valueType().getEnumConstants()).map(e -> ((Enum<?>) e).name()).toList()
                     : null);

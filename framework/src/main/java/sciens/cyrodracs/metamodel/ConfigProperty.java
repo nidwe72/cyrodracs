@@ -45,4 +45,23 @@ public @interface ConfigProperty {
      * kinds are not registered (MM3).
      */
     Class<?> requires() default Void.class;
+
+    /**
+     * What the value names when it is the code of another configuration
+     * object (formDesigner.md DS6.3; phase D1a): {@link #FORM}, {@link #PROVIDER},
+     * {@link #RENDERER} or {@link #EXPRESSION}. The reference index
+     * ({@code ConfigReferenceIndex}) lists such values as uses of that code,
+     * so a new property that names a form is a form use without a change in
+     * the index. Empty: the value names nothing.
+     */
+    String refersTo() default "";
+
+    /** {@link #refersTo()}: the value is a form's code. */
+    String FORM = "form";
+    /** {@link #refersTo()}: the value is an entity provider's code. */
+    String PROVIDER = "provider";
+    /** {@link #refersTo()}: the value is an entity renderer's code. */
+    String RENDERER = "renderer";
+    /** {@link #refersTo()}: the value is an expression's code. */
+    String EXPRESSION = "expression";
 }
