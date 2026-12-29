@@ -25,9 +25,10 @@ import java.util.Set;
  * MM6; phase 3-1) and builds its <b>derived index</b>: the flat element list
  * {@link DataForm#getElements()} (every {@link Input} and {@link Table} by
  * code, in tree order) with {@link DataFormElement#getType()} (a Table reads
- * {@code GRID}), which the services, the GraphQL field
- * {@code dataForms.elements} and the apps' tests keep reading (the
- * derived-list contract, RN15.9).
+ * {@code GRID}), which the services and the apps' Java tests read (the
+ * derived-list contract, RN15.9). Since phase RFLAT it is server-internal:
+ * the GraphQL field {@code dataForms.elements} is gone, clients read
+ * {@code dataForms.tree}.
  *
  * <p><b>Both shapes are read</b> until every database is converted (V0073,
  * REL080):

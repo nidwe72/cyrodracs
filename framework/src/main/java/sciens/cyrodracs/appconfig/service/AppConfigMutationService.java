@@ -36,8 +36,7 @@ import java.util.Set;
  *
  * <p>Forms are trees since phase 3-2 (renderables.md RN15.8, P106 A; V0073):
  * an Input or Table added under a form goes into the form's content slot
- * (created for a new form; {@link #addFormElement} is the editor's "Add
- * element"); a Table answers to the flat
+ * (created for a new form); a Table answers to the flat
  * element codes the configuration editor still sends ({@code Editable},
  * {@code EntityProviderRef}, {@code ReloadOnChangeOf} mean its Table codes);
  * copying a form renames its slots with the copy; deleting or renaming an
@@ -202,33 +201,6 @@ public class AppConfigMutationService {
         if (!childrenOfType(parent, "DataFormElement").isEmpty()) return null;
         return add(new AddNodeRequest(parent.getId(), "FormContent",
                 parent.getCode() + "_" + FORM_SLOTS.get("FormContent"), null));
-    }
-
-    /**
-     * Adds an element to a form (the config editor's "Add element",
-     * renderables.md RN15.8, P106 A): into the form's content slot
-     * ({@link #contentSlotFor}); an element of type {@code GRID} becomes a
-     * Table. A flat form (elements directly under it, a database before
-     * V0073) gets the element there, as before. Every new field starts not editable
-     * ({@code editable} true stores "true"). Returns the new row's id.
-     */
-    @Transactional
-    public Long addFormElement(Long formId, String code, String elementType, boolean editable) {
-        AppConfigObjectEntity form = objectRepo.findById(formId)
-                .orElseThrow(() -> new IllegalArgumentException("Form not found: " + formId));
-        // a Table only where the form is a tree (a flat form keeps its GRID elements)
-        boolean table = "GRID".equals(elementType) && isForm(form)
-                && (singleChild(form, "FormContent") != null || childrenOfType(form, "DataFormElement").isEmpty());
-        AppConfigObjectEntity element = add(new AddNodeRequest(formId, table ? "Table" : "DataFormElement",
-                code, null));
-        if (!table && elementType != null) {
-            add(new AddNodeRequest(element.getId(), "DataFormElementType", code + "_type", elementType));
-        }
-        if (editable) {
-            setChildValues(element.getId(), null,
-                    List.of(new ChildValue(table ? "TableEditable" : "Editable", "true", null)));
-        }
-        return element.getId();
     }
 
     /**

@@ -21,10 +21,11 @@ import java.util.Optional;
  * RN15.11, phase 3-5; the JSON of RN15.9 with {@code "v": 1}): its Inputs
  * (nodes of kind {@code DataFormElement}, the type is their {@code editor})
  * and Tables (kind {@code Table}, type {@code GRID}) in tree order, each as
- * an {@link Element}, as the server's derived list {@code dataForms.elements}
- * gives them. Other nodes (slots, layouts, renderer pieces) are walked
- * through, never an element. The derived list stays for the released testkit
- * 0.7.0; this one asks only for the tree.
+ * an {@link Element}. Other nodes (slots, layouts, renderer pieces) are
+ * walked through, never an element. The server's flat list
+ * {@code dataForms.elements}, which the testkit 0.7.0 read, is gone since
+ * framework 0.9.0 (phase RFLAT): an app's browser tests need this testkit
+ * (0.8.0 or later) against such a backend.
  */
 public final class ScreenConfig {
 
@@ -43,8 +44,7 @@ public final class ScreenConfig {
             "STATUS_DOT");
 
     /**
-     * An Input or a Table of a form, as the derived list {@code dataForms.elements}
-     * gives it: {@code type} is an Input's editor, {@code GRID} for a Table.
+     * An Input or a Table of a form, read from the form's tree: {@code type} is an Input's editor, {@code GRID} for a Table.
      * {@code options}: the values a SELECT or RADIO_GROUP bound to an enum
      * offers (the enum's constants, from the server).
      */

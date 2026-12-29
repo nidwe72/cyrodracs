@@ -38,9 +38,4 @@ public class AppConfigSchemaController {
     public Collection<Expression> expressions(AppConfig config) {
         return config.getExpressions().values();
     }
-
-    @SchemaMapping(typeName = "DataForm", field = "elements")
-    public Collection<DataFormElement> elements(DataForm form) {
-        return form.getElements().values();
-    }
 }

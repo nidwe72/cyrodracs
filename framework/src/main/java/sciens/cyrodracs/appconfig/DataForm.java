@@ -26,7 +26,9 @@ import java.util.Map;
  * ({@code sciens.cyrodracs.form.FormLoader}, RN15.7), in both stored shapes
  * (a flat form gets a content slot that is not stored), which also fills the
  * <b>derived index</b> {@link #getElements()}: the flat list of its Inputs
- * and Tables that the services and {@code dataForms.elements} read (RN15.9).
+ * and Tables that the services read (RN15.9). Since phase RFLAT the index
+ * is server-internal: GraphQL sends a form only as its tree
+ * ({@code dataForms.tree}); {@code dataForms.elements} is gone.
  * In the production descriptors since V0073 (phase 3-2,
  * {@code MetamodelConfiguration.STEP_3_KINDS}); the slots are not part of
  * the GraphQL schema.
@@ -78,7 +80,12 @@ public class DataForm implements Coded {
     public void setLabel(String label) { this.label = label; }
     public Long getLabelNodeId() { return labelNodeId; }
     public void setLabelNodeId(Long labelNodeId) { this.labelNodeId = labelNodeId; }
-    /** The derived index (RN15.7): Inputs and Tables by code, in tree order; filled by the form loader. */
+    /**
+     * The derived index (RN15.7): Inputs and Tables by code, in tree order;
+     * filled by the form loader, read by the services only. Not in the
+     * GraphQL schema since phase RFLAT (the clients read {@link #getTree()}).
+     */
+    @GraphQLInternal
     private Map<String, DataFormElement> elements = new LinkedHashMap<>();
     /**
      * A flat form only: the generic loader's issues that the old builder did
@@ -119,8 +126,7 @@ public class DataForm implements Coded {
      * pieces of the content slot in the shape of the descriptors, with node
      * ids and the version {@code "v": 1} ({@link ConfigTreeJson}). A row form
      * is named by its code ({@code dataFormRef}), never inlined. An Input
-     * also carries what the checker computes and the derived list carries
-     * today: {@code options} (the enum options, left out when empty) and
+     * also carries what the checker computes on the derived index: {@code options} (the enum options, left out when empty) and
      * {@code bindingProblem} (a broken binding, left out when none). A flat
      * form gives the content slot it is read with (no {@code id}).
      */

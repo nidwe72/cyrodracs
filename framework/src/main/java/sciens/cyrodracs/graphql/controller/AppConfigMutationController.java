@@ -117,17 +117,6 @@ public class AppConfigMutationController {
     // ── Coarse-grained operations ───────────────────────────────
 
     @MutationMapping
-    public AppConfig addDataFormElement(@Argument Map<String, Object> input, @Argument Map<String, Object> edit) {
-        Long parentFormId = ((Number) input.get("parentFormId")).longValue();
-        String code = (String) input.get("code");
-        String type = (String) input.get("type");
-        boolean editable = Boolean.TRUE.equals(input.get("editable"));
-
-        // into the form's content slot, a GRID as a Table (renderables.md RN15.8, P106 A)
-        return change(edit, "addDataFormElement", () -> mutationService.addFormElement(parentFormId, code, type, editable));
-    }
-
-    @MutationMapping
     public AppConfig updateDataFormElementFull(@Argument Map<String, Object> input, @Argument Map<String, Object> edit) {
         Long elementId = ((Number) input.get("elementId")).longValue();
         String code = (String) input.get("code");

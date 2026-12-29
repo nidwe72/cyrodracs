@@ -25,7 +25,8 @@ public class GraphQLSchemaConfig {
         gen.addType(AppConfig.class);
         gen.addType(sciens.cyrodracs.appconfig.ConfigIssue.class);
         gen.addType(DataForm.class);
-        gen.addType(DataFormElement.class);
+        // named by UpdateDataFormElementFullInput only, since dataForms.elements is gone (phase RFLAT)
+        gen.addType(DataFormElementType.class);
         gen.addType(EntityProvider.class);
         gen.addType(EntityRenderer.class);
         gen.addType(ViewNode.class);
@@ -134,7 +135,6 @@ public class GraphQLSchemaConfig {
                 copyAppConfigNode(id: Int!, newCode: String!, edit: ConfigEditInput): AppConfig
                 deleteAppConfigNode(id: Int!, edit: ConfigEditInput): AppConfig
                 setAppConfigChildValues(input: SetChildValuesInput!, edit: ConfigEditInput): AppConfig
-                addDataFormElement(input: AddDataFormElementInput!, edit: ConfigEditInput): AppConfig
                 updateDataFormElementFull(input: UpdateDataFormElementFullInput!, edit: ConfigEditInput): AppConfig
                 updateDataForm(input: UpdateDataFormInput!, edit: ConfigEditInput): AppConfig
                 updateEntityProvider(input: UpdateEntityProviderInput!, edit: ConfigEditInput): AppConfig
@@ -329,12 +329,6 @@ public class GraphQLSchemaConfig {
             input UpdateNodeInput {
                 code: String
                 enumValue: String
-            }
-            input AddDataFormElementInput {
-                parentFormId: Int!
-                code: String!
-                type: DataFormElementType
-                editable: Boolean
             }
             input UpdateDataFormElementFullInput {
                 elementId: Int!

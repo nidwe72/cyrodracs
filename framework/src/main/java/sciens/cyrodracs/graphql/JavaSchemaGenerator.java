@@ -62,9 +62,13 @@ public class JavaSchemaGenerator {
         return sb.toString();
     }
 
-    /** Register a type to be included in the schema. Nested types are discovered automatically. */
+    /**
+     * Register a type to be included in the schema. Nested types are discovered automatically.
+     * An enum is registered too: one that only a hand-written input type names (such as
+     * {@code DataFormElementType}, since no object type returns it) must be added this way.
+     */
     public void addType(Class<?> clazz) {
-        if (!processed.contains(clazz) && !isScalar(clazz) && !clazz.isEnum()) {
+        if (!processed.contains(clazz) && !isScalar(clazz)) {
             toProcess.add(clazz);
         }
     }
