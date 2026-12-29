@@ -56,6 +56,8 @@ public class GraphQLSchemaConfig {
         // renderables.md RN8, phase 1b-7: the render query's answers
         gen.addType(sciens.cyrodracs.renderer.RenderedRecord.class);
         gen.addType(sciens.cyrodracs.renderer.RenderedRecordPage.class);
+        // phase 1b-6: an editor session (renderables.md RN7.3)
+        gen.addType(sciens.cyrodracs.appconfig.service.ConfigEditLog.ConfigEditSession.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -119,21 +121,32 @@ public class GraphQLSchemaConfig {
                 # the records of the renderer's entity type by id, drawn by it
                 renderList(renderer: String!, context: RenderContext = PLAIN, page: Int = 0,
                            size: Int = 20): RenderedRecordPage!
+                # renderables.md RN7.3, phase 1b-6: an editor session's copy
+                # time and its undo and redo steps
+                configEditSession(session: String!): ConfigEditSession!
             }
             """;
 
     private static final String MUTATION_SDL = """
             type Mutation {
-                addAppConfigNode(input: AddNodeInput!): AppConfig
-                updateAppConfigNode(id: Int!, input: UpdateNodeInput!): AppConfig
-                copyAppConfigNode(id: Int!, newCode: String!): AppConfig
-                deleteAppConfigNode(id: Int!): AppConfig
-                setAppConfigChildValues(input: SetChildValuesInput!): AppConfig
-                addDataFormElement(input: AddDataFormElementInput!): AppConfig
-                updateDataFormElementFull(input: UpdateDataFormElementFullInput!): AppConfig
-                updateDataForm(input: UpdateDataFormInput!): AppConfig
-                updateEntityProvider(input: UpdateEntityProviderInput!): AppConfig
-                updateEntityRenderer(input: UpdateEntityRendererInput!): AppConfig
+                addAppConfigNode(input: AddNodeInput!, edit: ConfigEditInput): AppConfig
+                updateAppConfigNode(id: Int!, input: UpdateNodeInput!, edit: ConfigEditInput): AppConfig
+                copyAppConfigNode(id: Int!, newCode: String!, edit: ConfigEditInput): AppConfig
+                deleteAppConfigNode(id: Int!, edit: ConfigEditInput): AppConfig
+                setAppConfigChildValues(input: SetChildValuesInput!, edit: ConfigEditInput): AppConfig
+                addDataFormElement(input: AddDataFormElementInput!, edit: ConfigEditInput): AppConfig
+                updateDataFormElementFull(input: UpdateDataFormElementFullInput!, edit: ConfigEditInput): AppConfig
+                updateDataForm(input: UpdateDataFormInput!, edit: ConfigEditInput): AppConfig
+                updateEntityProvider(input: UpdateEntityProviderInput!, edit: ConfigEditInput): AppConfig
+                updateEntityRenderer(input: UpdateEntityRendererInput!, edit: ConfigEditInput): AppConfig
+                # renderables.md RN7.3, phase 1b-6: the tree editor's steps and
+                # the safety net (formDesigner.md DS5.3-DS5.5)
+                insertConfigNode(input: InsertNodeInput!, edit: ConfigEditInput): AppConfig
+                moveConfigNode(id: Int!, parentId: Int!, position: Int, edit: ConfigEditInput): AppConfig
+                undoConfigEdit(edit: ConfigEditInput!): AppConfig
+                redoConfigEdit(edit: ConfigEditInput!): AppConfig
+                restoreConfigEditSession(edit: ConfigEditInput!): AppConfig
+                endConfigEditSession(session: String!): Boolean
                 saveDataFormData(input: DataFormDataInput!): DataFormDataResult
                 deleteViewEntity(viewNodeCode: String!, id: Int!): Boolean
                 deleteGridEntity(dataFormCode: String!, elementCode: String!, entityId: Int!): Boolean
@@ -288,6 +301,24 @@ public class GraphQLSchemaConfig {
                 id: Int!
                 code: String
                 values: [ChildValueInput!]!
+            }
+            # phase 1b-6: what an editor sends with a step (formDesigner.md
+            # DS5.5, DS5.8): its session, the configuration version the step
+            # was made on (an older one is refused), the step's name
+            input ConfigEditInput {
+                session: String!
+                version: String
+                step: String
+            }
+            # phase 1b-6: a new node at a position (position from 0 among the
+            # pieces; none: the end), into the slot of the parent when given
+            input InsertNodeInput {
+                parentId: Int!
+                slot: String
+                typeCode: String!
+                code: String!
+                position: Int
+                values: [ChildValueInput!]
             }
             input AddNodeInput {
                 parentObjectId: Int

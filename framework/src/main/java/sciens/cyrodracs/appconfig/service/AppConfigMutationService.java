@@ -94,8 +94,12 @@ public class AppConfigMutationService {
     /** The type of a renderer's template row (renderables.md phase 1a-8, parley P121 B). */
     static final String TEMPLATE_TYPE = "EntityRendererTemplate";
 
-    /** The hint of a refused template change, the same words as the config editor's lock (P60 A, P113 A). */
-    public static final String CONVERTED_HINT = "converted; edit it in the tree";
+    /**
+     * The hint of a refused template change, the same words as the config
+     * editor's lock (P60 A, P113 A); since phase 1b-6 the words of P127 A
+     * (the tree is read-only until the switch, 1b-8).
+     */
+    public static final String CONVERTED_HINT = "converted; edited in the tree after the switch (1b-8)";
 
     /**
      * An entity type name is text since S2c; a name the registry does not
@@ -297,6 +301,7 @@ public class AppConfigMutationService {
         AppConfigObjectEntity node = objectRepo.findById(nodeId)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + nodeId));
         requireType(node);
+        refuseConvertedTree(node, false);
         if (newCode != null && !newCode.equals(node.getCode())) {
             updateNode(nodeId, new UpdateNodeRequest(newCode, null));
         }
@@ -343,6 +348,7 @@ public class AppConfigMutationService {
         }
         if (!value.isDelete()) checkEntityTypeValue(type, value.enumValue());
         if (TEMPLATE_TYPE.equals(typeCode)) refuseTemplateChange(parent, value.isDelete() ? null : value.code());
+        if (RENDERER_ENTITY_TYPE.equals(typeCode)) refuseEntityTypeChange(parent, value.isDelete() ? null : value.enumValue());
         List<AppConfigObjectEntity> existing = childrenOfType(parent, typeCode);
         if (value.isDelete() || (property.isPresent() && !ALWAYS_STORED.contains(typeCode)
                 && holdsDefault(property.get(), value))) {
@@ -454,6 +460,10 @@ public class AppConfigMutationService {
         if (entity.getType() != null && TEMPLATE_TYPE.equals(entity.getType().getCode())) {
             refuseTemplateChange(entity.getParentObject(), null);
         }
+        if (entity.getType() != null && RENDERER_ENTITY_TYPE.equals(entity.getType().getCode())) {
+            refuseEntityTypeChange(entity.getParentObject(), null);
+        }
+        refuseConvertedTree(entity, false);
         if (entity.getType() != null && FIELD_TYPES.contains(entity.getType().getCode())
                 && entity.getParentObject() != null) {
             for (AppConfigObjectEntity entry : reloadEntriesNaming(entity, entity.getCode())) {
@@ -505,6 +515,14 @@ public class AppConfigMutationService {
         if (newCode != null && entity.getType() != null && TEMPLATE_TYPE.equals(entity.getType().getCode())) {
             refuseTemplateChange(entity.getParentObject(), newCode);
         }
+        if (entity.getType() != null && RENDERER_ENTITY_TYPE.equals(entity.getType().getCode())) {
+            String value = request.enumValue() != null ? request.enumValue() : entity.getEnumValue();
+            refuseEntityTypeChange(entity.getParentObject(), value);
+        }
+        refuseConvertedTree(entity, false);
+        if (newCode != null && !newCode.equals(oldCode) && isPiece(entity)) {
+            requireUniqueCode(ownerOf(entity), newCode, entity);
+        }
         if (newCode != null && newCode.isBlank() && entity.getEnumValue() == null
                 && entity.getType() != null && entity.getType().isCollection()) {
             throw new IllegalArgumentException("The code of a " + entity.getType().getCode()
@@ -514,6 +532,18 @@ public class AppConfigMutationService {
         if (newCode != null) entity.setCode(newCode);
         if (request.enumValue() != null) entity.setEnumValue(request.enumValue());
         objectRepo.save(entity);
+
+        // A piece's derived codes follow it (renderables.md RN5, RN14.2; phase 1b-6):
+        // organiser_title, organiser_content, organiser_rule, organiser_layout …
+        if (newCode != null && !newCode.equals(oldCode) && isPiece(entity)) {
+            for (AppConfigObjectEntity child : objectRepo.findByParentObject(entity)) {
+                if (isKindRow(child) && !isPiece(child) && child.getCode() != null
+                        && child.getCode().startsWith(oldCode + "_")) {
+                    child.setCode(newCode + child.getCode().substring(oldCode.length()));
+                    objectRepo.save(child);
+                }
+            }
+        }
 
         // Cascade rename: an Input's or Table's code changed, so the reload
         // entries naming it in the same form follow (over the whole form, RN15.7)
@@ -533,6 +563,7 @@ public class AppConfigMutationService {
         AppConfigObjectEntity source = objectRepo.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + sourceId));
         requireType(source);
+        if (isPiece(source) && source.getParentObject() != null) return copyPiece(source, newCode);
         // the copy is a new member at the end of its list (phase 1a-0b); below it positions are kept
         Integer position = source.getType().isCollection() && source.getParentObject() != null
                 ? nextPosition(source.getParentObject()) : null;
@@ -594,5 +625,355 @@ public class AppConfigMutationService {
             deleteRecursive(child);
         }
         objectRepo.delete(entity);
+    }
+
+    // ── The tree editor (renderables.md RN7.3, formDesigner.md DS6.2; phase 1b-6) ──
+
+    /** The type of a renderer's entity type row (parley P138 A). */
+    static final String RENDERER_ENTITY_TYPE = "EntityRendererEntityType";
+
+    /** The relation of the pieces in a container or slot (renderables.md RN5). */
+    static final String CHILDREN = "children";
+
+    /** A kind row: its type is a kind of the registry (a piece, slot, layout, rule …), not a property value. */
+    private boolean isKindRow(AppConfigObjectEntity row) {
+        return row != null && row.getType() != null && metamodel != null
+                && metamodel.kind(row.getType().getCode()).isPresent();
+    }
+
+    /** The kinds a {@code children} relation allows anywhere: the pieces (Inputs and Tables included). */
+    private Set<String> pieceKinds() {
+        Set<String> out = new HashSet<>();
+        if (metamodel == null) return out;
+        for (var k : metamodel.kinds()) {
+            k.relation(CHILDREN).filter(r -> r.typeCode() == null).ifPresent(r -> out.addAll(r.allowedKinds()));
+        }
+        return out;
+    }
+
+    /** True for a piece: a row of a kind that stands in a {@code children} list (RN5). */
+    boolean isPiece(AppConfigObjectEntity row) {
+        return row != null && row.getType() != null && pieceKinds().contains(row.getType().getCode());
+    }
+
+    /** The renderer or form a row belongs to (the nearest EntityRenderer or DataForm above, or itself); null: none. */
+    AppConfigObjectEntity ownerOf(AppConfigObjectEntity row) {
+        for (AppConfigObjectEntity r = row; r != null; r = r.getParentObject()) {
+            String type = r.getType() == null ? null : r.getType().getCode();
+            if ("EntityRenderer".equals(type) || "DataForm".equals(type)) return r;
+        }
+        return null;
+    }
+
+    private static String ownerWord(AppConfigObjectEntity owner) {
+        return owner != null && owner.getType() != null && "DataForm".equals(owner.getType().getCode()) ? "form" : "renderer";
+    }
+
+    /** The rows below {@code node} (not itself), depth first. */
+    private void descendants(AppConfigObjectEntity node, List<AppConfigObjectEntity> out) {
+        for (AppConfigObjectEntity c : objectRepo.findByParentObject(node)) {
+            out.add(c);
+            descendants(c, out);
+        }
+    }
+
+    /**
+     * Codes of pieces are unique in the whole renderer or form (parley P92,
+     * renderables.md RN5, RN15.4; a structure rule of FD22 A): refused when
+     * another piece of {@code owner} has {@code code}.
+     */
+    private void requireUniqueCode(AppConfigObjectEntity owner, String code, AppConfigObjectEntity self) {
+        if (owner == null || code == null) return;
+        List<AppConfigObjectEntity> rows = new java.util.ArrayList<>();
+        descendants(owner, rows);
+        for (AppConfigObjectEntity r : rows) {
+            if (r != self && isPiece(r) && code.equals(r.getCode())) {
+                throw structureRule("The code '" + code + "' exists in " + ownerWord(owner) + " '" + owner.getCode()
+                        + "' already: codes are unique in the whole " + ownerWord(owner) + " (P92)");
+            }
+        }
+    }
+
+    private static ConfigChangeRejected structureRule(String message) {
+        return new ConfigChangeRejected(message + " (a structure rule)");
+    }
+
+    /** A refused tree step: a structure rule of FD22 A (formDesigner.md DS5.2); answered with its issue. */
+    public static class ConfigChangeRejected extends AppConfigChangeService.ConfigChangeRejectedException {
+        public ConfigChangeRejected(String message) {
+            super(List.of(sciens.cyrodracs.appconfig.ConfigIssue.warning("STRUCTURE_RULE", null, message)));
+        }
+    }
+
+    /** True for a converted renderer: it has a tree and still its template (renderables.md RN7.3, P123 A). */
+    private boolean isConverted(AppConfigObjectEntity renderer) {
+        AppConfigObjectEntity template = singleChild(renderer, TEMPLATE_TYPE);
+        if (template == null || blankToNull(template.getCode()) == null) return false;
+        return hasTree(metamodel, objectRepo.findByParentObject(renderer).stream()
+                .map(r -> r.getType() == null ? null : r.getType().getCode()).toList());
+    }
+
+    /**
+     * A converted renderer's tree is read-only until the switch (parley P123 A,
+     * renderables.md RN7.3; phase 1b-6): refused when {@code row} lies in its
+     * tree (below a piece or its layout); with {@code rendererCounts} also
+     * when {@code row} is the renderer itself (a piece inserted into it). Its
+     * own values (template, entity type, search and sort fields) are not
+     * part of the tree.
+     */
+    private void refuseConvertedTree(AppConfigObjectEntity row, boolean rendererCounts) {
+        AppConfigObjectEntity below = null;
+        for (AppConfigObjectEntity r = row; r != null; r = r.getParentObject()) {
+            if (r.getType() != null && "EntityRenderer".equals(r.getType().getCode())) {
+                boolean inTree = below == null ? rendererCounts
+                        : isPiece(below) || (isKindRow(below) && !"SortField".equals(below.getType().getCode()));
+                if (inTree && isConverted(r)) {
+                    throw new ConfigChangeRejected("Renderer '" + r.getCode() + "' is " + CONVERTED_HINT
+                            + ": its tree is read-only while the lists draw it from its template");
+                }
+                return;
+            }
+            below = r;
+        }
+    }
+
+    /**
+     * A renderer with a tree keeps its entity type (parley P138 A; phase
+     * 1b-6): its pieces read fields of that type. Writing the same value
+     * again is no change; a renderer without a tree is not affected.
+     */
+    private void refuseEntityTypeChange(AppConfigObjectEntity renderer, String newValue) {
+        if (renderer == null || renderer.getId() == null) return;
+        if (!hasTree(metamodel, objectRepo.findByParentObject(renderer).stream()
+                .map(r -> r.getType() == null ? null : r.getType().getCode()).toList())) return;
+        AppConfigObjectEntity current = singleChild(renderer, RENDERER_ENTITY_TYPE);
+        String old = current == null ? null : current.getEnumValue();
+        if (Objects.equals(blankToNull(old), blankToNull(newValue))) return;
+        throw new IllegalArgumentException("The entity type of renderer '" + renderer.getCode() + "' is locked while"
+                + " it has a tree (its pieces read fields of " + old + "); make a new renderer for another entity type");
+    }
+
+    /** The relation of {@code parent}'s kind that holds rows of {@code typeCode}; null: none. */
+    private sciens.cyrodracs.metamodel.RelationDescriptor relationFor(AppConfigObjectEntity parent, String typeCode) {
+        if (parent == null || parent.getType() == null || metamodel == null) return null;
+        return metamodel.kind(parent.getType().getCode()).flatMap(k -> k.relations().stream()
+                .filter(r -> r.typeCode() == null && r.allowedKinds().contains(typeCode)).findFirst()).orElse(null);
+    }
+
+    /**
+     * The slot row of relation {@code slot} of {@code owner} (a Group's
+     * {@code title} …), created with the code {@code <owner>_<slot>}
+     * (renderables.md RN14.2, RN15.4) when it is missing.
+     */
+    private AppConfigObjectEntity slotRow(AppConfigObjectEntity owner, String slot) {
+        var kind = metamodel == null ? null : metamodel.kind(owner.getType().getCode()).orElse(null);
+        var relation = kind == null ? null : kind.relation(slot).orElse(null);
+        if (relation == null || relation.multiple() || relation.allowedKinds().size() != 1) {
+            throw structureRule("'" + owner.getCode() + "' has no slot '" + slot + "'");
+        }
+        String slotKind = relation.allowedKinds().get(0);
+        AppConfigObjectEntity existing = singleChild(owner, slotKind);
+        if (existing != null) return existing;
+        return add(new AddNodeRequest(owner.getId(), slotKind, owner.getCode() + "_" + slot, null));
+    }
+
+    /**
+     * May a row of {@code typeCode} stand directly under {@code parent}
+     * (FD22 A, formDesigner.md DS5.2)? The parent's kind must allow it in a
+     * relation; a single relation (a slot's layout, a rule) holds one row;
+     * an Input or Table stays in its form's content slot (RN15.7).
+     * {@code moving} is the row being moved (it does not count as taken).
+     */
+    private void checkPlacement(AppConfigObjectEntity parent, String typeCode, String code, AppConfigObjectEntity moving) {
+        var relation = relationFor(parent, typeCode);
+        if (relation == null) {
+            AppConfigObjectEntity owner = ownerOf(parent);
+            String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
+            if (FIELD_TYPES.contains(typeCode)) {
+                if (owner != null && "DataForm".equals(owner.getType().getCode())) {
+                    AppConfigObjectEntity content = singleChild(owner, "FormContent");
+                    throw structureRule(what + " '" + code + "' must stay inside the content slot '"
+                            + (content == null ? owner.getCode() + "_content" : content.getCode()) + "' (anywhere in its subtree)");
+                }
+                throw structureRule("A" + ("Input".equals(what) ? "n " : " ") + what + " belongs in a form's content slot,"
+                        + " not in " + (owner == null ? "'" + parent.getCode() + "'" : ownerWord(owner) + " '" + owner.getCode() + "'"));
+            }
+            throw structureRule("A " + typeCode + " cannot stand under " + (parent.getType() == null ? "a row without type"
+                    : parent.getType().getCode()) + " '" + parent.getCode() + "'");
+        }
+        // an Input or a Table stands anywhere inside its form's content slot's
+        // subtree (a Group, a tab, a step there from 3-6, 3-9, 3-11), never
+        // in another slot of the form (its title, message, actions)
+        if (FIELD_TYPES.contains(typeCode)) {
+            AppConfigObjectEntity owner = ownerOf(parent);
+            boolean inContent = false;
+            for (AppConfigObjectEntity r = parent; r != null && r != owner; r = r.getParentObject()) {
+                if (r.getType() != null && "FormContent".equals(r.getType().getCode())) inContent = true;
+            }
+            if (!inContent) {
+                String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
+                AppConfigObjectEntity content = owner == null ? null : singleChild(owner, "FormContent");
+                throw structureRule(what + " '" + code + "' must stay inside the content slot '"
+                        + (content == null ? (owner == null ? "?" : owner.getCode()) + "_content" : content.getCode())
+                        + "' (anywhere in its subtree)");
+            }
+        }
+        if (!relation.multiple()) {
+            for (AppConfigObjectEntity c : objectRepo.findByParentObject(parent)) {
+                if (c != moving && c.getType() != null && relation.allowedKinds().contains(c.getType().getCode())) {
+                    throw structureRule("'" + parent.getCode() + "' has its " + relation.name() + " already ('"
+                            + c.getCode() + "'): one per " + ("layout".equals(relation.name()) ? "slot" : parent.getType().getCode()));
+                }
+            }
+        }
+    }
+
+    /** The pieces under {@code parent} in sibling order, without {@code except}. */
+    private List<AppConfigObjectEntity> pieceSiblings(AppConfigObjectEntity parent, AppConfigObjectEntity except) {
+        return objectRepo.findByParentObject(parent).stream()
+                .filter(c -> c != except && !Objects.equals(c.getId(), except == null ? null : except.getId()) && isPiece(c))
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER)
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+    }
+
+    /** Writes positions 1, 2, 3 … in the given order (only where they change). */
+    private void renumber(List<AppConfigObjectEntity> ordered) {
+        int p = 0;
+        for (AppConfigObjectEntity c : ordered) {
+            if (!Objects.equals(c.getPosition(), ++p)) {
+                c.setPosition(p);
+                objectRepo.save(c);
+            }
+        }
+    }
+
+    /** Puts piece {@code row} at index {@code index} (null or too large: the end) of its parent's pieces and renumbers them. */
+    private void placeAt(AppConfigObjectEntity row, Integer index) {
+        List<AppConfigObjectEntity> siblings = pieceSiblings(row.getParentObject(), row);
+        int at = index == null || index > siblings.size() ? siblings.size() : Math.max(0, index);
+        siblings.add(at, row);
+        renumber(siblings);
+    }
+
+    /**
+     * Inserts a new node (renderables.md RN7.3, formDesigner.md DS6.2; phase
+     * 1b-6): a row of {@code typeCode} with {@code code} under
+     * {@code parentId} (into its slot {@code slot}, created when missing, when
+     * given: {@code title}, {@code content} …), a piece at {@code position}
+     * among the pieces there (from 0; null: at the end, the siblings
+     * renumbered), with its {@code values} set (as {@link #setChildValues}).
+     * Refused by the structure rules (FD22 A): the kind must fit the parent
+     * ({@link #checkPlacement}), a piece's code be new in its renderer or
+     * form (P92), and a converted renderer stays read-only (P123 A). Returns
+     * the new row's id.
+     */
+    @Transactional
+    public Long insertNode(Long parentId, String slot, String typeCode, String code, Integer position,
+                           List<ChildValue> values) {
+        AppConfigObjectEntity parent = objectRepo.findById(parentId)
+                .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
+        requireType(parent);
+        if (code == null || code.isBlank()) throw new IllegalArgumentException("A new node needs a code");
+        refuseConvertedTree(parent, true);
+        if (slot != null && !slot.isBlank()) parent = slotRow(parent, slot);
+        typeRepo.findByCode(typeCode).orElseThrow(() -> new IllegalArgumentException("Unknown type code: " + typeCode));
+        checkPlacement(parent, typeCode, code, null);
+        if (pieceKinds().contains(typeCode)) requireUniqueCode(ownerOf(parent), code, null);
+        AppConfigObjectEntity row = add(new AddNodeRequest(parent.getId(), typeCode, code, null));
+        if (isPiece(row)) placeAt(row, position);
+        // an Input or a Table the editor inserts starts editable (RN15.16;
+        // add() keeps F1's "not editable" for the older paths); its values may say otherwise
+        if (FIELD_TYPES.contains(typeCode)) {
+            setChildValues(row.getId(), null,
+                    List.of(new ChildValue("Table".equals(typeCode) ? "TableEditable" : "Editable", "true", null)));
+        }
+        if (values != null && !values.isEmpty()) setChildValues(row.getId(), null, values);
+        return row.getId();
+    }
+
+    /**
+     * Moves piece {@code id} under {@code newParentId} at {@code position}
+     * among the pieces there (from 0; null: the end), renumbering the old and
+     * the new siblings in the same change (formDesigner.md DS6.2; phase
+     * 1b-6). A Group or Alert as the new parent means its content slot
+     * (created when missing). Refused by the structure rules (FD22 A): only
+     * pieces move, inside their own renderer or form, never into
+     * themselves; the kind must fit the new parent (an Input stays in its
+     * form's content slot); a converted renderer stays read-only (P123 A).
+     */
+    @Transactional
+    public void moveNode(Long id, Long newParentId, Integer position) {
+        AppConfigObjectEntity row = objectRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
+        requireType(row);
+        if (!isPiece(row) || row.getParentObject() == null) {
+            throw structureRule("Only pieces move; '" + row.getCode() + "' is a " + row.getType().getCode());
+        }
+        AppConfigObjectEntity target = objectRepo.findById(newParentId)
+                .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + newParentId));
+        requireType(target);
+        refuseConvertedTree(row, false);
+        refuseConvertedTree(target, true);
+        if (relationFor(target, row.getType().getCode()) == null && isPiece(target)
+                && metamodel.kind(target.getType().getCode()).flatMap(k -> k.relation("content")).isPresent()) {
+            target = slotRow(target, "content");
+        }
+        for (AppConfigObjectEntity r = target; r != null; r = r.getParentObject()) {
+            if (Objects.equals(r.getId(), row.getId())) {
+                throw structureRule("'" + row.getCode() + "' cannot move into itself");
+            }
+        }
+        AppConfigObjectEntity owner = ownerOf(row);
+        if (!Objects.equals(owner == null ? null : owner.getId(), ownerOf(target) == null ? null : ownerOf(target).getId())) {
+            throw structureRule("'" + row.getCode() + "' moves only inside its " + ownerWord(owner) + " '"
+                    + (owner == null ? "?" : owner.getCode()) + "'");
+        }
+        checkPlacement(target, row.getType().getCode(), row.getCode(), row);
+        AppConfigObjectEntity oldParent = row.getParentObject();
+        row.setParentObject(target);
+        objectRepo.save(row);
+        if (!Objects.equals(oldParent.getId(), target.getId())) renumber(pieceSiblings(oldParent, row));
+        placeAt(row, position);
+    }
+
+    /**
+     * Copies a piece (phase 1b-6, mock-up mock-1b6 screen 2b): the copy, with
+     * the new code, goes right after the original; its derived codes follow
+     * it ({@code organiser_title} becomes {@code organiser2_title}); a piece
+     * inside it whose code the renderer or form has already gets the
+     * smallest number that makes it new (P92: {@code series_organiser2}).
+     */
+    private Long copyPiece(AppConfigObjectEntity source, String newCode) {
+        refuseConvertedTree(source, false);
+        AppConfigObjectEntity owner = ownerOf(source);
+        String code = newCode != null ? newCode : source.getCode() + "_copy";
+        requireUniqueCode(owner, code, null);
+        int index = pieceSiblings(source.getParentObject(), null).indexOf(source);
+        AppConfigObjectEntity copy = copyRecursive(source, source.getParentObject(), code, null);
+        List<AppConfigObjectEntity> inside = new java.util.ArrayList<>();
+        descendants(copy, inside);
+        Set<String> taken = new HashSet<>();
+        List<AppConfigObjectEntity> all = new java.util.ArrayList<>();
+        if (owner != null) descendants(owner, all);
+        for (AppConfigObjectEntity r : all) if (isPiece(r) && r.getCode() != null && !inside.contains(r)) taken.add(r.getCode());
+        String old = source.getCode();
+        for (AppConfigObjectEntity r : inside) {
+            if (!isKindRow(r) || r.getCode() == null) continue;
+            String c = r.getCode();
+            if (c.startsWith(old + "_")) {
+                c = code + c.substring(old.length());
+            } else if (isPiece(r) && taken.contains(c)) {
+                int n = 2;
+                while (taken.contains(c + n)) n++;
+                c = c + n;
+            }
+            if (!c.equals(r.getCode())) {
+                r.setCode(c);
+                objectRepo.save(r);
+            }
+            if (isPiece(r)) taken.add(c);
+        }
+        placeAt(copy, index < 0 ? null : index + 1);
+        return copy.getId();
     }
 }

@@ -10,7 +10,8 @@ import sciens.cyrodracs.appconfig.EntityTypeRegistry.UnknownEntityTypeException;
 import sciens.cyrodracs.appconfig.service.AppConfigChangeService.ConfigChangeRejectedException;
 
 /**
- * Sends a rejected configuration change, an unknown entity type name, a
+ * Sends a rejected configuration change, an editor step on an old
+ * configuration version (with the extension {@code reason: VERSION_CONFLICT}), an unknown entity type name, a
  * refused list of the generic list query and a refused render query,
  * to the client as a readable BAD_REQUEST error with the problems in its
  * message (instead of the generic INTERNAL_ERROR).
@@ -24,6 +25,15 @@ public class ConfigChangeExceptionResolver extends DataFetcherExceptionResolverA
             return GraphqlErrorBuilder.newError(env)
                     .errorType(ErrorType.BAD_REQUEST)
                     .message(rejected.getMessage())
+                    .build();
+        }
+        // An editor step made on an older configuration version (phase 1b-6,
+        // formDesigner.md DS5.5, FD25 A): the editor reloads
+        if (ex instanceof sciens.cyrodracs.appconfig.service.AppConfigChangeService.ConfigVersionConflictException conflict) {
+            return GraphqlErrorBuilder.newError(env)
+                    .errorType(ErrorType.BAD_REQUEST)
+                    .message(conflict.getMessage())
+                    .extensions(java.util.Map.of("reason", "VERSION_CONFLICT"))
                     .build();
         }
         // An entity type name the registry does not know, in a query or a

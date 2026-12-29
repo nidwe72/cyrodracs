@@ -96,4 +96,22 @@ public class EntityRenderer implements Coded, IRenderer {
      * a change of it (P121 B, {@code AppConfigMutationService}).
      */
     public boolean isHasTree() { return children != null && !children.isEmpty(); }
+
+    /**
+     * The renderer as one JSON tree in the shape of the descriptors (GraphQL
+     * {@code entityRenderers.tree}, {@link sciens.cyrodracs.metamodel.ConfigTreeJson},
+     * {@code "v": 1}; phase 1b-6): the tree editor shows and edits its pieces
+     * by their node ids (renderables.md RN7.3). Null for a renderer without a
+     * tree.
+     */
+    public java.util.Map<String, Object> getTree() {
+        if (!isHasTree() && layout == null) return null;
+        return sciens.cyrodracs.metamodel.ConfigTreeJson.of(Kinds.REGISTRY, this);
+    }
+
+    /** The registry of the renderer kinds, read once (framework kinds). */
+    private static final class Kinds {
+        static final sciens.cyrodracs.metamodel.MetamodelRegistry REGISTRY =
+                sciens.cyrodracs.metamodel.MetamodelConfiguration.frameworkRegistry();
+    }
 }
