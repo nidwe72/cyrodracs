@@ -55,6 +55,21 @@ public class DataFormElement implements Coded {
     private Long mandatoryNodeId;
     /** Optional: controls whether this element is visible. Null = always visible. */
     private VisibilityRule visibilityRule;
+    /**
+     * The rules of the containers (Group, Box) the field stands in, outermost
+     * first (renderables.md RN10; phase 3-6): a hidden container hides the
+     * field and the save sets it empty. Server-internal, filled by the form
+     * loader.
+     */
+    @sciens.cyrodracs.graphql.GraphQLInternal
+    private List<VisibilityRule> containerRules = new ArrayList<>();
+    /**
+     * The reload entries computed at load from the field's path rule
+     * (renderables.md RN3.4; phase 3-6), never stored; already part of
+     * {@link #getReloadOnChangeOf()}. Server-internal.
+     */
+    @sciens.cyrodracs.graphql.GraphQLInternal
+    private List<String> autoReloadOnChangeOf = new ArrayList<>();
     /** May a form write this element? Always stored (F1); new elements start as false. */
     private boolean editable;
     /** Set by the integrity check when the binding names no attribute; such an element is never written. */
@@ -120,6 +135,12 @@ public class DataFormElement implements Coded {
 
     public List<ContextBinding> getContextBindings() { return contextBindings; }
     public void setContextBindings(List<ContextBinding> contextBindings) { this.contextBindings = contextBindings; }
+
+    public List<VisibilityRule> getContainerRules() { return containerRules; }
+    public void setContainerRules(List<VisibilityRule> containerRules) { this.containerRules = containerRules; }
+
+    public List<String> getAutoReloadOnChangeOf() { return autoReloadOnChangeOf; }
+    public void setAutoReloadOnChangeOf(List<String> autoReloadOnChangeOf) { this.autoReloadOnChangeOf = autoReloadOnChangeOf; }
 
     public List<String> getReloadOnChangeOf() { return reloadOnChangeOf; }
     public void setReloadOnChangeOf(List<String> reloadOnChangeOf) { this.reloadOnChangeOf = reloadOnChangeOf; }

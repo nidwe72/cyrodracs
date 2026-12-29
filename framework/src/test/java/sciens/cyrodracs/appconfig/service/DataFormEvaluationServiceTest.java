@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DataFormEvaluationServiceTest {
 
     private final DataFormEvaluationService service =
-            new DataFormEvaluationService(null, null, null, null, null, null, null, null);
+            new DataFormEvaluationService(null, null, null, null, null, null, null, null, null);
 
     @Test
     void twoLevelChain() {
@@ -101,5 +101,26 @@ class DataFormEvaluationServiceTest {
         el.setCode(code);
         el.setReloadOnChangeOf(List.of(reloadOnChangeOf));
         return el;
+    }
+
+    /** A record with one field (public: the path reader reads it by reflection). */
+    public static class Rec {
+        public String name;
+    }
+
+    /** A path rule in a form (renderables.md RN3.4, phase 3-6): set shows, empty hides; no record or a failure counts as "not set". */
+    @Test
+    void aPathRuleHoldsWhenItsValueIsSet() {
+        sciens.cyrodracs.appconfig.VisibilityRule rule = new sciens.cyrodracs.appconfig.VisibilityRule();
+        rule.setPath("name");
+        Rec rec = new Rec();
+        assertFalse(DataFormEvaluationService.pathHolds(rule, rec));
+        rec.name = "Jazz";
+        assertTrue(DataFormEvaluationService.pathHolds(rule, rec));
+        assertFalse(DataFormEvaluationService.pathHolds(rule, null));
+        rule.setPath("noSuchField");
+        assertFalse(DataFormEvaluationService.pathHolds(rule, rec));
+        rule.setNegate(true);
+        assertTrue(DataFormEvaluationService.pathHolds(rule, null), "negated: not set shows");
     }
 }

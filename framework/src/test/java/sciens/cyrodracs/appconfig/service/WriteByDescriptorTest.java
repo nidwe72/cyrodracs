@@ -51,7 +51,9 @@ class WriteByDescriptorTest {
                 "a piece has no parent type row");
         assertFalse(AppConfigMutationService.fitsParent(field, dataForm, c -> false, registry));
         assertTrue(AppConfigMutationService.fitsParent(element, dataForm, c -> false, registry), "old types by type rows");
-        assertFalse(AppConfigMutationService.fitsParent(element, renderer, c -> false, registry));
+        // since phase 3-6 an Input is a piece (a form's Group or Box holds it); the checker
+        // (FIELD_OUTSIDE_CONTENT) and the tree editor's structure rule keep it out of renderers
+        assertTrue(AppConfigMutationService.fitsParent(element, renderer, c -> false, registry));
     }
 
     @Test

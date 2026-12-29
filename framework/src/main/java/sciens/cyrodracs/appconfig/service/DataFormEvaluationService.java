@@ -11,8 +11,20 @@ import sciens.cyrodracs.expression.ExpressionResolver;
 
 import java.util.*;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import sciens.cyrodracs.form.FormPiece;
+import sciens.cyrodracs.renderer.Box;
+import sciens.cyrodracs.renderer.Group;
+import sciens.cyrodracs.renderer.IPiece;
+import sciens.cyrodracs.renderer.JpaRecordLoader;
+import sciens.cyrodracs.renderer.RenderResult;
+import sciens.cyrodracs.renderer.RenderService;
+
 @Service
 public class DataFormEvaluationService {
+
+    private static final Logger log = LoggerFactory.getLogger(DataFormEvaluationService.class);
 
     private final AppConfigStore appConfigStore;
     private final ExpressionResolver expressionResolver;
@@ -23,6 +35,7 @@ public class DataFormEvaluationService {
     private final GridRowCounter gridRowCounter;
 
     private final EntityTypeRegistry entityTypes;
+    private final RenderService renderService;
 
     public DataFormEvaluationService(AppConfigStore appConfigStore,
                                      ExpressionResolver expressionResolver,
@@ -31,8 +44,10 @@ public class DataFormEvaluationService {
                                      EntityManager entityManager,
                                      ColumnRenderer columnRenderer,
                                      GridRowCounter gridRowCounter,
-                                     EntityTypeRegistry entityTypes) {
+                                     EntityTypeRegistry entityTypes,
+                                     RenderService renderService) {
         this.entityTypes = entityTypes;
+        this.renderService = renderService;
         this.columnRenderer = columnRenderer;
         this.gridRowCounter = gridRowCounter;
         this.appConfigStore = appConfigStore;
@@ -72,6 +87,7 @@ public class DataFormEvaluationService {
         }
 
         List<DataFormElement> toEvaluate;
+        List<FormPiece> piecesToEvaluate;
         if (changedElement == null) {
             // Initial load: evaluate all elements with visibility or provider
             toEvaluate = form.getElements().values().stream()
@@ -80,8 +96,11 @@ public class DataFormEvaluationService {
                                || el.getEntityProviderRef() != null
                                || isDottedValue(el))
                     .toList();
+            // and every piece the form answers for (phase 3-6)
+            piecesToEvaluate = List.copyOf(form.getPieces().values());
         } else {
             toEvaluate = resolveAffectedElements(form, changedElement);
+            piecesToEvaluate = affectedPieces(form, changedElement, toEvaluate);
         }
 
         // Build editor entity from formState (same as EntitySelectService)
@@ -108,11 +127,14 @@ public class DataFormEvaluationService {
         for (DataFormElement el : toEvaluate) {
             ElementState state = new ElementState();
 
-            // Visibility
+            // Visibility: the expression form, or the path form on the record as
+            // the form state makes it (renderables.md RN3.4; phase 3-6)
             if (el.getVisibilityRule() != null && el.getVisibilityRule().getExpressionRef() != null) {
                 Boolean visible = expressionResolver.resolveBoolean(
                         el.getVisibilityRule().getExpressionRef(), visibilityContext(ctx, dataFormCode, el, entityId));
                 state.setVisible(visible != null && visible);
+            } else if (el.getVisibilityRule() != null && el.getVisibilityRule().getPath() != null) {
+                state.setVisible(pathHolds(el.getVisibilityRule(), editorEntity));
             }
 
             // Editability decided per record (F1), as the check before a
@@ -170,7 +192,79 @@ public class DataFormEvaluationService {
 
             result.put(el.getCode(), state);
         }
+
+        // The pieces (renderables.md RN10, RN15.4; phase 3-6): visibility by
+        // the same rules as the fields; a display unit's filled tree, a
+        // container's filled title. An element's answer wins over a piece's
+        // of the same code (the checker warns DUPLICATE_CODE).
+        for (FormPiece piece : piecesToEvaluate) {
+            if (result.containsKey(piece.code())) continue;
+            ElementState state = new ElementState();
+            VisibilityRule rule = piece.rule();
+            if (rule != null && rule.getExpressionRef() != null && rule.getPath() == null) {
+                Boolean visible = expressionResolver.resolveBoolean(rule.getExpressionRef(), ctx);
+                state.setVisible(visible != null && visible);
+            } else if (rule != null && rule.getPath() != null && rule.getExpressionRef() == null) {
+                state.setVisible(pathHolds(rule, editorEntity));
+            }
+            if (state.isVisible() && editorEntity != null) state.setFilled(fill(form, piece, editorEntity));
+            result.put(piece.code(), state);
+        }
         return result;
+    }
+
+    /**
+     * The path form of a rule on the record (RN3.2): an unknown path or no
+     * record count as "not set" (the checker reports an unknown path).
+     */
+    static boolean pathHolds(VisibilityRule rule, Object record) {
+        if (record == null) return Boolean.TRUE.equals(rule.getNegate());
+        try {
+            return rule.pathHolds(record);
+        } catch (RuntimeException e) {
+            return Boolean.TRUE.equals(rule.getNegate());
+        }
+    }
+
+    /**
+     * A piece rendered for the record (context page, the render service's
+     * transport shape): a display unit itself, a container its Group title
+     * (null without one). A failure gives no tree and a log line.
+     */
+    private Object fill(DataForm form, FormPiece piece, Object record) {
+        IPiece toRender = piece.piece();
+        if (piece.holdsFields()) {
+            if (!(toRender instanceof Group g) || g.getTitle() == null || g.getTitle().getChildren().isEmpty()) return null;
+            Box title = new Box();
+            title.setCode(g.getTitle().getCode() != null ? g.getTitle().getCode() : g.getCode() + "_title");
+            title.setLayout(g.getTitle().layoutOrDefault());
+            title.getChildren().addAll(g.getTitle().getChildren());
+            toRender = title;
+        }
+        try {
+            RenderResult result = renderService.renderFormPiece(toRender, form.getEntity(), record,
+                    Locale.getDefault(Locale.Category.FORMAT), new JpaRecordLoader(entityManager));
+            return result.toTransportJson();
+        } catch (RuntimeException e) {
+            log.warn("Form '{}': piece '{}' could not be rendered: {}", form.getCode(), piece.code(), e.toString());
+            return null;
+        }
+    }
+
+    /**
+     * The pieces a change affects (phase 3-6): those whose reload entries
+     * (stored and computed, {@link FormPiece#reloadOnChangeOf()}) name the
+     * changed element or an element the change affects.
+     */
+    List<FormPiece> affectedPieces(DataForm form, String changedElement, List<DataFormElement> affected) {
+        Set<String> changed = new HashSet<>();
+        changed.add(changedElement);
+        for (DataFormElement el : affected) changed.add(el.getCode());
+        List<FormPiece> out = new ArrayList<>();
+        for (FormPiece piece : form.getPieces().values()) {
+            if (piece.reloadOnChangeOf().stream().anyMatch(changed::contains)) out.add(piece);
+        }
+        return out;
     }
 
     /** The context of a visibility rule: for a GRID also its stored row count (BG1, {@link GridRowCounter}). */

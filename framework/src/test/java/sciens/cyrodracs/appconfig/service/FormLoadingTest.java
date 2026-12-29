@@ -452,7 +452,72 @@ class FormLoadingTest {
         assertInstanceOf(Badge.class, form.getContent().getChildren().get(form.getContent().getChildren().size() - 1));
         Map<String, List<Long>> byCode = FormChecks.check(form).stream().collect(Collectors.groupingBy(
                 ConfigIssue::code, LinkedHashMap::new, Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
-        assertEquals(Map.of("DUPLICATE_CODE", List.of(97L, 100L), "NOT_DRAWN_YET", List.of(100L)), byCode);
+        // since phase 3-6 a form draws the Badge (NOT_DRAWN_IN_FORM is empty); it is answered by its code
+        assertEquals(Map.of("DUPLICATE_CODE", List.of(97L, 100L)), byCode);
+    }
+
+    /**
+     * Phase 3-6 (renderables.md RN10, RN15.4, RN3.4): a Group that holds an
+     * Input is a container (its fields carry its rule), display pieces are
+     * answered by their code with the reload entries their paths give, a
+     * path rule on an Input adds its reload entry by itself, and a field
+     * where the form view draws none is reported.
+     */
+    @Test
+    void containersDisplayPiecesAndPathRulesInATreeForm() {
+        flatContactForm();
+        convertToTree();
+        // a Group with a path rule holding an Input and a Badge
+        row(200, 900L, "Group", "organisation", null, 10);
+        row(201, 200L, "VisibilityRule", "organisation_visibility");
+        row(202, 201L, "VisibilityRulePath", "kind");
+        row(203, 200L, "GroupContent", "organisation_content");
+        row(210, 203L, "DataFormElement", "website", null, 1);
+        row(211, 210L, "DataFormElementType", "website_type", "INPUT_STRING", null);
+        row(212, 210L, "DataBinding", "website");
+        row(213, 210L, "Editable", "true");
+        row(220, 203L, "Badge", "since", null, 2);
+        row(221, 220L, "BadgePath", "foundedYear");
+        // a display piece in the content slot reading kind
+        row(240, 900L, "Badge", "kindBadge", null, 11);
+        row(241, 240L, "BadgePath", "kind");
+        // an Alert holding an Input: never drawn
+        row(230, 900L, "Alert", "warn", null, 12);
+        row(231, 230L, "AlertContent", "warn_content");
+        row(232, 231L, "DataFormElement", "stray", null, 1);
+        row(233, 232L, "DataFormElementType", "stray_type", "INPUT_STRING", null);
+        // a path rule on the Input nationality
+        row(250, 20L, "VisibilityRule", "nationality_visibility");
+        row(251, 250L, "VisibilityRulePath", "note.length");
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactForm");
+        DataFormElement website = form.getElements().get("website");
+        assertNotNull(website, "an Input in a Group is a field of the form");
+        assertEquals(List.of("kind"), website.getContainerRules().stream()
+                .map(sciens.cyrodracs.appconfig.VisibilityRule::getPath).toList());
+        assertFalse(form.getElements().containsKey("stray"), "an Input in an Alert is not drawn");
+        assertEquals(List.of("kind", "addresses", "note"), form.getElements().get("nationality").getReloadOnChangeOf());
+        assertEquals(List.of("note"), form.getElements().get("nationality").getAutoReloadOnChangeOf());
+
+        assertEquals(List.of("organisation", "since", "kindBadge", "warn"), List.copyOf(form.getPieces().keySet()));
+        assertTrue(form.getPieces().get("organisation").holdsFields());
+        assertEquals(List.of("kind"), form.getPieces().get("organisation").reloadOnChangeOf());
+        assertFalse(form.getPieces().get("since").holdsFields());
+        assertEquals(List.of(), form.getPieces().get("since").reloadOnChangeOf());
+        assertEquals(List.of("kind"), form.getPieces().get("kindBadge").reloadOnChangeOf());
+        assertFalse(form.getPieces().get("warn").holdsFields(), "an Alert is drawn as one piece");
+
+        List<ConfigIssue> checks = FormChecks.check(form);
+        assertEquals(List.of("FIELD_OUTSIDE_CONTENT 232"), checks.stream()
+                .map(i -> i.code() + " " + i.nodeId()).toList());
+
+        Map<String, Object> tree = form.getTree();
+        String json = tree.toString();
+        assertTrue(json.contains("holdsFields=true"), json);
+        assertTrue(json.contains("autoReloadOnChangeOf=[note]"), json);
+        assertTrue(json.contains("autoReloadOnChangeOf=[kind]"), json);
     }
 
     @Test

@@ -27,7 +27,9 @@ import java.util.function.Function;
  *
  * <ul>
  *   <li>{@code DUPLICATE_CODE} (P92 A): unique in the whole form are Inputs,
- *       Tables and pieces with a rule (FormRefs and Actions come later); two
+ *       Tables, pieces with a rule and (phase 3-6, RN15.4) the pieces the
+ *       evaluation answers for by their code: every piece the form view draws
+ *       one by one (FormRefs and Actions come later); two
  *       Inputs or Tables with one code are already the build's
  *       {@code DUPLICATE_CODE} (as before 3-1), so this rule names a pair only
  *       when a piece with a rule is one of them. Columns are unique in their
@@ -43,6 +45,10 @@ import java.util.function.Function;
  *       wrote it there after V0073); the form loader leaves it out, so it is
  *       never drawn. A form without a content slot is a flat form: its
  *       elements are read as its content until every database is converted.</li>
+ *   <li>{@code FIELD_OUTSIDE_CONTENT} in the tree (phase 3-6): an Input or a
+ *       Table where the form view does not draw fields (the title slot, an
+ *       Alert, a Group's title, an Each); the form view draws fields in the
+ *       content slot and in the Groups and Boxes there.</li>
  *   <li>{@code GRID_ON_INPUT} (RN15.2, phase 3-2): an Input whose editor is
  *       {@code GRID} in a tree form; a table is a {@link Table} since V0073,
  *       so such an Input would be drawn as a table without the Table's
@@ -60,13 +66,53 @@ public final class FormChecks {
         uniqueCodes(form, issues);
         notDrawnYet(form, issues);
         gridOnInput(form, issues);
+        fieldsNotDrawn(form, issues);
         return issues;
+    }
+
+    /**
+     * The nodes the form view draws one by one (phase 3-6), in tree order: the
+     * children of the content slot and, inside a Group or Box that holds
+     * fields, that container's children (the walk of {@link FormLoader}).
+     */
+    static List<Object> drawnNodes(DataForm form) {
+        List<Object> out = new ArrayList<>();
+        if (form.getContent() != null) drawn(form.getContent().getChildren(), out);
+        return out;
+    }
+
+    private static void drawn(List<?> children, List<Object> out) {
+        for (Object child : children) {
+            out.add(child);
+            List<?> inner = FormLoader.containerChildren(child);
+            if (inner != null && !(child instanceof IFormPiece) && FormLoader.holdsField(child)) drawn(inner, out);
+        }
+    }
+
+    /**
+     * {@code FIELD_OUTSIDE_CONTENT} inside a form tree (phase 3-6): an Input or
+     * a Table that stands where the form view does not draw fields (in the
+     * title slot, an Alert, a Group's title, an Each …); it is never shown.
+     */
+    private static void fieldsNotDrawn(DataForm form, List<ConfigIssue> issues) {
+        Set<Object> drawn = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        drawn.addAll(drawnNodes(form));
+        List<Object> all = new ArrayList<>();
+        if (form.getContent() != null) all.addAll(RendererChecks.nodesBelow(form.getContent()));
+        if (form.getTitle() != null) all.addAll(RendererChecks.nodesBelow(form.getTitle()));
+        for (Object node : all) {
+            if (!(node instanceof IFormPiece field) || drawn.contains(node)) continue;
+            issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", RendererChecks.idOfNode(node), "Form '"
+                    + form.getCode() + "', " + kindOf(node) + " '" + field.getCode() + "': a form draws input"
+                    + " fields and tables only in its content slot, in a Group's content and in a Box there;"
+                    + " this one is never shown"));
+        }
     }
 
     private static void gridOnInput(DataForm form, List<ConfigIssue> issues) {
         FormContent content = form.getContent();
         if (content == null) return;
-        for (Object child : content.getChildren()) {
+        for (Object child : drawnNodes(form)) {
             if (child instanceof Input input && input.getEditor() == DataFormElementType.GRID) {
                 issues.add(ConfigIssue.warning("GRID_ON_INPUT", input.getEditorNodeId() != null
                         ? input.getEditorNodeId() : input.getId(), "Form '" + form.getCode() + "', Input '"
@@ -90,25 +136,26 @@ public final class FormChecks {
                 form.getActions() == null ? null : form.getActions().getCode(), slots, issues);
         FormContent content = form.getContent();
         if (content == null) return;
-        // form-wide: Inputs, Tables and pieces with a rule
+        // form-wide: Inputs, Tables, the pieces the evaluation answers for (keyed
+        // by their code, RN15.4, phase 3-6) and pieces with a rule
         Map<String, Object> formWide = new LinkedHashMap<>();
-        for (Object child : content.getChildren()) {
+        Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Object child : drawnNodes(form)) {
             if (child instanceof IFormPiece piece) {
                 formWide(where, piece, piece.getCode(), formWide, issues);
-            } else {
-                withRule(child, where, formWide, issues);
+            } else if (child instanceof AbstractPiece p) {
+                formWide(where, p, p.getCode(), formWide, issues);
+                seen.add(p);
             }
             if (child instanceof Table table) columns(where, table, issues);
         }
-    }
-
-    private static void withRule(Object node, String where, Map<String, Object> formWide, List<ConfigIssue> issues) {
-        List<Object> nodes = new ArrayList<>();
-        nodes.add(node);
-        nodes.addAll(RendererChecks.nodesBelow(node));
-        for (Object n : nodes) {
-            if (n instanceof AbstractPiece p && p.getVisibilityRule() != null) {
-                formWide(where, p, p.getCode(), formWide, issues);
+        for (Object child : drawnNodes(form)) {
+            if (child instanceof IFormPiece) continue;
+            List<Object> nodes = new ArrayList<>(RendererChecks.nodesBelow(child));
+            for (Object n : nodes) {
+                if (seen.contains(n) || n instanceof IFormPiece) continue;
+                seen.add(n);
+                if (n instanceof AbstractPiece p && p.getVisibilityRule() != null) formWide(where, p, p.getCode(), formWide, issues);
             }
         }
     }
@@ -120,6 +167,7 @@ public final class FormChecks {
         if (other == null) return;
         // two Inputs or Tables: the build's DUPLICATE_CODE already (FormLoader.derive)
         if (other instanceof IFormPiece && node instanceof IFormPiece) return;
+        if (other == node) return;
         issues.add(ConfigIssue.warning("DUPLICATE_CODE", RendererChecks.idOfNode(node), where + ", "
                 + kindOf(node) + " '" + code + "': the code is taken in the form (" + kindOf(other)
                 + "); Inputs, Tables and pieces with a rule need a code unique in the whole form (P92)"));

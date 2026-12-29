@@ -148,26 +148,13 @@ public class MetamodelConfiguration {
     public static final Set<Class<?>> NOT_DRAWN_IN_SELECT = Set.of();
 
     /**
-     * Kinds that a form does not draw yet in its content slot (RN15.3): every
-     * renderer kind except the FormLayout, the content slot's default layout
-     * (Input and Table are drawn). Phase 3-6 (display pieces in forms) shrinks
-     * it. Checked once forms are trees (phase 3-1 onwards).
+     * Kinds that a form does not draw yet in its content slot (RN15.3). Empty
+     * since phase 3-6: the form view draws every renderer kind there (a
+     * display piece as the evaluation fills it, context page; a Group or Box
+     * that holds fields itself). Action, Tabs, FormRef and Wizard join with
+     * their phases (3-7 to 3-11) and are drawn from the start.
      */
-    public static final Set<Class<?>> NOT_DRAWN_IN_FORM = notDrawnInForm();
-
-    @SafeVarargs
-    private static Set<Class<?>> notDrawn(List<Class<?>>... lists) {
-        Set<Class<?>> out = new LinkedHashSet<>();
-        for (List<Class<?>> l : lists) out.addAll(l);
-        return Collections.unmodifiableSet(out);
-    }
-
-    private static Set<Class<?>> notDrawnInForm() {
-        Set<Class<?>> out = new LinkedHashSet<>(STEP_1B_KINDS);
-        out.addAll(STEP_2_KINDS);
-        out.remove(FormLayout.class);
-        return Collections.unmodifiableSet(out);
-    }
+    public static final Set<Class<?>> NOT_DRAWN_IN_FORM = Set.of();
 
     /** The registry of {@link #FRAMEWORK_KINDS}; also for unit tests that build services by hand. */
     public static MetamodelRegistry frameworkRegistry() {

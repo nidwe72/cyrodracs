@@ -1,12 +1,18 @@
 package sciens.cyrodracs.form;
 
-/**
- * A piece that only a form holds (renderables.md RN15.3): an {@link Input}
- * or a {@link Table}. Deliberately not an {@code IPiece}: a renderer and a
- * renderer's slots may not hold one (the loader's {@code UNKNOWN_CHILD});
- * only the form's content slot ({@link FormContent}) allows it.
- */
-public interface IFormPiece {
+import sciens.cyrodracs.renderer.IPiece;
 
-    String getCode();
+/**
+ * A piece that only a form draws (renderables.md RN15.3): an {@link Input}
+ * or a {@link Table}. Since phase 3-6 it is an {@link IPiece}, so a form's
+ * containers hold it too: the content of a Group and a Box inside a form's
+ * content slot (RN10, "a hidden container hides and saves empty everything
+ * inside it"; formDesigner.md DS4.3). Where a form does not draw it (a
+ * renderer, a title, an Alert, an Each) the checker warns
+ * {@code FIELD_OUTSIDE_CONTENT} and the tree editor refuses the step
+ * ({@code STRUCTURE_RULE}); the render service draws nothing for it. Until
+ * 3-6 it was no {@code IPiece} and the loader refused it outside the content
+ * slot ({@code UNKNOWN_CHILD}).
+ */
+public interface IFormPiece extends IPiece {
 }

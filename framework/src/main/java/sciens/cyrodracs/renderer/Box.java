@@ -2,6 +2,7 @@ package sciens.cyrodracs.renderer;
 
 import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigChildren;
+import sciens.cyrodracs.metamodel.ConfigProperty;
 import sciens.cyrodracs.metamodel.ConfigKind;
 
 import java.util.ArrayList;
@@ -20,11 +21,20 @@ public class Box extends AbstractPiece implements IBlockPiece {
 
     @ConfigChild(allowed = ILayout.class)
     private ILayout layout;
+    /**
+     * In a form (phase 3-6, renderables.md RN10): the fields whose change
+     * re-evaluates the Box (its rule); a list. A renderer ignores it.
+     */
+    @ConfigProperty
+    private List<String> reloadOnChangeOf = new ArrayList<>();
     @ConfigChildren(allowed = IPiece.class, ordered = true)
     private List<IPiece> children = new ArrayList<>();
 
     public ILayout getLayout() { return layout; }
     public void setLayout(ILayout layout) { this.layout = layout; }
+
+    public List<String> getReloadOnChangeOf() { return reloadOnChangeOf; }
+    public void setReloadOnChangeOf(List<String> reloadOnChangeOf) { this.reloadOnChangeOf = reloadOnChangeOf; }
 
     public List<IPiece> getChildren() { return children; }
     public void setChildren(List<IPiece> children) { this.children = children; }

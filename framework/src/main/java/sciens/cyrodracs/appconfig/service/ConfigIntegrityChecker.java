@@ -37,8 +37,9 @@ import java.util.stream.Collectors;
  * elements (TONE_WITHOUT_DISPLAY), type rows of annotated kinds that differ
  * from their descriptors (TYPE_ROW_MISMATCH, metamodel.md MM7), the
  * renderer trees ({@link RendererChecks}: GROUP_WITHOUT_VALUE, INVALID_PATTERN,
- * UNKNOWN_FORMAT, VISIBILITY_*, REF_*, NOT_DRAWN_YET) and the path form of a visibility rule on a
- * form element (VISIBILITY_PATH_ON_FORM, renderables.md RN3.4, P7 A).
+ * UNKNOWN_FORMAT, VISIBILITY_*, REF_*, NOT_DRAWN_YET, FIELD_OUTSIDE_CONTENT) and the visibility rules
+ * of form elements and form pieces (VISIBILITY_NO_WAY, VISIBILITY_TWO_WAYS, VISIBILITY_PATH_UNKNOWN; the path form is
+ * taken in forms since phase 3-6, renderables.md RN3.4, P7 A lifted).
  */
 @Service
 public class ConfigIntegrityChecker {
@@ -184,13 +185,8 @@ public class ConfigIntegrityChecker {
                 String where = "Form '" + form.getCode() + "', element '" + el.getCode() + "'";
                 ref(issues, el.getId(), where, "entity provider", el.getEntityProviderRef(), config.getEntityProviders());
                 ref(issues, el.getId(), where, "entity renderer", el.getEntityRendererRef(), config.getEntityRenderers());
-                if (el.getVisibilityRule() != null && el.getVisibilityRule().getPath() != null) {
-                    // renderables.md RN3.4, P7 A: forms keep their expression rules until step 3
-                    issues.add(ConfigIssue.warning("VISIBILITY_PATH_ON_FORM", el.getVisibilityRule().getPathNodeId(),
-                            where + ": the visibility rule '" + el.getVisibilityRule().getCode() + "' uses the path form ('"
-                                    + el.getVisibilityRule().getPath() + "'); form elements take only the expression"
-                                    + " form until step 3, the path is ignored"));
-                }
+                // renderables.md RN3.4: since phase 3-6 form elements take the path form too (P7 A lifted)
+                visibilityRuleWay(issues, el.getVisibilityRule(), where, entity);
                 if (el.getVisibilityRule() != null) {
                     ref(issues, el.getId(), where, "visibility expression",
                             el.getVisibilityRule().getExpressionRef(), config.getExpressions());
@@ -269,6 +265,7 @@ public class ConfigIntegrityChecker {
             issues.addAll(RendererChecks.check(renderer));
             // kinds stored and checked but not drawn yet by the places (renderables.md RN15.3; since 3-0)
             issues.addAll(RendererChecks.notDrawnYet(renderer));
+            issues.addAll(RendererChecks.fieldsInRenderer(renderer));
         }
         // Refs over all renderers: targets, types, cycles (renderables.md RN2.4, RN12; since phase 1b-3)
         issues.addAll(RendererChecks.checkRefs(config.getEntityRenderers().values(), this::classOf));
@@ -378,6 +375,32 @@ public class ConfigIntegrityChecker {
         if (node == null) return false;
         if (node.getExpressionRef() != null) return true;
         return node.getChildren().stream().anyMatch(ConfigIntegrityChecker::hasExpression);
+    }
+
+    /**
+     * A form element's or a form piece's visibility rule (renderables.md
+     * RN3.1, RN3.4; phase 3-6): exactly one way ({@code VISIBILITY_NO_WAY},
+     * {@code VISIBILITY_TWO_WAYS}, the codes of a renderer's rules), and a path the form's entity has
+     * ({@code VISIBILITY_PATH_UNKNOWN}; the form would hide the field).
+     */
+    static void visibilityRuleWay(List<ConfigIssue> issues, sciens.cyrodracs.appconfig.VisibilityRule rule,
+                                  String where, Class<?> entity) {
+        if (rule == null) return;
+        var way = rule.way();
+        if (way == sciens.cyrodracs.appconfig.VisibilityRule.Way.BOTH
+                || way == sciens.cyrodracs.appconfig.VisibilityRule.Way.NONE) {
+            issues.add(ConfigIssue.warning(way == sciens.cyrodracs.appconfig.VisibilityRule.Way.BOTH
+                    ? "VISIBILITY_TWO_WAYS" : "VISIBILITY_NO_WAY", rule.getId(), where + ": the visibility rule '"
+                    + rule.getCode() + "' needs exactly one way, a path or an expression ("
+                    + (way == sciens.cyrodracs.appconfig.VisibilityRule.Way.BOTH ? "it has both" : "it has none")
+                    + "); it is not evaluated"));
+        }
+        if (rule.getPath() != null && entity != null
+                && sciens.cyrodracs.renderer.PathValues.typeAt(entity, rule.getPath()) == null) {
+            issues.add(ConfigIssue.warning("VISIBILITY_PATH_UNKNOWN", rule.getPathNodeId() != null
+                    ? rule.getPathNodeId() : rule.getId(), where + ": the visibility rule '" + rule.getCode()
+                    + "' reads the path '" + rule.getPath() + "', which " + entity.getSimpleName() + " does not have"));
+        }
     }
 
     private static void ref(List<ConfigIssue> issues, Long nodeId, String where, String kind, String code,

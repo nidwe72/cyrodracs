@@ -251,11 +251,40 @@ public final class RenderService {
         return render(renderer, record, ctx, locale, related, newRuns(ctx, locale));
     }
 
+    /**
+     * Renders one piece of a form for its record (renderables.md RN10, RN15.4;
+     * phase 3-6): the piece alone as the child of a renderer of the form's
+     * entity type, coded as the piece, in context page, with the collect phase
+     * of {@link #renderAll} (an Each, a dotted path). The piece's own
+     * visibility rule is the form's to decide (the form evaluates it as it
+     * evaluates its input fields' rules), so it is not run here; the rules of
+     * the pieces inside it are.
+     */
+    public RenderResult renderFormPiece(IPiece piece, String entityType, Object record, Locale locale,
+                                        RenderCollector.RecordLoader loader) {
+        EntityRenderer renderer = new EntityRenderer();
+        renderer.setCode(piece.getCode());
+        renderer.setEntityType(entityType);
+        renderer.setLayout(new VBoxLayout());
+        renderer.getChildren().add(piece);
+        InjectableRuns runs = newRuns(RenderContext.PAGE, locale);
+        RenderCollector collector = new RenderCollector(renderers, loader, runs);
+        collector.collect(renderer, List.of(record));
+        return render(renderer, record, RenderContext.PAGE, locale, collector.children(), runs, piece);
+    }
+
     /** One record of a call; {@code runs} is the call's coordinator of Java pieces and rules (null: none). */
     private RenderResult render(EntityRenderer renderer, Object record, RenderContext ctx, Locale locale,
                                 RelatedChildren related, InjectableRuns runs) {
+        return render(renderer, record, ctx, locale, related, runs, null);
+    }
+
+    /** As above; {@code ruleDecided}: a piece whose own rule the caller has decided (a form's piece), or null. */
+    private RenderResult render(EntityRenderer renderer, Object record, RenderContext ctx, Locale locale,
+                                RelatedChildren related, InjectableRuns runs, IPiece ruleDecided) {
         Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale), 0,
                 Set.of(visitKey(renderer, record)), related, record, runs, trace ? new Trace() : null);
+        pass.decided = ruleDecided;
         List<Object> children = pass.children(renderer.getChildren(), renderer.layoutOrDefault());
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("layout", renderer.layoutOrDefault().toJson());
@@ -579,6 +608,8 @@ public final class RenderService {
         final InjectableRuns runs;
         /** A piece whose rule a form row has just found to hold (so it is not run twice); null: none. */
         private IPiece shownAlready;
+        /** A form's piece whose own rule the form has decided (phase 3-6, {@link #renderFormPiece}); null: none. */
+        IPiece decided;
         /** The call's trace (phase 1b-7); null when it is off. */
         final Trace trace;
 
@@ -639,6 +670,7 @@ public final class RenderService {
          */
         boolean visible(IPiece piece, Object on) {
             if (piece == shownAlready && on == record) return true; // a form row asked first (one run per rule)
+            if (piece == decided && on == record) return true; // the form decided the rule (phase 3-6)
             if (!(piece instanceof AbstractPiece a) || a.getVisibilityRule() == null) return true;
             VisibilityRule rule = a.getVisibilityRule();
             if (rule.way() == VisibilityRule.Way.EXPRESSION) {
@@ -847,6 +879,9 @@ public final class RenderService {
         }
 
         private void addPiece(IPiece piece, Sink sink) {
+            if (piece instanceof sciens.cyrodracs.form.IFormPiece) {
+                return; // an input field or a table: a form draws it itself, a renderer never (phase 3-6)
+            }
             if (piece instanceof Injectable injectable) {
                 injectable(injectable, sink);
             } else if (piece instanceof Ref ref) {

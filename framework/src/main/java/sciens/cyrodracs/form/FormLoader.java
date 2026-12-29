@@ -4,6 +4,13 @@ import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.DataForm;
 import sciens.cyrodracs.appconfig.DataFormElement;
 import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.VisibilityRule;
+import sciens.cyrodracs.renderer.AbstractPiece;
+import sciens.cyrodracs.renderer.Box;
+import sciens.cyrodracs.renderer.Group;
+import sciens.cyrodracs.renderer.IPiece;
+import sciens.cyrodracs.renderer.RendererChecks;
+import sciens.cyrodracs.renderer.Text;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.metamodel.ConfigRows;
 import sciens.cyrodracs.metamodel.ConfigTreeLoader;
@@ -16,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -174,23 +182,53 @@ public final class FormLoader {
 
     /**
      * The derived index (RN15.7): every Input and Table of the content slot by
-     * code, in tree order, as a {@link DataFormElement}. A code taken twice is
-     * reported as the old builder did ({@code DUPLICATE_CODE}; the later one
-     * wins).
+     * code, in tree order, as a {@link DataFormElement}, at any depth (phase
+     * 3-6: in the Groups and Boxes that hold fields, each with the rules of
+     * its containers, {@link DataFormElement#getContainerRules()}). A code
+     * taken twice is reported as the old builder did ({@code DUPLICATE_CODE};
+     * the later one wins). Also fills {@link DataForm#getPieces()}, the pieces
+     * the evaluation answers for ({@link FormPiece}), and the reload entries
+     * computed from paths (RN3.4, {@link #autoReloads}).
      */
     static Map<String, DataFormElement> derive(DataForm form, Map<Long, Long> gridTypeRows, List<ConfigIssue> issues) {
         Map<String, DataFormElement> elements = new LinkedHashMap<>();
+        Map<String, IPiece> pieces = new LinkedHashMap<>();
+        Set<String> containers = new HashSet<>();
         FormContent content = form.getContent();
-        if (content == null) return elements;
-        for (Object child : content.getChildren()) {
+        if (content != null) {
+            walk(form, content.getChildren(), List.of(), gridTypeRows, elements, pieces, containers, issues);
+        }
+        autoReloads(form, elements, pieces, containers);
+        return elements;
+    }
+
+    /** The children of a place the form view draws pieces in, with the rules of the containers around it. */
+    private static void walk(DataForm form, List<?> children, List<VisibilityRule> rules, Map<Long, Long> gridTypeRows,
+                             Map<String, DataFormElement> elements, Map<String, IPiece> pieces,
+                             Set<String> containers, List<ConfigIssue> issues) {
+        for (Object child : children) {
             DataFormElement element;
             if (child instanceof Input input) {
                 element = fromInput(input);
             } else if (child instanceof Table table) {
                 element = fromTable(table, gridTypeRows.get(table.getId()));
+            } else if (child instanceof IPiece piece) {
+                if (piece.getCode() != null) pieces.putIfAbsent(piece.getCode(), piece);
+                List<?> inner = containerChildren(piece);
+                if (inner != null && holdsField(piece)) {
+                    if (piece.getCode() != null) containers.add(piece.getCode());
+                    List<VisibilityRule> innerRules = rules;
+                    if (piece instanceof AbstractPiece a && a.getVisibilityRule() != null) {
+                        innerRules = new ArrayList<>(rules);
+                        innerRules.add(a.getVisibilityRule());
+                    }
+                    walk(form, inner, innerRules, gridTypeRows, elements, pieces, containers, issues);
+                }
+                continue;
             } else {
-                continue; // a renderer piece: no element (not drawn in forms yet, NOT_DRAWN_YET)
+                continue;
             }
+            element.setContainerRules(new ArrayList<>(rules));
             if (elements.containsKey(element.getCode())) {
                 issues.add(ConfigIssue.warning("DUPLICATE_CODE", element.getId(),
                         "Two element of form '" + form.getCode() + "'s have the code '" + element.getCode()
@@ -198,7 +236,106 @@ public final class FormLoader {
             }
             elements.put(element.getCode(), element);
         }
-        return elements;
+    }
+
+    /**
+     * The children a container shows in a form, where fields may stand (phase
+     * 3-6): a Group's content, a Box's children; null for any other piece.
+     */
+    public static List<?> containerChildren(Object piece) {
+        if (piece instanceof Group g) return g.getContent() == null ? List.of() : g.getContent().getChildren();
+        if (piece instanceof Box b) return b.getChildren();
+        return null;
+    }
+
+    /** True when an Input or a Table stands somewhere below {@code piece}. */
+    public static boolean holdsField(Object piece) {
+        return RendererChecks.nodesBelow(piece).stream().anyMatch(n -> n instanceof IFormPiece);
+    }
+
+    /**
+     * The reload entries computed at load, never stored (renderables.md RN3.4;
+     * phase 3-6): a path rule of an Input or Table adds the fields its path
+     * starts with (the Inputs whose binding has the path's first part); a
+     * display unit adds the fields of every path it reads (values, Texts'
+     * placeholders, rules inside it), a container those of its own path rule.
+     * A field never reloads on itself.
+     */
+    private static void autoReloads(DataForm form, Map<String, DataFormElement> elements,
+                                    Map<String, IPiece> pieces, Set<String> containers) {
+        Map<String, List<String>> byFirstPart = new LinkedHashMap<>();
+        for (DataFormElement e : elements.values()) {
+            if (e.getType() == DataFormElementType.GRID) continue;
+            byFirstPart.computeIfAbsent(firstPart(e.bindingPath()), k -> new ArrayList<>()).add(e.getCode());
+        }
+        for (DataFormElement e : elements.values()) {
+            List<String> auto = new ArrayList<>();
+            if (e.getVisibilityRule() != null && e.getVisibilityRule().getPath() != null) {
+                for (String code : byFirstPart.getOrDefault(firstPart(e.getVisibilityRule().getPath()), List.of())) {
+                    if (!code.equals(e.getCode()) && !auto.contains(code)) auto.add(code);
+                }
+            }
+            e.setAutoReloadOnChangeOf(auto);
+            List<String> all = new ArrayList<>(e.getReloadOnChangeOf() == null ? List.of() : e.getReloadOnChangeOf());
+            for (String code : auto) if (!all.contains(code)) all.add(code);
+            e.setReloadOnChangeOf(all);
+        }
+        Map<String, FormPiece> out = new LinkedHashMap<>();
+        for (IPiece piece : pieces.values()) {
+            boolean container = containers.contains(piece.getCode());
+            Set<String> paths = new LinkedHashSet<>();
+            if (container) {
+                if (piece instanceof AbstractPiece a && a.getVisibilityRule() != null
+                        && a.getVisibilityRule().getPath() != null) paths.add(a.getVisibilityRule().getPath());
+            } else {
+                paths.addAll(pathsOf(piece));
+            }
+            List<String> auto = new ArrayList<>();
+            for (String path : paths) {
+                for (String code : byFirstPart.getOrDefault(firstPart(path), List.of())) {
+                    if (!auto.contains(code)) auto.add(code);
+                }
+            }
+            out.put(piece.getCode(), new FormPiece(piece, container, auto));
+        }
+        form.setPieces(out);
+    }
+
+    private static String firstPart(String path) {
+        if (path == null) return "";
+        int dot = path.indexOf('.');
+        return dot < 0 ? path : path.substring(0, dot);
+    }
+
+    /** The paths a piece reads: its own and those of every node below it (values, placeholders, rules). */
+    static Set<String> pathsOf(Object piece) {
+        Set<String> paths = new LinkedHashSet<>();
+        List<Object> nodes = new ArrayList<>();
+        nodes.add(piece);
+        nodes.addAll(RendererChecks.nodesBelow(piece));
+        for (Object node : nodes) {
+            if (node instanceof Text text) {
+                for (Text.Placeholder p : text.placeholders()) if (p.path() != null) paths.add(p.path());
+            }
+            if (node instanceof AbstractPiece a && a.getVisibilityRule() != null && a.getVisibilityRule().getPath() != null) {
+                paths.add(a.getVisibilityRule().getPath());
+            }
+            for (Class<?> c = node.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    if (f.getType() != String.class) continue;
+                    String name = f.getName();
+                    if (!name.equals("path") && !name.endsWith("Path")) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(node);
+                        if (v instanceof String s && !s.isBlank()) paths.add(s);
+                    } catch (ReflectiveOperationException | RuntimeException e) {
+                        // not readable: no path
+                    }
+                }
+            }
+        }
+        return paths;
     }
 
     static DataFormElement fromInput(Input input) {

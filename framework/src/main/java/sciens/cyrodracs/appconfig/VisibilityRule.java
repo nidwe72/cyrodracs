@@ -18,14 +18,14 @@ import sciens.cyrodracs.renderer.PathValues;
  * </ul>
  *
  * <p>An annotated kind of the metamodel (metamodel.md MM2) with its old codes.
- * Its type row keeps its legacy place under {@code DataFormElement} until step
- * 3 (P68 A, P69 A), while renderer pieces allow it as their child
- * {@code visibilityRule}. In the production registry since phase 1a-0 (type
- * rows of the path form: V0069). Form elements are still read by the
- * hand-written {@code AppConfigTreeBuilder}; forms evaluate the expression
- * form only, and the checker refuses the path form on a form element until
- * step 3 ({@code VISIBILITY_PATH_ON_FORM}, renderables.md RN3.4, P7 A). The
- * path form is not part of the GraphQL type yet.
+ * Its type row keeps its legacy place under {@code DataFormElement} (P68 A,
+ * P69 A), while every piece allows it as its child {@code visibilityRule}.
+ * Since phase 3-6 forms take both ways (renderables.md RN3.4, P7 A lifted):
+ * the form's evaluation and the check before a save run the path form on
+ * the record as the form state makes it, and a path rule adds the field its
+ * path starts with to the element's reload entries by itself
+ * ({@code FormLoader}). The path form is not part of the GraphQL type
+ * (forms travel as {@code dataForms.tree}).
  */
 @ConfigKind(value = "VisibilityRule", legacyParent = "DataFormElement", fieldName = "visibilityRule")
 public class VisibilityRule implements Coded {

@@ -274,11 +274,8 @@ public class DataFormPersistenceService {
         java.util.Set<String> undecided = new java.util.LinkedHashSet<>();
         ExpressionContext visibilityContext = context(entity, values);
         for (DataFormElement element : form.getElements().values()) {
-            if (!writable(element, locked) || element.getVisibilityRule() == null
-                    || element.getVisibilityRule().getExpressionRef() == null) continue;
-            Boolean visible = runRule(form, element, "visibility",
-                    () -> expressionResolver.resolveBoolean(element.getVisibilityRule().getExpressionRef(),
-                            visibilityContext));
+            if (!writable(element, locked) || !hasRules(element)) continue;
+            Boolean visible = visible(form, element, entity, visibilityContext);
             if (visible == null) undecided.add(element.getCode());
             else if (!visible) hidden.add(element.getCode());
         }
@@ -350,11 +347,8 @@ public class DataFormPersistenceService {
         ExpressionContext ctx = context(entity, values);
         for (String code : named) {
             DataFormElement grid = code == null ? null : form.getElements().get(code);
-            if (grid == null || grid.getType() != DataFormElementType.GRID || grid.getVisibilityRule() == null
-                    || grid.getVisibilityRule().getExpressionRef() == null) continue;
-            Boolean visible = runRule(form, grid, "visibility",
-                    () -> expressionResolver.resolveBoolean(grid.getVisibilityRule().getExpressionRef(),
-                            gridRowCounter.visibilityContext(ctx, form.getCode(), grid, entityId)));
+            if (grid == null || grid.getType() != DataFormElementType.GRID || !hasRules(grid)) continue;
+            Boolean visible = visible(form, grid, entity, gridRowCounter.visibilityContext(ctx, form.getCode(), grid, entityId));
             if (Boolean.FALSE.equals(visible)) {
                 log.debug("Form '{}': table '{}' is hidden for this record, its pending rows are dropped",
                         form.getCode(), code);
@@ -362,6 +356,38 @@ public class DataFormPersistenceService {
             }
         }
         return result;
+    }
+
+    /** True when the element or a container around it has a visibility rule (phase 3-6). */
+    private static boolean hasRules(DataFormElement element) {
+        return element.getVisibilityRule() != null || !element.getContainerRules().isEmpty();
+    }
+
+    /**
+     * Is the element shown for the record as it would be saved (VR5;
+     * renderables.md RN3.4, RN10; phase 3-6)? Its own rule, in the expression
+     * or the path form, and the rules of the containers around it (a hidden
+     * container hides everything inside it): false when one says hidden, null
+     * when one cannot decide (the save is blocked), else true. A rule with no
+     * way or both ways is not evaluated (the checker reports it).
+     */
+    private Boolean visible(DataForm form, DataFormElement element, Object entity, ExpressionContext ctx) {
+        List<sciens.cyrodracs.appconfig.VisibilityRule> rules = new ArrayList<>(element.getContainerRules());
+        if (element.getVisibilityRule() != null) rules.add(element.getVisibilityRule());
+        boolean undecided = false;
+        for (sciens.cyrodracs.appconfig.VisibilityRule rule : rules) {
+            Boolean holds;
+            if (rule.getExpressionRef() != null && rule.getPath() == null) {
+                holds = runRule(form, element, "visibility", () -> expressionResolver.resolveBoolean(rule.getExpressionRef(), ctx));
+            } else if (rule.getPath() != null && rule.getExpressionRef() == null) {
+                holds = runRule(form, element, "visibility", () -> rule.pathHolds(entity));
+            } else {
+                continue;
+            }
+            if (Boolean.FALSE.equals(holds)) return false;
+            if (holds == null) undecided = true;
+        }
+        return undecided ? null : true;
     }
 
     /**

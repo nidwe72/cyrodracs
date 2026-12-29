@@ -79,6 +79,12 @@ class TypeRowViewTest {
         for (String line : v0075) {
             assertNull(written.put(code(line), line), "V0075 writes an older row again: " + line);
         }
+        List<String> v0076 = scriptRows(V0076);
+        assertEquals(List.of("GroupReloadOnChangeOf|Group|reloadOnChangeOf|1|0|java.lang.String",
+                "BoxReloadOnChangeOf|Box|reloadOnChangeOf|1|0|java.lang.String"), v0076, "phase 3-6");
+        for (String line : v0076) {
+            assertNull(written.put(code(line), line), "V0076 writes an older row again: " + line);
+        }
         assertEquals(expected, written);
     }
 
@@ -145,6 +151,7 @@ class TypeRowViewTest {
     static final Path V0069 = Path.of("src/main/resources/db/migrations/V0069__renderer_types_and_position.py");
     static final Path V0072 = Path.of("src/main/resources/db/migrations/V0072__renderer_and_form_type_rows.py");
     static final Path V0073 = Path.of("src/main/resources/db/migrations/V0073__forms_to_trees.py");
+    static final Path V0076 = Path.of("src/main/resources/db/migrations/V0076__display_elements_to_pieces.py");
 
     private static List<String> scriptRows(Path script) throws Exception {
         String text = Files.readString(script);

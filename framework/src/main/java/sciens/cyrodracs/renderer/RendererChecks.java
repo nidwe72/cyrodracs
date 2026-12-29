@@ -867,6 +867,24 @@ public final class RendererChecks {
     }
 
     /**
+     * {@code FIELD_OUTSIDE_CONTENT} in a renderer (renderables.md RN15.3; phase
+     * 3-6): an Input or a Table stored in a renderer. Since 3-6 both are pieces
+     * (a form's Group or Box holds them), so the loader takes them anywhere a
+     * piece may stand; a renderer never draws them.
+     */
+    public static List<ConfigIssue> fieldsInRenderer(EntityRenderer renderer) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (Object node : nodesBelow(renderer)) {
+            if (!(node instanceof sciens.cyrodracs.form.IFormPiece field)) continue;
+            String kind = node instanceof sciens.cyrodracs.form.Table ? "Table" : "Input";
+            issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", nodeId(node), "Renderer '" + renderer.getCode()
+                    + "', " + kind + " '" + field.getCode() + "': an input field or a table belongs in a form's"
+                    + " content slot; a renderer never draws it"));
+        }
+        return issues;
+    }
+
+    /**
      * Every configured child node below {@code owner} (a renderer, a form's
      * slot or any node), depth first, in field order; also for the form
      * checks ({@code sciens.cyrodracs.form.FormChecks}, phase 3-1).

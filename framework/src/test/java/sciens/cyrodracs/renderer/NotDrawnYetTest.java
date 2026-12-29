@@ -24,13 +24,9 @@ class NotDrawnYetTest {
         // phase 1b-8 (renderables.md RN15.3): the places draw the trees
         assertEquals(Set.of(), MetamodelConfiguration.NOT_DRAWN_IN_CELL);
         assertEquals(Set.of(), MetamodelConfiguration.NOT_DRAWN_IN_SELECT);
-        List<Class<?>> kinds = new ArrayList<>(MetamodelConfiguration.STEP_1B_KINDS);
-        kinds.addAll(MetamodelConfiguration.STEP_2_KINDS);
-        assertEquals(24, kinds.size());
-        kinds.remove(FormLayout.class);
-        assertEquals(List.copyOf(kinds), List.copyOf(MetamodelConfiguration.NOT_DRAWN_IN_FORM),
-                "a form draws its FormLayout (the content slot's default), Inputs and Tables");
-        assertTrue(MetamodelConfiguration.FRAMEWORK_KINDS.containsAll(MetamodelConfiguration.NOT_DRAWN_IN_FORM));
+        // phase 3-6: a form draws every renderer kind in its content slot (display pieces filled
+        // by the evaluation, Groups and Boxes that hold fields by the form view)
+        assertEquals(Set.of(), MetamodelConfiguration.NOT_DRAWN_IN_FORM);
     }
 
     @Test

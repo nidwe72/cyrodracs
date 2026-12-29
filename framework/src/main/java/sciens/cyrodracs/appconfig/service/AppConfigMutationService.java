@@ -86,6 +86,8 @@ public class AppConfigMutationService {
 
     /** The fields of a form: Inputs (code DataFormElement) and Tables. */
     static final Set<String> FIELD_TYPES = Set.of("DataFormElement", "Table");
+    /** The parents an Input or a Table may stand under inside a form's content slot (phase 3-6). */
+    static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box");
 
     /** The slot kinds of a form, coded {@code <form>_<suffix>} (RN15.4). */
     static final Map<String, String> FORM_SLOTS = Map.of(
@@ -805,6 +807,21 @@ public class AppConfigMutationService {
             boolean inContent = false;
             for (AppConfigObjectEntity r = parent; r != null && r != owner; r = r.getParentObject()) {
                 if (r.getType() != null && "FormContent".equals(r.getType().getCode())) inContent = true;
+            }
+            // the form view draws fields in the content slot itself and in the
+            // Groups and Boxes inside it (phase 3-6), nowhere else (an Alert,
+            // a Group's title, an Each)
+            String parentType = parent.getType() == null ? null : parent.getType().getCode();
+            if (inContent && !FIELD_PLACES.contains(parentType)) {
+                String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
+                throw structureRule(what + " '" + code + "' cannot stand under the " + parentType + " '"
+                        + parent.getCode() + "': a form draws input fields and tables in its content slot, in a"
+                        + " Group's content and in a Box");
+            }
+            if (!inContent && (owner == null || !"DataForm".equals(owner.getType().getCode()))) {
+                String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
+                throw structureRule("A" + ("Input".equals(what) ? "n " : " ") + what + " belongs in a form's content slot,"
+                        + " not in " + (owner == null ? "'" + parent.getCode() + "'" : ownerWord(owner) + " '" + owner.getCode() + "'"));
             }
             if (!inContent) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;

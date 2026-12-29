@@ -39,6 +39,13 @@ public class Group extends AbstractPiece implements IBlockPiece, IComposite {
     private DisplayTone tone;
     @ConfigProperty(defaultValue = "no")
     private GroupCollapsible collapsible;
+    /**
+     * In a form (phase 3-6, renderables.md RN10): the fields whose change
+     * re-evaluates the Group (its rule, its title); a list. Stored only on
+     * the containers, Group and Box; a renderer ignores it.
+     */
+    @ConfigProperty
+    private List<String> reloadOnChangeOf = new ArrayList<>();
     @ConfigChild(allowed = GroupTitle.class)
     private GroupTitle title;
     @ConfigChild(allowed = GroupContent.class)
@@ -52,6 +59,9 @@ public class Group extends AbstractPiece implements IBlockPiece, IComposite {
 
     public GroupCollapsible getCollapsible() { return collapsible; }
     public void setCollapsible(GroupCollapsible collapsible) { this.collapsible = collapsible; }
+
+    public List<String> getReloadOnChangeOf() { return reloadOnChangeOf; }
+    public void setReloadOnChangeOf(List<String> reloadOnChangeOf) { this.reloadOnChangeOf = reloadOnChangeOf; }
 
     public GroupTitle getTitle() { return title; }
     public void setTitle(GroupTitle title) { this.title = title; }

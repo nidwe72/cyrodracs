@@ -70,7 +70,9 @@ class RendererKindsTest {
         List<String> inline = List.of("Text", "Field", "Literal", "Range", "OptionalGroup");
         List<String> pieces = List.of("Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip",
                 "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator",
-                "Icon", "Image");
+                "Icon", "Image", "DataFormElement", "Table");
+        // since phase 3-6 Input (DataFormElement) and Table are pieces too (a form's Group or Box holds
+        // them); a renderer never draws them, the checker warns FIELD_OUTSIDE_CONTENT
         assertEquals(pieces, registry.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().allowedKinds());
         assertTrue(registry.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().allowedKinds()
                 .containsAll(inline), "all step-1a kinds are inline (RN2.9)");

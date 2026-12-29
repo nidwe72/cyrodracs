@@ -19,6 +19,17 @@ public class ElementState {
     private String label;
     /** A locked select names a record that does not exist (any more). */
     private boolean missing;
+    /**
+     * A display piece of a form (renderables.md RN10, RN15.4; phase 3-6): the
+     * rendered piece for the record as the form state makes it, in the
+     * transport shape of the render service ({@code {"plain", "filled"}},
+     * context page, RN8); a container that holds input fields: its title.
+     * Null for input fields and tables, and for a hidden piece.
+     */
+    private Object filled;
+
+    public Object getFilled() { return filled; }
+    public void setFilled(Object filled) { this.filled = filled; }
 
     public String getLabel() { return label; }
     public void setLabel(String label) { this.label = label; }

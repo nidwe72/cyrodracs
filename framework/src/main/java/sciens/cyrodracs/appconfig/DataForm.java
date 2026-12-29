@@ -88,6 +88,14 @@ public class DataForm implements Coded {
     @GraphQLInternal
     private Map<String, DataFormElement> elements = new LinkedHashMap<>();
     /**
+     * The pieces the form's evaluation answers for (renderables.md RN15.4;
+     * phase 3-6): display units and the containers that hold fields, by
+     * code, in tree order ({@link sciens.cyrodracs.form.FormPiece}); filled by
+     * the form loader. Server-internal.
+     */
+    @GraphQLInternal
+    private Map<String, sciens.cyrodracs.form.FormPiece> pieces = new LinkedHashMap<>();
+    /**
      * A flat form only: the generic loader's issues that the old builder did
      * not know ({@code FormLoader.FLAT_NOTES}); the checker lists them as
      * warnings, they never block a change.
@@ -113,6 +121,8 @@ public class DataForm implements Coded {
     public void setEntityNodeId(Long entityNodeId) { this.entityNodeId = entityNodeId; }
 
     public Map<String, DataFormElement> getElements() { return elements; }
+    public Map<String, sciens.cyrodracs.form.FormPiece> getPieces() { return pieces; }
+    public void setPieces(Map<String, sciens.cyrodracs.form.FormPiece> pieces) { this.pieces = pieces; }
     public void setElements(Map<String, DataFormElement> elements) { this.elements = elements; }
 
     /** The registry of the form kinds, read once (the form kinds are framework kinds). */
@@ -132,18 +142,51 @@ public class DataForm implements Coded {
      */
     public Map<String, Object> getTree() {
         Map<String, Object> tree = ConfigTreeJson.of(Kinds.REGISTRY, this);
-        if (tree.get("content") instanceof Map<?, ?> content && content.get("children") instanceof List<?> children) {
-            for (Object child : children) {
-                if (!(child instanceof Map<?, ?> raw) || !"DataFormElement".equals(raw.get("kind"))) continue;
-                @SuppressWarnings("unchecked") Map<String, Object> node = (Map<String, Object>) raw;
-                DataFormElement element = elements.get(String.valueOf(node.get("code")));
-                if (element == null || !java.util.Objects.equals(element.getId(), node.get("id"))) continue;
-                if (element.getOptions() != null && !element.getOptions().isEmpty()) {
-                    node.put("options", List.copyOf(element.getOptions()));
-                }
-                if (element.getBindingProblem() != null) node.put("bindingProblem", element.getBindingProblem());
-            }
-        }
+        if (tree.get("content") instanceof Map<?, ?> content) annotate(content);
         return tree;
+    }
+
+    /**
+     * Adds what the loader computes to the nodes of the content slot, at any
+     * depth: an Input's {@code options} and {@code bindingProblem}; an Input's,
+     * a Table's and an answered piece's {@code autoReloadOnChangeOf} (the
+     * reload entries computed from paths, RN3.4, phase 3-6; left out when
+     * empty); a container that holds fields {@code holdsFields: true}.
+     */
+    private void annotate(Object json) {
+        if (json instanceof List<?> list) {
+            for (Object item : list) annotate(item);
+            return;
+        }
+        if (!(json instanceof Map<?, ?> raw)) return;
+        @SuppressWarnings("unchecked") Map<String, Object> node = (Map<String, Object>) raw;
+        String code = String.valueOf(node.get("code"));
+        Object kind = node.get("kind");
+        if ("DataFormElement".equals(kind) || "Table".equals(kind)) {
+            DataFormElement element = elements.get(code);
+            if (element != null && java.util.Objects.equals(element.getId(), node.get("id"))) {
+                if ("DataFormElement".equals(kind)) {
+                    if (element.getOptions() != null && !element.getOptions().isEmpty()) {
+                        node.put("options", List.copyOf(element.getOptions()));
+                    }
+                    if (element.getBindingProblem() != null) node.put("bindingProblem", element.getBindingProblem());
+                }
+                if (!element.getAutoReloadOnChangeOf().isEmpty()) {
+                    node.put("autoReloadOnChangeOf", List.copyOf(element.getAutoReloadOnChangeOf()));
+                }
+            }
+            return;
+        }
+        sciens.cyrodracs.form.FormPiece piece = pieces.get(code);
+        if (piece != null && piece.piece() instanceof sciens.cyrodracs.renderer.AbstractPiece a
+                && java.util.Objects.equals(a.getId(), node.get("id"))) {
+            if (!piece.autoReloadOnChangeOf().isEmpty()) {
+                node.put("autoReloadOnChangeOf", List.copyOf(piece.autoReloadOnChangeOf()));
+            }
+            if (piece.holdsFields()) node.put("holdsFields", true);
+        }
+        for (Map.Entry<String, Object> e : node.entrySet()) {
+            if (e.getValue() instanceof Map<?, ?> || e.getValue() instanceof List<?>) annotate(e.getValue());
+        }
     }
 }
