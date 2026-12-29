@@ -10,9 +10,10 @@ import sciens.cyrodracs.metamodel.ConfigProperty;
  * <p>Since phase 3-1 an annotated kind (renderables.md RN15.2, RN15.7) with
  * its old codes and its legacy place under {@code ViewNode}; in a form's
  * {@code Table} it sits in the relation {@code tableColumns} with the legacy
- * type code and prefix {@code GridTableColumn}. Test-only like the other
- * form kinds ({@code MetamodelConfiguration.STEP_3_KINDS}): the form loader
- * reads a table's columns with it; list pages are still built by hand.
+ * type code and prefix {@code GridTableColumn}. A production kind with the
+ * other form kinds since V0073 (phase 3-2,
+ * {@code MetamodelConfiguration.STEP_3_KINDS}): the form loader reads a
+ * table's columns with it; list pages are still built by hand.
  */
 @ConfigKind(value = "TableColumn", legacyParent = "ViewNode", fieldName = "tableColumns", collection = true)
 public class TableColumn implements Coded {

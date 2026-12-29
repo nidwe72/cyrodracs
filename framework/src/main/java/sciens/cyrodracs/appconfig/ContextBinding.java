@@ -10,10 +10,10 @@ import sciens.cyrodracs.metamodel.ConfigProperty;
  * <p>Since phase 3-1 an annotated kind of the form tree (renderables.md
  * RN15.2, RN15.7) with its old codes and its legacy place under
  * {@code DataFormElement}; in a form tree it belongs to the
- * {@code Table} (the GRID element it is used on); test-only like the other form kinds
- * ({@code MetamodelConfiguration.STEP_3_KINDS}): the form loader
- * ({@code sciens.cyrodracs.form.FormLoader}) reads it, the production
- * descriptors do not describe it until V0073.
+ * {@code Table} (the GRID element it is used on); a production kind with the
+ * other form kinds since V0073 (phase 3-2,
+ * {@code MetamodelConfiguration.STEP_3_KINDS}): the form loader
+ * ({@code sciens.cyrodracs.form.FormLoader}) reads it.
  */
 @ConfigKind(value = "ContextBinding", legacyParent = "DataFormElement", fieldName = "contextBindings", collection = true)
 public class ContextBinding implements Coded {

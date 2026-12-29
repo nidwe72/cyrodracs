@@ -2,6 +2,7 @@ package sciens.cyrodracs.form;
 
 import sciens.cyrodracs.appconfig.ConfigIssue;
 import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.metamodel.ConfigKind;
@@ -42,6 +43,11 @@ import java.util.function.Function;
  *       wrote it there after V0073); the form loader leaves it out, so it is
  *       never drawn. A form without a content slot is a flat form: its
  *       elements are read as its content until every database is converted.</li>
+ *   <li>{@code GRID_ON_INPUT} (RN15.2, phase 3-2): an Input whose editor is
+ *       {@code GRID} in a tree form; a table is a {@link Table} since V0073,
+ *       so such an Input would be drawn as a table without the Table's
+ *       properties (a script or an editor change wrote it). A flat form reads
+ *       a GRID element as a Table, so it has none.</li>
  * </ul>
  */
 public final class FormChecks {
@@ -53,7 +59,21 @@ public final class FormChecks {
         List<ConfigIssue> issues = new ArrayList<>();
         uniqueCodes(form, issues);
         notDrawnYet(form, issues);
+        gridOnInput(form, issues);
         return issues;
+    }
+
+    private static void gridOnInput(DataForm form, List<ConfigIssue> issues) {
+        FormContent content = form.getContent();
+        if (content == null) return;
+        for (Object child : content.getChildren()) {
+            if (child instanceof Input input && input.getEditor() == DataFormElementType.GRID) {
+                issues.add(ConfigIssue.warning("GRID_ON_INPUT", input.getEditorNodeId() != null
+                        ? input.getEditorNodeId() : input.getId(), "Form '" + form.getCode() + "', Input '"
+                        + input.getCode() + "': the editor GRID belongs to a Table, not to an Input"
+                        + " (renderables.md RN15.2); store the table as a Table"));
+            }
+        }
     }
 
     private static void uniqueCodes(DataForm form, List<ConfigIssue> issues) {

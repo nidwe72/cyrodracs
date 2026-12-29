@@ -41,28 +41,36 @@ class TypeRowViewTest {
     }
 
     /**
-     * Descriptors = rows of the migrations (renderables.md phases 1a-0 and
-     * 3-0, P57 A): the type rows V0069 and V0072 write are exactly the rows of
-     * the production kinds registered after the pilot, compared by code (the
-     * role rows of V0072 sit between the step-1a rows in the view's order).
-     * The scripts are the copies the databases get; a kind changed without a
-     * new script fails here.
+     * Descriptors = rows of the migrations (renderables.md phases 1a-0, 3-0
+     * and 3-2, P57 A): the type rows V0069, V0072 and V0073 write or leave
+     * are exactly the rows of the production kinds registered after the
+     * pilot, compared by code (the role rows of V0072 sit between the step-1a
+     * rows in the view's order). V0073 lists every row of the form kinds
+     * after its moves, the 8 new ones of V0072 included (equal there); the
+     * rows it moves are the old rows before. The scripts are the copies the
+     * databases get; a kind changed without a new script fails here.
      */
     @Test
-    void theRowsOfV0069AndV0072AreTheProductionKindsRows() throws Exception {
+    void theRowsOfV0069V0072AndV0073AreTheProductionKindsRows() throws Exception {
         List<String> v0069 = scriptRows(V0069);
         List<String> v0072 = scriptRows(V0072);
+        List<String> v0073 = scriptRows(V0073);
         assertEquals(36, v0069.size());
         assertEquals(120, v0072.size(), "108 rows of the 24 kinds, 4 role rows, 8 new step-3 rows (RN15.6)");
+        assertEquals(40, v0073.size(), "the type rows of the form kinds after V0073 (RN15.6)");
         List<String> all = TypeRowView.lines(MetamodelConfiguration.frameworkRegistry());
         Map<String, String> expected = byCode(all.subList(PILOT_ROWS.size(), all.size()));
         Map<String, String> written = byCode(v0069);
         for (String line : v0072) {
             assertNull(written.put(code(line), line), "V0072 writes a row of V0069 again: " + line);
         }
-        Map<String, String> step3 = byCode(TypeRowView.lines(MetamodelConfiguration.withStep3Kinds()));
-        for (String code : STEP_3_NEW_CODES) {
-            assertEquals(step3.get(code), written.remove(code), "the step-3 row " + code + " is the descriptors' row");
+        for (String line : v0073) {
+            String before = written.put(code(line), line);
+            if (STEP_3_NEW_CODES.contains(code(line))) {
+                assertEquals(line, before, "V0073 checks the row of V0072 as it was written: " + code(line));
+            } else {
+                assertNull(before, "V0073 names a row of V0069 or V0072: " + line);
+            }
         }
         assertEquals(expected, written);
     }
@@ -71,44 +79,52 @@ class TypeRowViewTest {
     static final List<String> STEP_3_NEW_CODES = List.of("FormTitle", "FormContent", "FormMessage", "FormActions",
             "Table", "TableEntityProviderRef", "TableEditable", "TableReloadOnChangeOf");
 
-    /** The form kinds stay test-only (P112 A): production has none of their new codes. */
+    /**
+     * The form kinds are production kinds since V0073 (P112 A), with their
+     * rows in the new places (RN15.6, RN15.16 "3-0 built"): the Input's row
+     * under the content slot, its renamed properties, the Table's kept codes
+     * under the Table; the rule kinds and ContextBinding keep their legacy
+     * place under DataFormElement, TableColumn under ViewNode.
+     */
     @Test
-    void theFormKindsAreTestOnly() {
+    void theFormKindsAreProductionKinds() {
         Map<String, String> production = byCode(TypeRowView.lines(MetamodelConfiguration.frameworkRegistry()));
-        for (String code : STEP_3_NEW_CODES) assertFalse(production.containsKey(code), code);
+        for (String code : STEP_3_NEW_CODES) assertTrue(production.containsKey(code), code);
         for (Class<?> k : MetamodelConfiguration.STEP_3_KINDS) {
-            assertFalse(MetamodelConfiguration.FRAMEWORK_KINDS.contains(k), k.getName());
+            assertTrue(MetamodelConfiguration.FRAMEWORK_KINDS.contains(k), k.getName());
         }
-        Map<String, String> step3 = byCode(TypeRowView.lines(MetamodelConfiguration.withStep3Kinds()));
-        // kept codes: the Form's are its old rows; the Input's and the Table's kept codes move with V0073
-        assertEquals("DataForm|AppConfig|dataForms|1|0|sciens.cyrodracs.appconfig.DataForm", step3.get("DataForm"));
-        assertEquals("DataFormEntityType|DataForm|entity|0|1|java.lang.String", step3.get("DataFormEntityType"));
-        assertEquals("DataFormLabel|DataForm|label|0|0|java.lang.String", step3.get("DataFormLabel"));
-        assertEquals("DataFormElement|-|children|1|0|sciens.cyrodracs.form.Input", step3.get("DataFormElement"));
-        assertEquals("GridDataFormRef|Table|dataFormRef|0|0|java.lang.String", step3.get("GridDataFormRef"));
-        // phase 3-1: the old classes of the children are kinds with their stored rows (as in both
-        // databases); only the column relation moves to the Table with V0073
-        assertEquals("ValidityRule|DataFormElement|validityRule|0|0|sciens.cyrodracs.appconfig.ValidityRule", step3.get("ValidityRule"));
-        assertEquals("ValidityExpressionRef|ValidityRule|expressionRef|0|0|java.lang.String", step3.get("ValidityExpressionRef"));
-        assertEquals("EditabilityRule|DataFormElement|editabilityRule|0|0|sciens.cyrodracs.appconfig.EditabilityRule", step3.get("EditabilityRule"));
-        assertEquals("EditabilityExpressionRef|EditabilityRule|expressionRef|0|0|java.lang.String", step3.get("EditabilityExpressionRef"));
-        assertEquals("ContextBinding|DataFormElement|contextBindings|1|0|sciens.cyrodracs.appconfig.ContextBinding", step3.get("ContextBinding"));
-        assertEquals("ContextBindingTarget|ContextBinding|target|0|0|java.lang.String", step3.get("ContextBindingTarget"));
-        assertEquals("ContextBindingSource|ContextBinding|source|0|0|java.lang.String", step3.get("ContextBindingSource"));
-        assertEquals("TableColumn|ViewNode|tableColumns|1|0|sciens.cyrodracs.appconfig.TableColumn", step3.get("TableColumn"));
-        assertEquals("TableColumnRendererRef|TableColumn|entityRendererRef|0|0|java.lang.String", step3.get("TableColumnRendererRef"));
-        assertEquals("TableColumnRestrictByVisibleRows|TableColumn|restrictByVisibleRows|0|0|java.lang.Boolean", step3.get("TableColumnRestrictByVisibleRows"));
-        assertEquals("GridTableColumn|Table|tableColumns|1|0|sciens.cyrodracs.appconfig.TableColumn", step3.get("GridTableColumn"));
-        assertEquals("GridTableColumnKey|GridTableColumn|key|0|0|java.lang.String", step3.get("GridTableColumnKey"));
-        assertEquals("GridTableColumnRendererRef|GridTableColumn|entityRendererRef|0|0|java.lang.String", step3.get("GridTableColumnRendererRef"));
-        // the production registry describes none of them (no type-row check, no descriptors.json change)
-        for (String code : List.of("ValidityRule", "EditabilityRule", "ContextBinding", "TableColumn", "GridTableColumn")) {
-            assertFalse(production.containsKey(code), code);
-        }
+        assertEquals("DataForm|AppConfig|dataForms|1|0|sciens.cyrodracs.appconfig.DataForm", production.get("DataForm"));
+        assertEquals("DataFormEntityType|DataForm|entity|0|1|java.lang.String", production.get("DataFormEntityType"));
+        assertEquals("DataFormLabel|DataForm|label|0|0|java.lang.String", production.get("DataFormLabel"));
+        assertEquals("FormContent|-|content|0|0|sciens.cyrodracs.form.FormContent", production.get("FormContent"));
+        assertEquals("DataFormElement|-|children|1|0|sciens.cyrodracs.form.Input", production.get("DataFormElement"));
+        assertEquals("DataFormElementType|DataFormElement|editor|0|1|sciens.cyrodracs.appconfig.DataFormElementType",
+                production.get("DataFormElementType"));
+        assertEquals("DataBinding|DataFormElement|binding|0|0|java.lang.String", production.get("DataBinding"));
+        assertEquals("Table|-|children|1|0|sciens.cyrodracs.form.Table", production.get("Table"));
+        assertEquals("GridDataFormRef|Table|dataFormRef|0|0|java.lang.String", production.get("GridDataFormRef"));
+        assertEquals("GridAllowAdd|Table|allowAdd|0|0|java.lang.Boolean", production.get("GridAllowAdd"));
+        assertEquals("ParentReference|Table|parentReference|0|0|java.lang.String", production.get("ParentReference"));
+        assertEquals("ValidityRule|DataFormElement|validityRule|0|0|sciens.cyrodracs.appconfig.ValidityRule", production.get("ValidityRule"));
+        assertEquals("ValidityExpressionRef|ValidityRule|expressionRef|0|0|java.lang.String", production.get("ValidityExpressionRef"));
+        assertEquals("EditabilityRule|DataFormElement|editabilityRule|0|0|sciens.cyrodracs.appconfig.EditabilityRule", production.get("EditabilityRule"));
+        assertEquals("EditabilityExpressionRef|EditabilityRule|expressionRef|0|0|java.lang.String", production.get("EditabilityExpressionRef"));
+        assertEquals("ContextBinding|DataFormElement|contextBindings|1|0|sciens.cyrodracs.appconfig.ContextBinding", production.get("ContextBinding"));
+        assertEquals("ContextBindingTarget|ContextBinding|target|0|0|java.lang.String", production.get("ContextBindingTarget"));
+        assertEquals("ContextBindingSource|ContextBinding|source|0|0|java.lang.String", production.get("ContextBindingSource"));
+        assertEquals("TableColumn|ViewNode|tableColumns|1|0|sciens.cyrodracs.appconfig.TableColumn", production.get("TableColumn"));
+        assertEquals("TableColumnRendererRef|TableColumn|entityRendererRef|0|0|java.lang.String", production.get("TableColumnRendererRef"));
+        assertEquals("TableColumnRestrictByVisibleRows|TableColumn|restrictByVisibleRows|0|0|java.lang.Boolean", production.get("TableColumnRestrictByVisibleRows"));
+        assertEquals("GridTableColumn|Table|tableColumns|1|0|sciens.cyrodracs.appconfig.TableColumn", production.get("GridTableColumn"));
+        assertEquals("GridTableColumnKey|GridTableColumn|key|0|0|java.lang.String", production.get("GridTableColumnKey"));
+        assertEquals("GridTableColumnRendererRef|GridTableColumn|entityRendererRef|0|0|java.lang.String", production.get("GridTableColumnRendererRef"));
+        // the shared VisibilityRule keeps its legacy place under DataFormElement (the descriptors give it)
+        assertEquals("VisibilityRule|DataFormElement|visibilityRule|0|0|sciens.cyrodracs.appconfig.VisibilityRule", production.get("VisibilityRule"));
     }
 
     static final Path V0069 = Path.of("src/main/resources/db/migrations/V0069__renderer_types_and_position.py");
     static final Path V0072 = Path.of("src/main/resources/db/migrations/V0072__renderer_and_form_type_rows.py");
+    static final Path V0073 = Path.of("src/main/resources/db/migrations/V0073__forms_to_trees.py");
 
     private static List<String> scriptRows(Path script) throws Exception {
         String text = Files.readString(script);

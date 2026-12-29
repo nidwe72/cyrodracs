@@ -24,8 +24,8 @@ import java.util.Map;
  * (a flat form gets a content slot that is not stored), which also fills the
  * <b>derived index</b> {@link #getElements()}: the flat list of its Inputs
  * and Tables that the services and {@code dataForms.elements} read (RN15.9).
- * Not in the production descriptors until V0073
- * ({@code MetamodelConfiguration.STEP_3_KINDS}); the slots are not part of
+ * In the production descriptors since V0073 (phase 3-2,
+ * {@code MetamodelConfiguration.STEP_3_KINDS}); the slots are not part of
  * the GraphQL schema.
  */
 @ConfigKind(value = "DataForm", legacyParent = "AppConfig", fieldName = "dataForms", collection = true)

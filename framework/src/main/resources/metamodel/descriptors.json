@@ -3439,6 +3439,833 @@
           "javaType": "sciens.cyrodracs.renderer.SpacingSize"
         }
       ]
+    },
+    {
+      "code": "DataForm",
+      "class": "sciens.cyrodracs.appconfig.DataForm",
+      "legacyPlace": {
+        "parent": "AppConfig",
+        "fieldName": "dataForms",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "entity",
+          "typeCode": "DataFormEntityType",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": "entityType",
+          "enumValues": null
+        },
+        {
+          "name": "label",
+          "typeCode": "DataFormLabel",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "title",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["FormTitle"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "content",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["FormContent"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "message",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["FormMessage"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "actions",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["FormActions"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "DataForm",
+          "parent": "AppConfig",
+          "fieldName": "dataForms",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.DataForm"
+        },
+        {
+          "code": "DataFormEntityType",
+          "parent": "DataForm",
+          "fieldName": "entity",
+          "collection": false,
+          "enum": true,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "DataFormLabel",
+          "parent": "DataForm",
+          "fieldName": "label",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "FormTitle",
+      "class": "sciens.cyrodracs.form.FormTitle",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "title",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "FormTitle",
+          "parent": null,
+          "fieldName": "title",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.FormTitle"
+        }
+      ]
+    },
+    {
+      "code": "FormContent",
+      "class": "sciens.cyrodracs.form.FormContent",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "content",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["DataFormElement", "Table", "Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "FormContent",
+          "parent": null,
+          "fieldName": "content",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.FormContent"
+        }
+      ]
+    },
+    {
+      "code": "FormMessage",
+      "class": "sciens.cyrodracs.form.FormMessage",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "message",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "FormMessage",
+          "parent": null,
+          "fieldName": "message",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.FormMessage"
+        }
+      ]
+    },
+    {
+      "code": "FormActions",
+      "class": "sciens.cyrodracs.form.FormActions",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "actions",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "FormActions",
+          "parent": null,
+          "fieldName": "actions",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.FormActions"
+        }
+      ]
+    },
+    {
+      "code": "DataFormElement",
+      "class": "sciens.cyrodracs.form.Input",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "editor",
+          "typeCode": "DataFormElementType",
+          "javaType": "sciens.cyrodracs.appconfig.DataFormElementType",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["INPUT_STRING", "INPUT_NUMBER", "INPUT_EMAIL", "INPUT_PASSWORD", "TEXTAREA", "SELECT", "MULTI_SELECT", "CHECKBOX_GROUP", "RADIO_GROUP", "CHECKBOX", "TOGGLE", "DATE_PICKER", "TIME_PICKER", "DATE_TIME_PICKER", "DATE_RANGE_PICKER", "SLIDER", "RATING", "DATE_PICKER__YEAR_MONTH", "YEAR_PICKER", "ENTITY_SELECT", "GRID", "ALERT", "BADGE", "CHIP", "CARD", "STATUS_DOT"]
+        },
+        {
+          "name": "binding",
+          "typeCode": "DataBinding",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "mandatory",
+          "typeCode": "Mandatory",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "editable",
+          "typeCode": "Editable",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "entityProviderRef",
+          "typeCode": "EntityProviderRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "entityRendererRef",
+          "typeCode": "EntityRendererRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "reloadOnChangeOf",
+          "typeCode": "ReloadOnChangeOf",
+          "javaType": "java.lang.String",
+          "multiValued": true,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "tone",
+          "typeCode": "DisplayTone",
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NEUTRAL", "PRIMARY", "SUCCESS", "WARNING", "ERROR"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "validityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["ValidityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "editabilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["EditabilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "DataFormElement",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.Input"
+        },
+        {
+          "code": "DataFormElementType",
+          "parent": "DataFormElement",
+          "fieldName": "editor",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DataFormElementType"
+        },
+        {
+          "code": "DataBinding",
+          "parent": "DataFormElement",
+          "fieldName": "binding",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "Mandatory",
+          "parent": "DataFormElement",
+          "fieldName": "mandatory",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "Editable",
+          "parent": "DataFormElement",
+          "fieldName": "editable",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "EntityProviderRef",
+          "parent": "DataFormElement",
+          "fieldName": "entityProviderRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EntityRendererRef",
+          "parent": "DataFormElement",
+          "fieldName": "entityRendererRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ReloadOnChangeOf",
+          "parent": "DataFormElement",
+          "fieldName": "reloadOnChangeOf",
+          "collection": true,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "DisplayTone",
+          "parent": "DataFormElement",
+          "fieldName": "tone",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone"
+        }
+      ]
+    },
+    {
+      "code": "Table",
+      "class": "sciens.cyrodracs.form.Table",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "entityProviderRef",
+          "typeCode": "TableEntityProviderRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "editable",
+          "typeCode": "TableEditable",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "reloadOnChangeOf",
+          "typeCode": "TableReloadOnChangeOf",
+          "javaType": "java.lang.String",
+          "multiValued": true,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "dataFormRef",
+          "typeCode": "GridDataFormRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "allowAdd",
+          "typeCode": "GridAllowAdd",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "true",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "parentReference",
+          "typeCode": "ParentReference",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "tableColumns",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["TableColumn"],
+          "typeCode": "GridTableColumn",
+          "propertyPrefix": "GridTableColumn"
+        },
+        {
+          "name": "contextBindings",
+          "multiple": true,
+          "ordered": false,
+          "allowedKinds": ["ContextBinding"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Table",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.Table"
+        },
+        {
+          "code": "TableEntityProviderRef",
+          "parent": "Table",
+          "fieldName": "entityProviderRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "TableEditable",
+          "parent": "Table",
+          "fieldName": "editable",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "TableReloadOnChangeOf",
+          "parent": "Table",
+          "fieldName": "reloadOnChangeOf",
+          "collection": true,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "GridDataFormRef",
+          "parent": "Table",
+          "fieldName": "dataFormRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "GridAllowAdd",
+          "parent": "Table",
+          "fieldName": "allowAdd",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "ParentReference",
+          "parent": "Table",
+          "fieldName": "parentReference",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "GridTableColumn",
+          "parent": "Table",
+          "fieldName": "tableColumns",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.TableColumn"
+        },
+        {
+          "code": "GridTableColumnKey",
+          "parent": "GridTableColumn",
+          "fieldName": "key",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "GridTableColumnHeader",
+          "parent": "GridTableColumn",
+          "fieldName": "header",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "GridTableColumnRendererRef",
+          "parent": "GridTableColumn",
+          "fieldName": "entityRendererRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "GridTableColumnRestrictByVisibleRows",
+          "parent": "GridTableColumn",
+          "fieldName": "restrictByVisibleRows",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        }
+      ]
+    },
+    {
+      "code": "ValidityRule",
+      "class": "sciens.cyrodracs.appconfig.ValidityRule",
+      "legacyPlace": {
+        "parent": "DataFormElement",
+        "fieldName": "validityRule",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "expressionRef",
+          "typeCode": "ValidityExpressionRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "ValidityRule",
+          "parent": "DataFormElement",
+          "fieldName": "validityRule",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.ValidityRule"
+        },
+        {
+          "code": "ValidityExpressionRef",
+          "parent": "ValidityRule",
+          "fieldName": "expressionRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "EditabilityRule",
+      "class": "sciens.cyrodracs.appconfig.EditabilityRule",
+      "legacyPlace": {
+        "parent": "DataFormElement",
+        "fieldName": "editabilityRule",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "expressionRef",
+          "typeCode": "EditabilityExpressionRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "EditabilityRule",
+          "parent": "DataFormElement",
+          "fieldName": "editabilityRule",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.EditabilityRule"
+        },
+        {
+          "code": "EditabilityExpressionRef",
+          "parent": "EditabilityRule",
+          "fieldName": "expressionRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "ContextBinding",
+      "class": "sciens.cyrodracs.appconfig.ContextBinding",
+      "legacyPlace": {
+        "parent": "DataFormElement",
+        "fieldName": "contextBindings",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "target",
+          "typeCode": "ContextBindingTarget",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "source",
+          "typeCode": "ContextBindingSource",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "ContextBinding",
+          "parent": "DataFormElement",
+          "fieldName": "contextBindings",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.ContextBinding"
+        },
+        {
+          "code": "ContextBindingTarget",
+          "parent": "ContextBinding",
+          "fieldName": "target",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ContextBindingSource",
+          "parent": "ContextBinding",
+          "fieldName": "source",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "TableColumn",
+      "class": "sciens.cyrodracs.appconfig.TableColumn",
+      "legacyPlace": {
+        "parent": "ViewNode",
+        "fieldName": "tableColumns",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "key",
+          "typeCode": "TableColumnKey",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "header",
+          "typeCode": "TableColumnHeader",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "entityRendererRef",
+          "typeCode": "TableColumnRendererRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "restrictByVisibleRows",
+          "typeCode": "TableColumnRestrictByVisibleRows",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "true",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "TableColumn",
+          "parent": "ViewNode",
+          "fieldName": "tableColumns",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.TableColumn"
+        },
+        {
+          "code": "TableColumnKey",
+          "parent": "TableColumn",
+          "fieldName": "key",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "TableColumnHeader",
+          "parent": "TableColumn",
+          "fieldName": "header",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "TableColumnRendererRef",
+          "parent": "TableColumn",
+          "fieldName": "entityRendererRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "TableColumnRestrictByVisibleRows",
+          "parent": "TableColumn",
+          "fieldName": "restrictByVisibleRows",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        }
+      ]
     }
   ]
 }

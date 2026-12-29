@@ -31,8 +31,9 @@ import java.util.List;
  * The form loader ({@link FormLoader}) turns an Input into the derived
  * {@code DataFormElement} the services read.
  *
- * <p>Test-only until V0073 ({@code MetamodelConfiguration.STEP_3_KINDS}):
- * production reads forms with the old builder into {@code DataFormElement}.
+ * <p>A production kind since V0073 (phase 3-2,
+ * {@code MetamodelConfiguration.STEP_3_KINDS}), which moved every stored
+ * element into its form's content slot.
  */
 @ConfigKind(value = "DataFormElement", fieldName = "children", collection = true)
 public class Input implements IFormPiece {

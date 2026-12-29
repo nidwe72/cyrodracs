@@ -29,7 +29,9 @@ import java.util.List;
  * (P119 B). The form loader ({@link FormLoader}) turns a Table into the
  * derived {@code DataFormElement} of type {@code GRID}.
  *
- * <p>Test-only until V0073 ({@code MetamodelConfiguration.STEP_3_KINDS}).
+ * <p>A production kind since V0073 (phase 3-2,
+ * {@code MetamodelConfiguration.STEP_3_KINDS}), which turned every stored
+ * GRID element into a Table.
  */
 @ConfigKind(value = "Table", fieldName = "children", collection = true)
 public class Table implements IFormPiece {

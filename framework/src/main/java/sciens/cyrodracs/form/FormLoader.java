@@ -54,7 +54,7 @@ import java.util.Set;
  * </ul>
  *
  * <p>The loader reads with {@link MetamodelConfiguration#formRegistry}: the
- * form kinds are not in the production descriptors before V0073.
+ * form kinds are in the production descriptors since V0073 (phase 3-2).
  */
 public final class FormLoader {
 

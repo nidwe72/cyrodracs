@@ -114,45 +114,23 @@ public class AppConfigTypeSeeder {
         AppConfigTypeEntity appConfigType = ensureType("AppConfig", null, null, false, false,
                 "sciens.cyrodracs.appconfig.AppConfig");
 
-        AppConfigTypeEntity dataFormType = ensureType("DataForm", appConfigType, "dataForms", true, false,
-                "sciens.cyrodracs.appconfig.DataForm");
+        // The Form and its slots: annotated kinds since phase 3-2 (renderables.md
+        // RN15.2, V0073), rows from the descriptors (metamodel.md MM7)
+        seedKindTypes("DataForm");
+        seedKindTypes("FormTitle");
+        seedKindTypes("FormContent");
+        seedKindTypes("FormMessage");
+        seedKindTypes("FormActions");
 
-        AppConfigTypeEntity dataFormElementType = ensureType("DataFormElement", dataFormType, "elements", true, false,
-                "sciens.cyrodracs.appconfig.DataFormElement");
+        // The Input (code DataFormElement, a piece of the content slot) with its
+        // properties (DataFormElementType, DataBinding, Mandatory, Editable, the
+        // provider and renderer refs, ReloadOnChangeOf, DisplayTone; V0016, V0068)
+        seedKindTypes("DataFormElement");
 
-        ensureType("DataFormElementType", dataFormElementType, "type", false, true,
-                "sciens.cyrodracs.appconfig.DataFormElementType");
-
-        ensureType("DataBinding", dataFormElementType, "dataBinding", false, false,
-                "java.lang.String");
-
-        // Display elements (ALERT, BADGE, ...): the colour role (widgetLibrary.md
-        // WG8.1, phase WB6); type also in migration V0068
-        ensureType("DisplayTone", dataFormElementType, "tone", false, true,
-                "sciens.cyrodracs.appconfig.DisplayTone");
-
-        // GRID: the form a row opens in, and whether "+" is shown (G9c)
-        ensureType("GridDataFormRef", dataFormElementType, "dataFormRef", false, false,
-                "java.lang.String");
-        ensureType("GridAllowAdd", dataFormElementType, "allowAdd", false, false,
-                "java.lang.Boolean");
-
-        // GRID: the row entity's reference to the edited record (G9)
-        ensureType("ParentReference", dataFormElementType, "parentReference", false, false,
-                "java.lang.String");
-
-        ensureType("EntityProviderRef", dataFormElementType, "entityProviderRef", false, false,
-                "java.lang.String");
-
-        ensureType("EntityRendererRef", dataFormElementType, "entityRendererRef", false, false,
-                "java.lang.String");
-
-        // The form's title for people (G9c): "+" tooltips, breadcrumbs
-        ensureType("DataFormLabel", dataFormType, "label", false, false,
-                "java.lang.String");
-
-        ensureType("DataFormEntityType", dataFormType, "entity", false, true,
-                "java.lang.String"); // entity type name, checked by EntityTypeRegistry (S2c, V0067)
+        // The Table (a GRID element before V0073) with GridDataFormRef,
+        // GridAllowAdd (G9c), ParentReference (G9) and the columns
+        // GridTableColumn (reuses TableColumn, CF3.4.5)
+        seedKindTypes("Table");
 
         // EntityProvider types
         AppConfigTypeEntity entityProviderType = ensureType("EntityProvider", appConfigType, "entityProviders", true, false,
@@ -219,81 +197,24 @@ public class AppConfigTypeSeeder {
         ensureType("ViewNodeChildren", viewNodeType, "children", true, false,
                 "sciens.cyrodracs.appconfig.ViewNode");
 
-        // TableColumn types
-        AppConfigTypeEntity tableColumnType = ensureType("TableColumn", viewNodeType, "tableColumns", true, false,
-                "sciens.cyrodracs.appconfig.TableColumn");
+        // TableColumn (list page columns): an annotated kind since phase 3-2, its
+        // legacy place under ViewNode, rows from the descriptors (CF3.4.5: the
+        // restrictByVisibleRows flag)
+        seedKindTypes("TableColumn");
 
-        ensureType("TableColumnKey", tableColumnType, "key", false, false,
-                "java.lang.String");
-
-        ensureType("TableColumnHeader", tableColumnType, "header", false, false,
-                "java.lang.String");
-
-        ensureType("TableColumnRendererRef", tableColumnType, "entityRendererRef", false, false,
-                "java.lang.String");
-
-        // CF3.4.5 — opt-out flag for restrict-by-visible-rows behaviour on
-        // ENUM dropdowns and ENTITY_REF pickers. Default true at tree-build
-        // time; admin can set false explicitly via the admin editor checkbox.
-        ensureType("TableColumnRestrictByVisibleRows", tableColumnType, "restrictByVisibleRows", false, false,
-                "java.lang.Boolean");
-
-        // GRID TableColumns on DataFormElement (reuses TableColumn model)
-        AppConfigTypeEntity gridTableColumnType = ensureType("GridTableColumn", dataFormElementType, "tableColumns", true, false,
-                "sciens.cyrodracs.appconfig.TableColumn");
-
-        ensureType("GridTableColumnKey", gridTableColumnType, "key", false, false,
-                "java.lang.String");
-
-        ensureType("GridTableColumnHeader", gridTableColumnType, "header", false, false,
-                "java.lang.String");
-
-        ensureType("GridTableColumnRendererRef", gridTableColumnType, "entityRendererRef", false, false,
-                "java.lang.String");
-
-        // CF3.4.5 — same flag for GridTableColumn (parent: GridTableColumn).
-        ensureType("GridTableColumnRestrictByVisibleRows", gridTableColumnType, "restrictByVisibleRows", false, false,
-                "java.lang.Boolean");
-
-        // ContextBinding on a GRID element: pre-fills a field of a new row
-        // (G9.6; moved here from the former add action in G9c2, migration V0006)
-        AppConfigTypeEntity contextBindingType = ensureType("ContextBinding", dataFormElementType, "contextBindings", true, false,
-                "sciens.cyrodracs.appconfig.ContextBinding");
-
-        ensureType("ContextBindingTarget", contextBindingType, "target", false, false,
-                "java.lang.String");
-
-        ensureType("ContextBindingSource", contextBindingType, "source", false, false,
-                "java.lang.String");
-
-        // ReloadOnChangeOf on DataFormElement (collection of sibling element codes)
-        ensureType("ReloadOnChangeOf", dataFormElementType, "reloadOnChangeOf", true, false,
-                "java.lang.String");
-
-        // Mandatory on DataFormElement
-        ensureType("Mandatory", dataFormElementType, "mandatory", false, false,
-                "java.lang.Boolean");
+        // ContextBinding on a GRID element (G9.6; V0006): an annotated kind since
+        // phase 3-2 with its legacy place under DataFormElement
+        seedKindTypes("ContextBinding");
 
         // VisibilityRule on DataFormElement: an annotated kind since phase 1a-0
         // (renderables.md RN3.1; legacy place P69 A), its rows from the descriptors
         seedKindTypes("VisibilityRule");
 
-        // Editability (F1): a stored value per element, or a rule. The seeder
-        // only makes sure the types exist; Editable rows are data and come from
-        // migration scripts (V0001, framework phase A1).
-        ensureType("Editable", dataFormElementType, "editable", false, false,
-                "java.lang.Boolean");
-        AppConfigTypeEntity editabilityRuleType = ensureType("EditabilityRule", dataFormElementType,
-                "editabilityRule", false, false, "sciens.cyrodracs.appconfig.EditabilityRule");
-        ensureType("EditabilityExpressionRef", editabilityRuleType, "expressionRef", false, false,
-                "java.lang.String");
-
-        // Validity (FC1, validity.md VR1): one rule per element, a
-        // BOOLEAN_VALUE expression; types also in migration V0016
-        AppConfigTypeEntity validityRuleType = ensureType("ValidityRule", dataFormElementType,
-                "validityRule", false, false, "sciens.cyrodracs.appconfig.ValidityRule");
-        ensureType("ValidityExpressionRef", validityRuleType, "expressionRef", false, false,
-                "java.lang.String");
+        // Editability (F1) and validity (FC1, validity.md VR1): rules of the
+        // Input, annotated kinds since phase 3-2 with their legacy places under
+        // DataFormElement (V0016); Editable rows are data (V0001, phase A1)
+        seedKindTypes("EditabilityRule");
+        seedKindTypes("ValidityRule");
 
         // FilterNode.expressionRef
         ensureType("FilterExpressionRef", filterNodeType, "expressionRef", false, false,

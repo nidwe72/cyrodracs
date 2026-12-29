@@ -36,8 +36,11 @@ class RendererKindsTest {
         assertEquals(List.of("EntityRenderer", "SortField", "Text", "Field", "Literal", "Range", "OptionalGroup",
                 "VisibilityRule", "Badge", "Chip", "StatusDot", "Box", "HBoxLayout", "VBoxLayout", "LayoutHints",
                 "Stretch", "Spacing", "Ref", "Each", "EachEmpty", "Injectable", "Group", "GroupTitle", "GroupContent",
-                "Alert", "AlertTitle", "AlertContent", "GridLayout", "Separator", "Icon", "Image", "FormLayout"),
-                production.kinds().stream().map(KindDescriptor::code).toList(), "the pilot, 1a and the 24 kinds (RN15.6)");
+                "Alert", "AlertTitle", "AlertContent", "GridLayout", "Separator", "Icon", "Image", "FormLayout",
+                "DataForm", "FormTitle", "FormContent", "FormMessage", "FormActions", "DataFormElement", "Table",
+                "ValidityRule", "EditabilityRule", "ContextBinding", "TableColumn"),
+                production.kinds().stream().map(KindDescriptor::code).toList(),
+                "the pilot, 1a, the 24 kinds (RN15.6, phase 3-0) and the form kinds (phase 3-2)");
         assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().ordered());
         assertTrue(production.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().ordered());
         assertFalse(production.kind("EntityRenderer").orElseThrow().relation("sortFields").orElseThrow().ordered(),

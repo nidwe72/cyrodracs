@@ -99,22 +99,8 @@ public class AppConfigMutationController {
         String type = (String) input.get("type");
         boolean editable = Boolean.TRUE.equals(input.get("editable"));
 
-        return change(() -> {
-            mutationService.addNode(new AddNodeRequest(parentFormId, "DataFormElement", code, null));
-            var parent = objectRepo.findById(parentFormId).orElseThrow();
-            var element = objectRepo.findByParentObject(parent).stream()
-                    .filter(e -> e.getType() != null && "DataFormElement".equals(e.getType().getCode())
-                            && code.equals(e.getCode()))
-                    .reduce((first, second) -> second).orElse(null);
-            if (element == null) return;
-            if (type != null) {
-                mutationService.addNode(new AddNodeRequest(element.getId(), "DataFormElementType", code + "_type", type));
-            }
-            if (editable) {
-                mutationService.setChildValues(element.getId(), null,
-                        List.of(new ChildValue("Editable", "true", null)));
-            }
-        });
+        // into the form's content slot, a GRID as a Table (renderables.md RN15.8, P106 A)
+        return change(() -> mutationService.addFormElement(parentFormId, code, type, editable));
     }
 
     @MutationMapping

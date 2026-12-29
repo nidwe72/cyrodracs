@@ -107,15 +107,10 @@ public class MetamodelConfiguration {
      * {@code DataFormElement}) and {@link Table}; since phase 3-1 also the
      * old classes of their children {@link ValidityRule},
      * {@link EditabilityRule}, {@link ContextBinding} and {@link TableColumn}
-     * (old codes, old places). <b>Not in the production descriptors</b> until
-     * V0073 converts the forms (P112 A): the type rows are still the flat
-     * ones, so the descriptors, {@code descriptors.json}, the type-row check
-     * and the schema leave them out. Since phase 3-1 the form loader
-     * ({@code sciens.cyrodracs.form.FormLoader}) reads every form with them
-     * ({@link #formRegistry}), in both shapes (renderables.md RN15.7). V0072
-     * wrote the type rows of the new codes already (the slots, {@code Table}
-     * and its three new properties); the kept codes move to their new place
-     * with V0073. Tests use {@link #withStep3Kinds()}.
+     * (old codes, old places). In {@link #FRAMEWORK_KINDS} since phase 3-2,
+     * together with the V script that moves their type rows and converts the
+     * stored forms to trees (V0073, P112 A); V0072 wrote the type rows of the
+     * new codes (the slots, {@code Table} and its three new properties).
      */
     public static final List<Class<?>> STEP_3_KINDS = List.of(DataForm.class, FormTitle.class, FormContent.class,
             FormMessage.class, FormActions.class, Input.class, Table.class,
@@ -124,7 +119,8 @@ public class MetamodelConfiguration {
     /**
      * The configured kinds, listed by hand until scanning (MM11): the pilot
      * (MM9), since phase 1a-0 {@link #RENDERER_KINDS}, since phase 3-0
-     * {@link #STEP_1B_KINDS} and {@link #STEP_2_KINDS} (renderables.md RN15.6).
+     * {@link #STEP_1B_KINDS} and {@link #STEP_2_KINDS}, since phase 3-2
+     * {@link #STEP_3_KINDS} (renderables.md RN15.6).
      */
     public static final List<Class<?>> FRAMEWORK_KINDS = frameworkKinds();
 
@@ -133,6 +129,7 @@ public class MetamodelConfiguration {
         kinds.addAll(RENDERER_KINDS);
         kinds.addAll(STEP_1B_KINDS);
         kinds.addAll(STEP_2_KINDS);
+        kinds.addAll(STEP_3_KINDS);
         return List.copyOf(kinds);
     }
 
@@ -190,20 +187,20 @@ public class MetamodelConfiguration {
     }
 
     /**
-     * The production kinds plus {@link #STEP_3_KINDS}: for tests of the form
-     * kinds, never for the application's registry.
+     * The production registry: the form kinds joined production in phase 3-2
+     * (V0073). Kept for the tests written for step 3.
      */
     public static MetamodelRegistry withStep3Kinds() {
-        List<Class<?>> kinds = new ArrayList<>(FRAMEWORK_KINDS);
-        kinds.addAll(STEP_3_KINDS);
-        return MetamodelRegistry.of(kinds);
+        return frameworkRegistry();
     }
 
     /**
      * The registry the form loader reads forms with (renderables.md RN15.7,
-     * phase 3-1): the given one when it describes forms already (from V0073
-     * on), else its kinds plus {@link #STEP_3_KINDS}. Never used for the
-     * descriptors, the type rows or the schema.
+     * phase 3-1): the given one when it describes forms (the production
+     * registry since phase 3-2, V0073), else its kinds plus
+     * {@link #STEP_3_KINDS} (a registry an application or a test builds
+     * without them). Never used for the descriptors, the type rows or the
+     * schema.
      */
     public static MetamodelRegistry formRegistry(MetamodelRegistry production) {
         if (production.kindOf(DataForm.class).isPresent()) return production;

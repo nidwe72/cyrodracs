@@ -34,7 +34,10 @@ class WriteByDescriptorTest {
         assertFalse(registry.allowsChild("EntityRenderer", "SortField"), "the kind's own code is not the relation's");
         assertFalse(registry.allowsChild("Field", "Literal"), "a leaf has no children");
         assertFalse(registry.allowsChild("OptionalGroup", "EntityRenderer"));
-        assertFalse(registry.allowsChild("DataForm", "DataFormElement"), "not described: the type rows decide");
+        assertFalse(registry.allowsChild("DataForm", "DataFormElement"), "an Input belongs into the content slot (V0073)");
+        assertTrue(registry.allowsChild("FormContent", "DataFormElement"));
+        assertTrue(registry.allowsChild("FormContent", "Table"));
+        assertTrue(registry.allowsChild("DataForm", "FormContent"));
     }
 
     @Test
@@ -67,7 +70,7 @@ class WriteByDescriptorTest {
         assertEquals(format.defaultValue() != null, AppConfigMutationService.holdsDefault(format,
                 new ChildValue("FieldFormat", format.defaultValue(), format.defaultValue())));
         assertTrue(registry.property("EntityRenderer", "EntityRendererSearchField").orElseThrow().multiValued());
-        assertTrue(registry.property("DataForm", "DataFormEntityType").isEmpty());
+        assertTrue(registry.property("ViewNode", "ViewNodeLabel").isEmpty(), "an old type: no descriptor");
     }
 
     @Test

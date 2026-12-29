@@ -364,4 +364,23 @@ class FormLoadingTest {
         assertFalse(oldMembers.isAllowAdd());
         assertEquals("contactForm", members.getDataFormRef());
     }
+
+    /** RN15.2 (phase 3-2): in a tree form a table is a Table; an Input with the editor GRID is reported. */
+    @Test
+    void anInputWithTheEditorGridIsReportedInATreeForm() {
+        flatContactForm();
+        convertToTree();
+        row(99, 900L, "DataFormElement", "oldGrid", null, 9);
+        row(100, 99L, "DataFormElementType", "oldGrid_type", "GRID", null);
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        DataForm form = result.config().getDataForms().get("contactForm");
+        List<ConfigIssue> checks = FormChecks.check(form);
+        assertEquals(List.of("GRID_ON_INPUT"), checks.stream().map(ConfigIssue::code).toList());
+        assertEquals(100L, checks.get(0).nodeId());
+        assertTrue(checks.get(0).message().contains("Input 'oldGrid'"), checks.get(0).message());
+        // a flat form reads a GRID element as a Table: nothing to report
+        rows.clear();
+        flatContactForm();
+        assertEquals(List.of(), FormChecks.check(builder.build().config().getDataForms().get("contactForm")));
+    }
 }
