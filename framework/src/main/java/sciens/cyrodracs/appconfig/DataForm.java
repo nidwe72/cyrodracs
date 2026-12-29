@@ -8,6 +8,9 @@ import sciens.cyrodracs.graphql.GraphQLInternal;
 import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.metamodel.ConfigProperty;
+import sciens.cyrodracs.metamodel.ConfigTreeJson;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
+import sciens.cyrodracs.metamodel.MetamodelRegistry;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -104,4 +107,37 @@ public class DataForm implements Coded {
 
     public Map<String, DataFormElement> getElements() { return elements; }
     public void setElements(Map<String, DataFormElement> elements) { this.elements = elements; }
+
+    /** The registry of the form kinds, read once (the form kinds are framework kinds). */
+    private static final class Kinds {
+        static final MetamodelRegistry REGISTRY = MetamodelConfiguration.frameworkRegistry();
+    }
+
+    /**
+     * The form as one JSON tree (GraphQL {@code dataForms.tree},
+     * renderables.md RN15.9, P93 A; phase 3-3): the Form, its slots and the
+     * pieces of the content slot in the shape of the descriptors, with node
+     * ids and the version {@code "v": 1} ({@link ConfigTreeJson}). A row form
+     * is named by its code ({@code dataFormRef}), never inlined. An Input
+     * also carries what the checker computes and the derived list carries
+     * today: {@code options} (the enum options, left out when empty) and
+     * {@code bindingProblem} (a broken binding, left out when none). A flat
+     * form gives the content slot it is read with (no {@code id}).
+     */
+    public Map<String, Object> getTree() {
+        Map<String, Object> tree = ConfigTreeJson.of(Kinds.REGISTRY, this);
+        if (tree.get("content") instanceof Map<?, ?> content && content.get("children") instanceof List<?> children) {
+            for (Object child : children) {
+                if (!(child instanceof Map<?, ?> raw) || !"DataFormElement".equals(raw.get("kind"))) continue;
+                @SuppressWarnings("unchecked") Map<String, Object> node = (Map<String, Object>) raw;
+                DataFormElement element = elements.get(String.valueOf(node.get("code")));
+                if (element == null || !java.util.Objects.equals(element.getId(), node.get("id"))) continue;
+                if (element.getOptions() != null && !element.getOptions().isEmpty()) {
+                    node.put("options", List.copyOf(element.getOptions()));
+                }
+                if (element.getBindingProblem() != null) node.put("bindingProblem", element.getBindingProblem());
+            }
+        }
+        return tree;
+    }
 }

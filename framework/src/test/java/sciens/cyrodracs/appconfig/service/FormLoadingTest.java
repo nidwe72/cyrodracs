@@ -286,6 +286,107 @@ class FormLoadingTest {
         assertEquals(List.of(), FormChecks.check(form));
     }
 
+    /**
+     * {@code dataForms.tree} (RN15.9, phase 3-3): the form as one JSON tree in
+     * the shape of the descriptors, with node ids and {@code "v": 1}; a row
+     * form by its code; the checker's options and binding problem on an
+     * Input. A flat form gives the same tree apart from the content slot's
+     * id (it is not stored).
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void theFormTravelsAsOneJsonTree() {
+        flatContactForm();
+        Map<String, Object> flat = builder.build().config().getDataForms().get("contactForm").getTree();
+        convertToTree();
+        DataForm form = builder.build().config().getDataForms().get("contactForm");
+        form.getElements().get("kind").setOptions(List.of("PERSON", "ORGANISATION"));
+        form.getElements().get("email").setBindingProblem("no binding");
+        Map<String, Object> tree = form.getTree();
+
+        assertEquals(1, tree.get("v"));
+        assertEquals("DataForm", tree.get("kind"));
+        assertEquals(2L, tree.get("id"));
+        assertEquals("contactForm", tree.get("code"));
+        assertEquals("CONTACT", tree.get("entity"));
+        assertEquals("Contact", tree.get("label"));
+        assertEquals(Map.of("entity", 3L, "label", 4L), tree.get("ids"));
+        assertFalse(tree.containsKey("title"), "the title slot is empty (P104 A)");
+        Map<String, Object> content = (Map<String, Object>) tree.get("content");
+        assertEquals("FormContent", content.get("kind"));
+        assertEquals(900L, content.get("id"));
+        assertEquals("contactForm_content", content.get("code"));
+        assertFalse(content.containsKey("layout"), "the default FormLayout is not stored");
+        List<Map<String, Object>> children = (List<Map<String, Object>>) content.get("children");
+        assertEquals(List.of("kind", "nationality", "note", "addresses", "members", "email"),
+                children.stream().map(c -> c.get("code")).toList());
+        assertEquals(List.of("DataFormElement", "DataFormElement", "DataFormElement", "Table", "Table", "DataFormElement"),
+                children.stream().map(c -> c.get("kind")).toList());
+
+        Map<String, Object> kind = children.get(0);
+        assertEquals(10L, kind.get("id"));
+        assertEquals("RADIO_GROUP", kind.get("editor"));
+        assertEquals("kind", kind.get("binding"));
+        assertEquals(true, kind.get("mandatory"));
+        assertEquals(true, kind.get("editable"));
+        assertEquals(Map.of("editor", 11L, "binding", 12L, "mandatory", 13L, "editable", 14L), kind.get("ids"));
+        assertEquals(Map.of("kind", "VisibilityRule", "id", 15L, "code", "kind_visibility",
+                "expressionRef", "isPerson", "negate", false, "ids", Map.of("expressionRef", 16L)),
+                kind.get("visibilityRule"));
+        assertEquals("kindValid", ((Map<String, Object>) kind.get("validityRule")).get("expressionRef"));
+        assertEquals(List.of("PERSON", "ORGANISATION"), kind.get("options"));
+        assertFalse(kind.containsKey("bindingProblem"));
+
+        Map<String, Object> nationality = children.get(1);
+        assertEquals(List.of("kind", "addresses"), nationality.get("reloadOnChangeOf"));
+        assertEquals(false, nationality.get("mandatory"), "no row: the default");
+        assertFalse(((Map<String, Object>) nationality.get("ids")).containsKey("mandatory"), "not stored");
+        assertEquals("canEdit", ((Map<String, Object>) nationality.get("editabilityRule")).get("expressionRef"));
+        assertFalse(nationality.containsKey("options"), "no options: left out");
+        assertEquals("WARNING", children.get(2).get("tone"));
+
+        Map<String, Object> addresses = children.get(3);
+        assertEquals(40L, addresses.get("id"));
+        assertFalse(addresses.containsKey("editor"), "a Table has no editor (no GRID)");
+        assertEquals("allAddresses", addresses.get("entityProviderRef"));
+        assertEquals(true, addresses.get("editable"));
+        assertEquals("addressForm", addresses.get("dataFormRef"));
+        assertEquals(true, addresses.get("allowAdd"), "no row: the default");
+        assertEquals("contact", addresses.get("parentReference"));
+        assertEquals(List.of("kind"), addresses.get("reloadOnChangeOf"));
+        assertEquals(Map.of("entityProviderRef", 45L, "editable", 42L, "dataFormRef", 43L, "parentReference", 44L),
+                addresses.get("ids"));
+        List<Map<String, Object>> columns = (List<Map<String, Object>>) addresses.get("tableColumns");
+        assertEquals(List.of("col_street", "col_country", "col_city"), columns.stream().map(c -> c.get("code")).toList());
+        assertEquals("TableColumn", columns.get(0).get("kind"));
+        assertEquals("street", columns.get(0).get("key"));
+        assertEquals("Street", columns.get(0).get("header"));
+        assertEquals("countryCaption", columns.get(1).get("entityRendererRef"));
+        assertEquals(false, columns.get(1).get("restrictByVisibleRows"));
+
+        Map<String, Object> members = children.get(4);
+        assertEquals("contactForm", members.get("dataFormRef"), "a row form is named, never inlined");
+        assertEquals(false, members.get("allowAdd"));
+        assertEquals(List.of("col_name"), ((List<Map<String, Object>>) members.get("tableColumns")).stream()
+                .map(c -> c.get("code")).toList());
+        assertEquals("no binding", children.get(5).get("bindingProblem"));
+
+        // the flat shape gives the same tree, without the slot's id and without the checker's values set above
+        Map<String, Object> flatContent = new LinkedHashMap<>((Map<String, Object>) flat.get("content"));
+        assertNull(flatContent.remove("id"));
+        Map<String, Object> treeContent = new LinkedHashMap<>(content);
+        treeContent.remove("id");
+        List<Map<String, Object>> plain = new ArrayList<>();
+        for (Map<String, Object> c : children) {
+            Map<String, Object> copy = new LinkedHashMap<>(c);
+            copy.remove("options");
+            copy.remove("bindingProblem");
+            plain.add(copy);
+        }
+        treeContent.put("children", plain);
+        assertEquals(treeContent, flatContent);
+    }
+
     @Test
     void aFlatFormKeepsTheOldLeniencyAsWarnings() {
         flatContactForm();
