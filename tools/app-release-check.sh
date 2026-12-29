@@ -35,6 +35,9 @@
 #   F4 build: the app's working tree on the tag through file:// with its
 #      committed lock (--enforce-lockfile), own pub cache, offline: pub get,
 #      analyze, test; package versions equal the tag's lock
+#   F4b only when F4 fails, the library's committed HEAD differs from the tag
+#      and not --strict: the same build on that HEAD (path override); green
+#      there is a note "uses unreleased library code" (P142 A), else a failure
 #   F5 library lib/, pubspec.yaml, pubspec.lock ahead of the tag: a note,
 #      red with --strict
 # Backend (the app's Maven project on the framework jar):
@@ -302,6 +305,24 @@ else
       key_done "frontend-$NF" "$fkey"
     else
       bad "frontend: package versions of the build differ from the lock of $REF ($lcmp)"
+    fi
+  elif [ $STRICT = 0 ] && [ $REF_OK = 1 ] \
+       && ! git -C "$LIB" diff --quiet "$REF" HEAD -- lib pubspec.yaml pubspec.lock; then
+    # F4b (P142 A): the app may use library code committed after the tag.
+    # Build it again on the library's committed HEAD (a path override, no
+    # lock enforced): green there means "ahead of the released library", a
+    # note until the next release; red with --strict, where F4b never runs.
+    libsha="$(git -C "$LIB" rev-parse --short HEAD)"
+    rm -rf "$REL/head-lib" && mkdir -p "$REL/head-lib"
+    echo "--- F4b: $NF on the library's committed HEAD $libsha (path override)" >> "$RLOG"
+    git -C "$LIB" archive HEAD | tar -x -C "$REL/head-lib"
+    printf 'dependency_overrides:\n  cyrodracs_frontend:\n    path: %s\n' "$REL/head-lib" > "$REL/app/pubspec_overrides.yaml"
+    if (cd "$REL/app" && export PUB_CACHE="$REL/pub-cache" \
+         && "$FLUTTER" pub get --offline && "$FLUTTER" analyze \
+         && "$FLUTTER" test --reporter expanded) >> "$RLOG" 2>&1; then
+      ahead "frontend release build: $NF $appsha does not build on cyrodracs_frontend $REF but builds on the library's committed HEAD $libsha: it uses unreleased library code (see $RLOG)"
+    else
+      bad "frontend release build: $NF $appsha does not build on cyrodracs_frontend $REF nor on the library's committed HEAD $libsha (see $RLOG)"
     fi
   else
     bad "frontend release build: $NF $appsha does not build on cyrodracs_frontend $REF (see $RLOG)"
