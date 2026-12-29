@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
  * elements (TONE_WITHOUT_DISPLAY), type rows of annotated kinds that differ
  * from their descriptors (TYPE_ROW_MISMATCH, metamodel.md MM7), the
  * renderer trees ({@link RendererChecks}: GROUP_WITHOUT_VALUE, INVALID_PATTERN,
- * UNKNOWN_FORMAT, VISIBILITY_*, REF_*) and the path form of a visibility rule on a
+ * UNKNOWN_FORMAT, VISIBILITY_*, REF_*, NOT_DRAWN_YET) and the path form of a visibility rule on a
  * form element (VISIBILITY_PATH_ON_FORM, renderables.md RN3.4, P7 A).
  */
 @Service
@@ -258,6 +258,8 @@ public class ConfigIntegrityChecker {
         // renderer trees (renderables.md RN2.3, RN2.7, RN3; since phase 1a-0)
         for (EntityRenderer renderer : config.getEntityRenderers().values()) {
             issues.addAll(RendererChecks.check(renderer));
+            // kinds stored and checked but not drawn yet by the places (renderables.md RN15.3; since 3-0)
+            issues.addAll(RendererChecks.notDrawnYet(renderer));
         }
         // Refs over all renderers: targets, types, cycles (renderables.md RN2.4, RN12; since phase 1b-3)
         issues.addAll(RendererChecks.checkRefs(config.getEntityRenderers().values(), this::classOf));

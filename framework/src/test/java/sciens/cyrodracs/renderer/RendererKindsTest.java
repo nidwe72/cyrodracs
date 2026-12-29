@@ -28,13 +28,16 @@ class RendererKindsTest {
     private final ConfigTreeLoader loader = new ConfigTreeLoader(registry, MemoryRows.VALUE_SETS);
     private final MemoryRows rows = new MemoryRows();
 
-    // ---- production (phase 1a-0) ----
+    // ---- production (phase 1a-0; since phase 3-0 with the kinds of steps 1b and 2) ----
 
     @Test
     void theProductionRegistryHoldsThePieceKindsAndTheOrderedChildrenRelation() {
         MetamodelRegistry production = MetamodelConfiguration.frameworkRegistry();
         assertEquals(List.of("EntityRenderer", "SortField", "Text", "Field", "Literal", "Range", "OptionalGroup",
-                "VisibilityRule"), production.kinds().stream().map(KindDescriptor::code).toList());
+                "VisibilityRule", "Badge", "Chip", "StatusDot", "Box", "HBoxLayout", "VBoxLayout", "LayoutHints",
+                "Stretch", "Spacing", "Ref", "Each", "EachEmpty", "Injectable", "Group", "GroupTitle", "GroupContent",
+                "Alert", "AlertTitle", "AlertContent", "GridLayout", "Separator", "Icon", "Image", "FormLayout"),
+                production.kinds().stream().map(KindDescriptor::code).toList(), "the pilot, 1a and the 24 kinds (RN15.6)");
         assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().ordered());
         assertTrue(production.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().ordered());
         assertFalse(production.kind("EntityRenderer").orElseThrow().relation("sortFields").orElseThrow().ordered(),
@@ -61,10 +64,13 @@ class RendererKindsTest {
 
     @Test
     void childrenAllowEveryPieceAndGroupsOnlyInlinePieces() {
-        List<String> pieces = List.of("Text", "Field", "Literal", "Range", "OptionalGroup");
+        List<String> inline = List.of("Text", "Field", "Literal", "Range", "OptionalGroup");
+        List<String> pieces = List.of("Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip",
+                "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator",
+                "Icon", "Image");
         assertEquals(pieces, registry.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().allowedKinds());
-        assertEquals(pieces, registry.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().allowedKinds(),
-                "all step-1a kinds are inline (RN2.9)");
+        assertTrue(registry.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().allowedKinds()
+                .containsAll(inline), "all step-1a kinds are inline (RN2.9)");
         assertFalse(registry.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().allowedKinds()
                 .contains("EntityRenderer"), "a renderer is only a root (RN1)");
     }
@@ -92,7 +98,7 @@ class RendererKindsTest {
     void formatOptionsAndDefaults() {
         KindDescriptor field = registry.kind("Field").orElseThrow();
         assertEquals(List.of("path", "format", "pattern", "digits", "currency", "currencyPath", "style", "seconds",
-                "yesWord", "noWord", "checkMark"), field.properties().stream().map(PropertyDescriptor::name).toList());
+                "yesWord", "noWord", "checkMark", "role"), field.properties().stream().map(PropertyDescriptor::name).toList());
         assertTrue(field.property("path").orElseThrow().required());
         assertEquals("asIs", field.property("format").orElseThrow().defaultValue());
         assertEquals("false", field.property("checkMark").orElseThrow().defaultValue());

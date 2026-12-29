@@ -84,19 +84,18 @@ class BoxesTest {
         return service.render(r, record, ctx, GB);
     }
 
-    // ---- production unchanged ----
+    // ---- in production since phase 3-0 (V0072, RN15.6) ----
 
     @Test
-    void theBoxKindsAndTheNewRelationsAreNotInProduction() {
+    void theBoxKindsAndTheNewRelationsAreInProduction() {
         MetamodelRegistry production = MetamodelConfiguration.frameworkRegistry();
         for (String kind : KINDS) {
-            assertTrue(production.kind(kind).isEmpty(), kind);
-            assertTrue(registry.kind(kind).isPresent(), kind);
+            assertTrue(production.kind(kind).isPresent(), kind);
         }
-        assertTrue(production.kind("EntityRenderer").orElseThrow().relation("layout").isEmpty(),
-                "the layout relation is left out while no layout kind is registered (MM3)");
-        assertTrue(production.kind("Text").orElseThrow().relation("hints").isEmpty());
-        assertEquals(List.of("HBoxLayout", "VBoxLayout"),
+        assertTrue(production.kind("EntityRenderer").orElseThrow().relation("layout").isPresent(),
+                "the layout relation joins with the layout kinds (MM3)");
+        assertTrue(production.kind("Text").orElseThrow().relation("hints").isPresent());
+        assertEquals(List.of("HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"),
                 registry.kind("EntityRenderer").orElseThrow().relation("layout").orElseThrow().allowedKinds());
         RelationDescriptor hints = registry.kind("Text").orElseThrow().relation("hints").orElseThrow();
         assertEquals(List.of("LayoutHints"), hints.allowedKinds());

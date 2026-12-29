@@ -56,18 +56,17 @@ class DisplayLeavesTest {
         return service.render(r, record, ctx, GB);
     }
 
-    // ---- production unchanged ----
+    // ---- in production since phase 3-0 (V0072, RN15.6) ----
 
     @Test
-    void theDisplayLeavesAreNotInTheProductionRegistry() {
+    void theDisplayLeavesAreInTheProductionRegistry() {
         MetamodelRegistry production = MetamodelConfiguration.frameworkRegistry();
         for (String kind : List.of("Badge", "Chip", "StatusDot")) {
-            assertTrue(production.kind(kind).isEmpty(), kind + " must join production with its V script");
-            assertTrue(registry.kind(kind).isPresent(), kind);
+            assertTrue(production.kind(kind).isPresent(), kind + " joined production with V0072");
         }
-        assertFalse(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow()
+        assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow()
                 .allowedKinds().contains("Badge"));
-        assertFalse(TypeRowView.lines(production).stream().anyMatch(l -> l.startsWith("Badge")));
+        assertTrue(TypeRowView.lines(production).contains("Badge|-|children|1|0|sciens.cyrodracs.renderer.Badge"));
     }
 
     // ---- descriptors ----

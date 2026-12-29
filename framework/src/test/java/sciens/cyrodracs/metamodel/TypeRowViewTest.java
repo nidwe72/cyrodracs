@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,14 +41,57 @@ class TypeRowViewTest {
     }
 
     /**
-     * Descriptors = rows of the migration (renderables.md phase 1a-0, P57 A):
-     * the type rows V0069 writes are exactly the rows of the kinds registered
-     * after the pilot, in the same order. The script is the copy the
-     * databases get; a kind changed without a new script fails here.
+     * Descriptors = rows of the migrations (renderables.md phases 1a-0 and
+     * 3-0, P57 A): the type rows V0069 and V0072 write are exactly the rows of
+     * the production kinds registered after the pilot, compared by code (the
+     * role rows of V0072 sit between the step-1a rows in the view's order).
+     * The scripts are the copies the databases get; a kind changed without a
+     * new script fails here.
      */
     @Test
-    void theRowsOfV0069AreTheRendererKindsRows() throws Exception {
-        Path script = Path.of("src/main/resources/db/migrations/V0069__renderer_types_and_position.py");
+    void theRowsOfV0069AndV0072AreTheProductionKindsRows() throws Exception {
+        List<String> v0069 = scriptRows(V0069);
+        List<String> v0072 = scriptRows(V0072);
+        assertEquals(36, v0069.size());
+        assertEquals(120, v0072.size(), "108 rows of the 24 kinds, 4 role rows, 8 new step-3 rows (RN15.6)");
+        List<String> all = TypeRowView.lines(MetamodelConfiguration.frameworkRegistry());
+        Map<String, String> expected = byCode(all.subList(PILOT_ROWS.size(), all.size()));
+        Map<String, String> written = byCode(v0069);
+        for (String line : v0072) {
+            assertNull(written.put(code(line), line), "V0072 writes a row of V0069 again: " + line);
+        }
+        Map<String, String> step3 = byCode(TypeRowView.lines(MetamodelConfiguration.withStep3Kinds()));
+        for (String code : STEP_3_NEW_CODES) {
+            assertEquals(step3.get(code), written.remove(code), "the step-3 row " + code + " is the descriptors' row");
+        }
+        assertEquals(expected, written);
+    }
+
+    /** The new codes of step 3's storage part that V0072 adds (RN15.2); the kept ones move with V0073. */
+    static final List<String> STEP_3_NEW_CODES = List.of("FormTitle", "FormContent", "FormMessage", "FormActions",
+            "Table", "TableEntityProviderRef", "TableEditable", "TableReloadOnChangeOf");
+
+    /** The form kinds stay test-only (P112 A): production has none of their new codes. */
+    @Test
+    void theFormKindsAreTestOnly() {
+        Map<String, String> production = byCode(TypeRowView.lines(MetamodelConfiguration.frameworkRegistry()));
+        for (String code : STEP_3_NEW_CODES) assertFalse(production.containsKey(code), code);
+        for (Class<?> k : MetamodelConfiguration.STEP_3_KINDS) {
+            assertFalse(MetamodelConfiguration.FRAMEWORK_KINDS.contains(k), k.getName());
+        }
+        Map<String, String> step3 = byCode(TypeRowView.lines(MetamodelConfiguration.withStep3Kinds()));
+        // kept codes: the Form's are its old rows; the Input's and the Table's kept codes move with V0073
+        assertEquals("DataForm|AppConfig|dataForms|1|0|sciens.cyrodracs.appconfig.DataForm", step3.get("DataForm"));
+        assertEquals("DataFormEntityType|DataForm|entity|0|1|java.lang.String", step3.get("DataFormEntityType"));
+        assertEquals("DataFormLabel|DataForm|label|0|0|java.lang.String", step3.get("DataFormLabel"));
+        assertEquals("DataFormElement|-|children|1|0|sciens.cyrodracs.form.Input", step3.get("DataFormElement"));
+        assertEquals("GridDataFormRef|Table|dataFormRef|0|0|java.lang.String", step3.get("GridDataFormRef"));
+    }
+
+    static final Path V0069 = Path.of("src/main/resources/db/migrations/V0069__renderer_types_and_position.py");
+    static final Path V0072 = Path.of("src/main/resources/db/migrations/V0072__renderer_and_form_type_rows.py");
+
+    private static List<String> scriptRows(Path script) throws Exception {
         String text = Files.readString(script);
         String rows = text.substring(text.indexOf("ROWS = ["), text.indexOf("]\n", text.indexOf("ROWS = [")));
         Matcher m = Pattern.compile("\\(\\s*'([^']*)',\\s*(None|'[^']*'),\\s*(None|'[^']*'),\\s*(\\d),\\s*(\\d),\\s*'([^']*)'\\)")
@@ -56,8 +101,17 @@ class TypeRowViewTest {
             fromScript.add(String.join("|", m.group(1), unquote(m.group(2)), unquote(m.group(3)), m.group(4),
                     m.group(5), m.group(6)));
         }
-        List<String> all = TypeRowView.lines(MetamodelConfiguration.frameworkRegistry());
-        assertEquals(all.subList(PILOT_ROWS.size(), all.size()), fromScript);
+        return fromScript;
+    }
+
+    private static Map<String, String> byCode(List<String> lines) {
+        Map<String, String> out = new TreeMap<>();
+        for (String l : lines) assertNull(out.put(code(l), l), "code twice: " + l);
+        return out;
+    }
+
+    private static String code(String line) {
+        return line.substring(0, line.indexOf('|'));
     }
 
     private static String unquote(String s) {

@@ -165,23 +165,23 @@ class IconsImagesFormsTest {
         return children(r.filled().toJson());
     }
 
-    // ---- production unchanged ----
+    // ---- in production since phase 3-0 (V0072, RN15.6) ----
 
     @Test
-    void theNewKindsAndTheRoleAreNotInProduction() {
+    void theNewKindsAndTheRoleAreInProduction() {
         MetamodelRegistry production = MetamodelConfiguration.frameworkRegistry();
         for (String kind : List.of("Icon", "Image", "FormLayout")) {
-            assertTrue(production.kind(kind).isEmpty(), kind);
-            assertTrue(registry.kind(kind).isPresent(), kind);
+            assertTrue(production.kind(kind).isPresent(), kind);
         }
         for (String kind : List.of("Text", "Field", "Range", "Literal")) {
-            assertTrue(production.kind(kind).orElseThrow().property("role").isEmpty(), kind + ": no role in production");
-            assertEquals(TextRole.class, registry.kind(kind).orElseThrow().property("role").orElseThrow().valueType(),
+            assertEquals(TextRole.class, production.kind(kind).orElseThrow().property("role").orElseThrow().valueType(),
                     kind + ": the role with the step 2 kinds");
         }
         List<String> productionLines = TypeRowView.lines(production);
-        assertTrue(productionLines.stream().noneMatch(l -> l.startsWith("TextRole|") || l.startsWith("FieldRole|")),
-                "no role type rows in production");
+        for (String kind : List.of("Text", "Field", "Range", "Literal")) {
+            assertTrue(productionLines.contains(kind + "Role|" + kind + "|role|0|1|sciens.cyrodracs.renderer.TextRole"),
+                    "the role row of " + kind + " (V0072)");
+        }
     }
 
     @Test

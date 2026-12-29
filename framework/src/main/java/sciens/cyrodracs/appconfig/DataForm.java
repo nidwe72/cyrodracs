@@ -1,12 +1,34 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.form.FormActions;
+import sciens.cyrodracs.form.FormContent;
+import sciens.cyrodracs.form.FormMessage;
+import sciens.cyrodracs.form.FormTitle;
+import sciens.cyrodracs.graphql.GraphQLInternal;
+import sciens.cyrodracs.metamodel.ConfigChild;
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.ConfigProperty;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * A data form. Today built by the old builder ({@code AppConfigTreeBuilder})
+ * with its flat {@link #getElements() elements}. Since phase 3-0 it is also
+ * the kind {@code Form} of a form tree (renderables.md RN15.2), annotated in
+ * place: its type rows are the existing ones ({@code DataForm},
+ * {@code DataFormEntityType}, {@code DataFormLabel}); the slots
+ * {@code title}, {@code content}, {@code message} and {@code actions} are
+ * new (V0072). Test-only until V0073 ({@code MetamodelConfiguration.STEP_3_KINDS});
+ * the slots are not part of the GraphQL schema.
+ */
+@ConfigKind(value = "DataForm", legacyParent = "AppConfig", fieldName = "dataForms", collection = true)
 public class DataForm implements Coded {
 
     private Long id;
     private String code;
+    /** The entity type the form edits; optional (some test forms have none). */
+    @ConfigProperty(typeCode = "DataFormEntityType", valueSet = "entityType")
     private String entity;
     private Long entityNodeId;
     /**
@@ -14,8 +36,34 @@ public class DataForm implements Coded {
      * tooltip of tables and list views that open it, and breadcrumbs
      * (`gridElement.md` G9.6). Null: the form's code is shown.
      */
+    @ConfigProperty
     private String label;
     private Long labelNodeId;
+    /** The title slot (empty by default, P104 A); form trees only. */
+    @ConfigChild
+    @GraphQLInternal
+    private FormTitle title;
+    /** The content slot with the Inputs and Tables; form trees only. */
+    @ConfigChild
+    @GraphQLInternal
+    private FormContent content;
+    /** The message slot, filled by the framework; form trees only. */
+    @ConfigChild
+    @GraphQLInternal
+    private FormMessage message;
+    /** The actions slot, filled by the framework; form trees only. */
+    @ConfigChild
+    @GraphQLInternal
+    private FormActions actions;
+
+    public FormTitle getTitle() { return title; }
+    public void setTitle(FormTitle title) { this.title = title; }
+    public FormContent getContent() { return content; }
+    public void setContent(FormContent content) { this.content = content; }
+    public FormMessage getMessage() { return message; }
+    public void setMessage(FormMessage message) { this.message = message; }
+    public FormActions getActions() { return actions; }
+    public void setActions(FormActions actions) { this.actions = actions; }
 
     public String getLabel() { return label; }
     public void setLabel(String label) { this.label = label; }

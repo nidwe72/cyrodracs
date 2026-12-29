@@ -116,12 +116,13 @@ class RefsTest {
     /** contactName: {@code {{name}}}, as the demo's. */
     private final EntityRenderer contactName = named("contactName", "CONTACT", field("name", 1));
 
-    // ---- production unchanged (RN11) ----
+    // ---- in production since phase 3-0 (V0072, RN15.6) ----
 
     @Test
-    void refIsAStep1bKindOutsideProduction() {
-        assertTrue(MetamodelConfiguration.frameworkRegistry().kind("Ref").isEmpty(), "not in production");
+    void refIsAStep1bKindInProduction() {
+        assertTrue(MetamodelConfiguration.frameworkRegistry().kind("Ref").isPresent(), "in production since 3-0");
         assertTrue(MetamodelConfiguration.STEP_1B_KINDS.contains(Ref.class));
+        assertTrue(MetamodelConfiguration.FRAMEWORK_KINDS.contains(Ref.class));
         assertTrue(registry.kind("Ref").isPresent());
         List<String> lines = TypeRowView.lines(registry);
         for (String line : List.of("Ref|-|children|1|0|sciens.cyrodracs.renderer.Ref",
@@ -129,7 +130,7 @@ class RefsTest {
                 "RefRenderer|Ref|renderer|0|0|java.lang.String")) {
             assertTrue(lines.contains(line), line + " in " + lines);
         }
-        assertTrue(TypeRowView.lines(MetamodelConfiguration.frameworkRegistry()).stream().noneMatch(l -> l.startsWith("Ref")));
+        assertTrue(TypeRowView.lines(MetamodelConfiguration.frameworkRegistry()).contains("Ref|-|children|1|0|sciens.cyrodracs.renderer.Ref"));
         for (String parent : List.of("EntityRenderer", "OptionalGroup", "Box")) {
             assertTrue(registry.kind(parent).orElseThrow().relation("children").orElseThrow().allowedKinds()
                     .contains("Ref"), "a Ref may stand in " + parent + " (spliced, P24 A)");

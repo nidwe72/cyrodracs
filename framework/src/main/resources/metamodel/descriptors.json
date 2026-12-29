@@ -51,10 +51,18 @@
           "propertyPrefix": "EntityRendererSortField"
         },
         {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -194,6 +202,16 @@
           "required": true,
           "valueSet": null,
           "enumValues": null
+        },
+        {
+          "name": "role",
+          "typeCode": "TextRole",
+          "javaType": "sciens.cyrodracs.renderer.TextRole",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["title", "body", "caption"]
         }
       ],
       "relations": [
@@ -202,6 +220,14 @@
           "multiple": false,
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -222,6 +248,14 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.String"
+        },
+        {
+          "code": "TextRole",
+          "parent": "Text",
+          "fieldName": "role",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.TextRole"
         }
       ]
     },
@@ -343,6 +377,16 @@
           "required": false,
           "valueSet": null,
           "enumValues": null
+        },
+        {
+          "name": "role",
+          "typeCode": "FieldRole",
+          "javaType": "sciens.cyrodracs.renderer.TextRole",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["title", "body", "caption"]
         }
       ],
       "relations": [
@@ -351,6 +395,14 @@
           "multiple": false,
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -451,6 +503,14 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "FieldRole",
+          "parent": "Field",
+          "fieldName": "role",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.TextRole"
         }
       ]
     },
@@ -472,6 +532,16 @@
           "required": true,
           "valueSet": null,
           "enumValues": null
+        },
+        {
+          "name": "role",
+          "typeCode": "LiteralRole",
+          "javaType": "sciens.cyrodracs.renderer.TextRole",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["title", "body", "caption"]
         }
       ],
       "relations": [
@@ -480,6 +550,14 @@
           "multiple": false,
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -500,6 +578,14 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.String"
+        },
+        {
+          "code": "LiteralRole",
+          "parent": "Literal",
+          "fieldName": "role",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.TextRole"
         }
       ]
     },
@@ -623,6 +709,16 @@
           "enumValues": null
         },
         {
+          "name": "role",
+          "typeCode": "RangeRole",
+          "javaType": "sciens.cyrodracs.renderer.TextRole",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["title", "body", "caption"]
+        },
+        {
           "name": "toPath",
           "typeCode": "RangeToPath",
           "javaType": "java.lang.String",
@@ -659,6 +755,14 @@
           "multiple": false,
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -761,6 +865,14 @@
           "javaType": "java.lang.Boolean"
         },
         {
+          "code": "RangeRole",
+          "parent": "Range",
+          "fieldName": "role",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.TextRole"
+        },
+        {
           "code": "RangeToPath",
           "parent": "Range",
           "fieldName": "toPath",
@@ -805,10 +917,18 @@
           "propertyPrefix": null
         },
         {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Ref", "Injectable"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -897,6 +1017,2426 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.Boolean"
+        }
+      ]
+    },
+    {
+      "code": "Badge",
+      "class": "sciens.cyrodracs.renderer.Badge",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "words",
+          "typeCode": "BadgeWords",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "path",
+          "typeCode": "BadgePath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "format",
+          "typeCode": "BadgeFormat",
+          "javaType": "sciens.cyrodracs.renderer.format.Format",
+          "multiValued": false,
+          "default": "asIs",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["asIs", "number", "decimal", "money", "year", "date", "time", "dateTime", "enumText", "yesNo"]
+        },
+        {
+          "name": "pattern",
+          "typeCode": "BadgePattern",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "digits",
+          "typeCode": "BadgeDigits",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currency",
+          "typeCode": "BadgeCurrency",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currencyPath",
+          "typeCode": "BadgeCurrencyPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "style",
+          "typeCode": "BadgeStyle",
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["SHORT", "MEDIUM", "LONG"]
+        },
+        {
+          "name": "seconds",
+          "typeCode": "BadgeSeconds",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "yesWord",
+          "typeCode": "BadgeYesWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "noWord",
+          "typeCode": "BadgeNoWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "checkMark",
+          "typeCode": "BadgeCheckMark",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "tone",
+          "typeCode": "BadgeTone",
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone",
+          "multiValued": false,
+          "default": "NEUTRAL",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NEUTRAL", "PRIMARY", "SUCCESS", "WARNING", "ERROR"]
+        },
+        {
+          "name": "inPlain",
+          "typeCode": "BadgeInPlain",
+          "javaType": "sciens.cyrodracs.renderer.InPlain",
+          "multiValued": false,
+          "default": "words",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["words", "leftOut"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Badge",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Badge"
+        },
+        {
+          "code": "BadgeWords",
+          "parent": "Badge",
+          "fieldName": "words",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "BadgePath",
+          "parent": "Badge",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "BadgeFormat",
+          "parent": "Badge",
+          "fieldName": "format",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.Format"
+        },
+        {
+          "code": "BadgePattern",
+          "parent": "Badge",
+          "fieldName": "pattern",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "BadgeDigits",
+          "parent": "Badge",
+          "fieldName": "digits",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "BadgeCurrency",
+          "parent": "Badge",
+          "fieldName": "currency",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "BadgeCurrencyPath",
+          "parent": "Badge",
+          "fieldName": "currencyPath",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "BadgeStyle",
+          "parent": "Badge",
+          "fieldName": "style",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle"
+        },
+        {
+          "code": "BadgeSeconds",
+          "parent": "Badge",
+          "fieldName": "seconds",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "BadgeYesWord",
+          "parent": "Badge",
+          "fieldName": "yesWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "BadgeNoWord",
+          "parent": "Badge",
+          "fieldName": "noWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "BadgeCheckMark",
+          "parent": "Badge",
+          "fieldName": "checkMark",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "BadgeTone",
+          "parent": "Badge",
+          "fieldName": "tone",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone"
+        },
+        {
+          "code": "BadgeInPlain",
+          "parent": "Badge",
+          "fieldName": "inPlain",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.InPlain"
+        }
+      ]
+    },
+    {
+      "code": "Chip",
+      "class": "sciens.cyrodracs.renderer.Chip",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "words",
+          "typeCode": "ChipWords",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "path",
+          "typeCode": "ChipPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "format",
+          "typeCode": "ChipFormat",
+          "javaType": "sciens.cyrodracs.renderer.format.Format",
+          "multiValued": false,
+          "default": "asIs",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["asIs", "number", "decimal", "money", "year", "date", "time", "dateTime", "enumText", "yesNo"]
+        },
+        {
+          "name": "pattern",
+          "typeCode": "ChipPattern",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "digits",
+          "typeCode": "ChipDigits",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currency",
+          "typeCode": "ChipCurrency",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currencyPath",
+          "typeCode": "ChipCurrencyPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "style",
+          "typeCode": "ChipStyle",
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["SHORT", "MEDIUM", "LONG"]
+        },
+        {
+          "name": "seconds",
+          "typeCode": "ChipSeconds",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "yesWord",
+          "typeCode": "ChipYesWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "noWord",
+          "typeCode": "ChipNoWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "checkMark",
+          "typeCode": "ChipCheckMark",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "tone",
+          "typeCode": "ChipTone",
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone",
+          "multiValued": false,
+          "default": "NEUTRAL",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NEUTRAL", "PRIMARY", "SUCCESS", "WARNING", "ERROR"]
+        },
+        {
+          "name": "inPlain",
+          "typeCode": "ChipInPlain",
+          "javaType": "sciens.cyrodracs.renderer.InPlain",
+          "multiValued": false,
+          "default": "words",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["words", "leftOut"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Chip",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Chip"
+        },
+        {
+          "code": "ChipWords",
+          "parent": "Chip",
+          "fieldName": "words",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ChipPath",
+          "parent": "Chip",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ChipFormat",
+          "parent": "Chip",
+          "fieldName": "format",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.Format"
+        },
+        {
+          "code": "ChipPattern",
+          "parent": "Chip",
+          "fieldName": "pattern",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ChipDigits",
+          "parent": "Chip",
+          "fieldName": "digits",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "ChipCurrency",
+          "parent": "Chip",
+          "fieldName": "currency",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ChipCurrencyPath",
+          "parent": "Chip",
+          "fieldName": "currencyPath",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ChipStyle",
+          "parent": "Chip",
+          "fieldName": "style",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle"
+        },
+        {
+          "code": "ChipSeconds",
+          "parent": "Chip",
+          "fieldName": "seconds",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "ChipYesWord",
+          "parent": "Chip",
+          "fieldName": "yesWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ChipNoWord",
+          "parent": "Chip",
+          "fieldName": "noWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ChipCheckMark",
+          "parent": "Chip",
+          "fieldName": "checkMark",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "ChipTone",
+          "parent": "Chip",
+          "fieldName": "tone",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone"
+        },
+        {
+          "code": "ChipInPlain",
+          "parent": "Chip",
+          "fieldName": "inPlain",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.InPlain"
+        }
+      ]
+    },
+    {
+      "code": "StatusDot",
+      "class": "sciens.cyrodracs.renderer.StatusDot",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "words",
+          "typeCode": "StatusDotWords",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "path",
+          "typeCode": "StatusDotPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "format",
+          "typeCode": "StatusDotFormat",
+          "javaType": "sciens.cyrodracs.renderer.format.Format",
+          "multiValued": false,
+          "default": "asIs",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["asIs", "number", "decimal", "money", "year", "date", "time", "dateTime", "enumText", "yesNo"]
+        },
+        {
+          "name": "pattern",
+          "typeCode": "StatusDotPattern",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "digits",
+          "typeCode": "StatusDotDigits",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currency",
+          "typeCode": "StatusDotCurrency",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "currencyPath",
+          "typeCode": "StatusDotCurrencyPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "style",
+          "typeCode": "StatusDotStyle",
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["SHORT", "MEDIUM", "LONG"]
+        },
+        {
+          "name": "seconds",
+          "typeCode": "StatusDotSeconds",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "yesWord",
+          "typeCode": "StatusDotYesWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "noWord",
+          "typeCode": "StatusDotNoWord",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "checkMark",
+          "typeCode": "StatusDotCheckMark",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "tone",
+          "typeCode": "StatusDotTone",
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone",
+          "multiValued": false,
+          "default": "NEUTRAL",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NEUTRAL", "PRIMARY", "SUCCESS", "WARNING", "ERROR"]
+        },
+        {
+          "name": "inPlain",
+          "typeCode": "StatusDotInPlain",
+          "javaType": "sciens.cyrodracs.renderer.InPlain",
+          "multiValued": false,
+          "default": "words",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["words", "leftOut"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "StatusDot",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.StatusDot"
+        },
+        {
+          "code": "StatusDotWords",
+          "parent": "StatusDot",
+          "fieldName": "words",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "StatusDotPath",
+          "parent": "StatusDot",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "StatusDotFormat",
+          "parent": "StatusDot",
+          "fieldName": "format",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.Format"
+        },
+        {
+          "code": "StatusDotPattern",
+          "parent": "StatusDot",
+          "fieldName": "pattern",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "StatusDotDigits",
+          "parent": "StatusDot",
+          "fieldName": "digits",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "StatusDotCurrency",
+          "parent": "StatusDot",
+          "fieldName": "currency",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "StatusDotCurrencyPath",
+          "parent": "StatusDot",
+          "fieldName": "currencyPath",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "StatusDotStyle",
+          "parent": "StatusDot",
+          "fieldName": "style",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.format.DateStyle"
+        },
+        {
+          "code": "StatusDotSeconds",
+          "parent": "StatusDot",
+          "fieldName": "seconds",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "StatusDotYesWord",
+          "parent": "StatusDot",
+          "fieldName": "yesWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "StatusDotNoWord",
+          "parent": "StatusDot",
+          "fieldName": "noWord",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "StatusDotCheckMark",
+          "parent": "StatusDot",
+          "fieldName": "checkMark",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "StatusDotTone",
+          "parent": "StatusDot",
+          "fieldName": "tone",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone"
+        },
+        {
+          "code": "StatusDotInPlain",
+          "parent": "StatusDot",
+          "fieldName": "inPlain",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.InPlain"
+        }
+      ]
+    },
+    {
+      "code": "Box",
+      "class": "sciens.cyrodracs.renderer.Box",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Box",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Box"
+        }
+      ]
+    },
+    {
+      "code": "HBoxLayout",
+      "class": "sciens.cyrodracs.renderer.HBoxLayout",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "layout",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "spacing",
+          "typeCode": "HBoxLayoutSpacing",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "small",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        },
+        {
+          "name": "margins",
+          "typeCode": "HBoxLayoutMargins",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "none",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        },
+        {
+          "name": "alignment",
+          "typeCode": "HBoxLayoutAlignment",
+          "javaType": "sciens.cyrodracs.renderer.Alignment",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["start", "center", "end", "stretch", "baseline"]
+        },
+        {
+          "name": "wrap",
+          "typeCode": "HBoxLayoutWrap",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "HBoxLayout",
+          "parent": null,
+          "fieldName": "layout",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.HBoxLayout"
+        },
+        {
+          "code": "HBoxLayoutSpacing",
+          "parent": "HBoxLayout",
+          "fieldName": "spacing",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        },
+        {
+          "code": "HBoxLayoutMargins",
+          "parent": "HBoxLayout",
+          "fieldName": "margins",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        },
+        {
+          "code": "HBoxLayoutAlignment",
+          "parent": "HBoxLayout",
+          "fieldName": "alignment",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.Alignment"
+        },
+        {
+          "code": "HBoxLayoutWrap",
+          "parent": "HBoxLayout",
+          "fieldName": "wrap",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        }
+      ]
+    },
+    {
+      "code": "VBoxLayout",
+      "class": "sciens.cyrodracs.renderer.VBoxLayout",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "layout",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "spacing",
+          "typeCode": "VBoxLayoutSpacing",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "small",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        },
+        {
+          "name": "margins",
+          "typeCode": "VBoxLayoutMargins",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "none",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        },
+        {
+          "name": "alignment",
+          "typeCode": "VBoxLayoutAlignment",
+          "javaType": "sciens.cyrodracs.renderer.Alignment",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["start", "center", "end", "stretch", "baseline"]
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "VBoxLayout",
+          "parent": null,
+          "fieldName": "layout",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.VBoxLayout"
+        },
+        {
+          "code": "VBoxLayoutSpacing",
+          "parent": "VBoxLayout",
+          "fieldName": "spacing",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        },
+        {
+          "code": "VBoxLayoutMargins",
+          "parent": "VBoxLayout",
+          "fieldName": "margins",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        },
+        {
+          "code": "VBoxLayoutAlignment",
+          "parent": "VBoxLayout",
+          "fieldName": "alignment",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.Alignment"
+        }
+      ]
+    },
+    {
+      "code": "LayoutHints",
+      "class": "sciens.cyrodracs.renderer.LayoutHints",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "hints",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "stretch",
+          "typeCode": "LayoutHintsStretch",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": "0",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "alignment",
+          "typeCode": "LayoutHintsAlignment",
+          "javaType": "sciens.cyrodracs.renderer.Alignment",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["start", "center", "end", "stretch", "baseline"]
+        },
+        {
+          "name": "columnSpan",
+          "typeCode": "LayoutHintsColumnSpan",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": "1",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "label",
+          "typeCode": "LayoutHintsLabel",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "spanBothColumns",
+          "typeCode": "LayoutHintsSpanBothColumns",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "LayoutHints",
+          "parent": null,
+          "fieldName": "hints",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.LayoutHints"
+        },
+        {
+          "code": "LayoutHintsStretch",
+          "parent": "LayoutHints",
+          "fieldName": "stretch",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "LayoutHintsAlignment",
+          "parent": "LayoutHints",
+          "fieldName": "alignment",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.Alignment"
+        },
+        {
+          "code": "LayoutHintsColumnSpan",
+          "parent": "LayoutHints",
+          "fieldName": "columnSpan",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "LayoutHintsLabel",
+          "parent": "LayoutHints",
+          "fieldName": "label",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "LayoutHintsSpanBothColumns",
+          "parent": "LayoutHints",
+          "fieldName": "spanBothColumns",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        }
+      ]
+    },
+    {
+      "code": "Stretch",
+      "class": "sciens.cyrodracs.renderer.Stretch",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Stretch",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Stretch"
+        }
+      ]
+    },
+    {
+      "code": "Spacing",
+      "class": "sciens.cyrodracs.renderer.Spacing",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "size",
+          "typeCode": "SpacingSize",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "medium",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Spacing",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Spacing"
+        },
+        {
+          "code": "SpacingSize",
+          "parent": "Spacing",
+          "fieldName": "size",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        }
+      ]
+    },
+    {
+      "code": "Ref",
+      "class": "sciens.cyrodracs.renderer.Ref",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "path",
+          "typeCode": "RefPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "renderer",
+          "typeCode": "RefRenderer",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Ref",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Ref"
+        },
+        {
+          "code": "RefPath",
+          "parent": "Ref",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "RefRenderer",
+          "parent": "Ref",
+          "fieldName": "renderer",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "Each",
+      "class": "sciens.cyrodracs.renderer.Each",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "path",
+          "typeCode": "EachPath",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "renderer",
+          "typeCode": "EachRenderer",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "showAs",
+          "typeCode": "EachShowAs",
+          "javaType": "sciens.cyrodracs.renderer.EachShowAs",
+          "multiValued": false,
+          "default": "chips",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["chips", "text"]
+        },
+        {
+          "name": "max",
+          "typeCode": "EachMax",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "separator",
+          "typeCode": "EachSeparator",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": ", ",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "moreWords",
+          "typeCode": "EachMoreWords",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": "+{n} more",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "empty",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["EachEmpty"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Each",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Each"
+        },
+        {
+          "code": "EachPath",
+          "parent": "Each",
+          "fieldName": "path",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EachRenderer",
+          "parent": "Each",
+          "fieldName": "renderer",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EachShowAs",
+          "parent": "Each",
+          "fieldName": "showAs",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.EachShowAs"
+        },
+        {
+          "code": "EachMax",
+          "parent": "Each",
+          "fieldName": "max",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "EachSeparator",
+          "parent": "Each",
+          "fieldName": "separator",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EachMoreWords",
+          "parent": "Each",
+          "fieldName": "moreWords",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "EachEmpty",
+      "class": "sciens.cyrodracs.renderer.EachEmpty",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "empty",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "EachEmpty",
+          "parent": null,
+          "fieldName": "empty",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.EachEmpty"
+        }
+      ]
+    },
+    {
+      "code": "Injectable",
+      "class": "sciens.cyrodracs.renderer.Injectable",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "expressionRef",
+          "typeCode": "InjectableExpressionRef",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Injectable",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Injectable"
+        },
+        {
+          "code": "InjectableExpressionRef",
+          "parent": "Injectable",
+          "fieldName": "expressionRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "Group",
+      "class": "sciens.cyrodracs.renderer.Group",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "frame",
+          "typeCode": "GroupFrame",
+          "javaType": "sciens.cyrodracs.renderer.GroupFrame",
+          "multiValued": false,
+          "default": "card",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["card", "line", "none"]
+        },
+        {
+          "name": "tone",
+          "typeCode": "GroupTone",
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NEUTRAL", "PRIMARY", "SUCCESS", "WARNING", "ERROR"]
+        },
+        {
+          "name": "collapsible",
+          "typeCode": "GroupCollapsible",
+          "javaType": "sciens.cyrodracs.renderer.GroupCollapsible",
+          "multiValued": false,
+          "default": "no",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["no", "open", "closed"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "title",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["GroupTitle"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "content",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["GroupContent"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Group",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Group"
+        },
+        {
+          "code": "GroupFrame",
+          "parent": "Group",
+          "fieldName": "frame",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.GroupFrame"
+        },
+        {
+          "code": "GroupTone",
+          "parent": "Group",
+          "fieldName": "tone",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone"
+        },
+        {
+          "code": "GroupCollapsible",
+          "parent": "Group",
+          "fieldName": "collapsible",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.GroupCollapsible"
+        }
+      ]
+    },
+    {
+      "code": "GroupTitle",
+      "class": "sciens.cyrodracs.renderer.GroupTitle",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "title",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "GroupTitle",
+          "parent": null,
+          "fieldName": "title",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.GroupTitle"
+        }
+      ]
+    },
+    {
+      "code": "GroupContent",
+      "class": "sciens.cyrodracs.renderer.GroupContent",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "content",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "GroupContent",
+          "parent": null,
+          "fieldName": "content",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.GroupContent"
+        }
+      ]
+    },
+    {
+      "code": "Alert",
+      "class": "sciens.cyrodracs.renderer.Alert",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "tone",
+          "typeCode": "AlertTone",
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone",
+          "multiValued": false,
+          "default": "NEUTRAL",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NEUTRAL", "PRIMARY", "SUCCESS", "WARNING", "ERROR"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "title",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["AlertTitle"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "content",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["AlertContent"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Alert",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Alert"
+        },
+        {
+          "code": "AlertTone",
+          "parent": "Alert",
+          "fieldName": "tone",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone"
+        }
+      ]
+    },
+    {
+      "code": "AlertTitle",
+      "class": "sciens.cyrodracs.renderer.AlertTitle",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "title",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "AlertTitle",
+          "parent": null,
+          "fieldName": "title",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.AlertTitle"
+        }
+      ]
+    },
+    {
+      "code": "AlertContent",
+      "class": "sciens.cyrodracs.renderer.AlertContent",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "content",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "AlertContent",
+          "parent": null,
+          "fieldName": "content",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.AlertContent"
+        }
+      ]
+    },
+    {
+      "code": "GridLayout",
+      "class": "sciens.cyrodracs.renderer.GridLayout",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "layout",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "columns",
+          "typeCode": "GridLayoutColumns",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "columnWeights",
+          "typeCode": "GridLayoutColumnWeights",
+          "javaType": "java.lang.Integer",
+          "multiValued": true,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "spacing",
+          "typeCode": "GridLayoutSpacing",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "none",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        },
+        {
+          "name": "margins",
+          "typeCode": "GridLayoutMargins",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "none",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "GridLayout",
+          "parent": null,
+          "fieldName": "layout",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.GridLayout"
+        },
+        {
+          "code": "GridLayoutColumns",
+          "parent": "GridLayout",
+          "fieldName": "columns",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "GridLayoutColumnWeights",
+          "parent": "GridLayout",
+          "fieldName": "columnWeights",
+          "collection": true,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "GridLayoutSpacing",
+          "parent": "GridLayout",
+          "fieldName": "spacing",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        },
+        {
+          "code": "GridLayoutMargins",
+          "parent": "GridLayout",
+          "fieldName": "margins",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        }
+      ]
+    },
+    {
+      "code": "Separator",
+      "class": "sciens.cyrodracs.renderer.Separator",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "spacing",
+          "typeCode": "SeparatorSpacing",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Separator",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Separator"
+        },
+        {
+          "code": "SeparatorSpacing",
+          "parent": "Separator",
+          "fieldName": "spacing",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
+        }
+      ]
+    },
+    {
+      "code": "Icon",
+      "class": "sciens.cyrodracs.renderer.Icon",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "icon",
+          "typeCode": "IconIcon",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": "icon",
+          "enumValues": null
+        },
+        {
+          "name": "alt",
+          "typeCode": "IconAlt",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "tone",
+          "typeCode": "IconTone",
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NEUTRAL", "PRIMARY", "SUCCESS", "WARNING", "ERROR"]
+        },
+        {
+          "name": "size",
+          "typeCode": "IconSize",
+          "javaType": "sciens.cyrodracs.renderer.PictureSize",
+          "multiValued": false,
+          "default": "icon",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["icon", "small", "medium", "large"]
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Icon",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Icon"
+        },
+        {
+          "code": "IconIcon",
+          "parent": "Icon",
+          "fieldName": "icon",
+          "collection": false,
+          "enum": true,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "IconAlt",
+          "parent": "Icon",
+          "fieldName": "alt",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "IconTone",
+          "parent": "Icon",
+          "fieldName": "tone",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.appconfig.DisplayTone"
+        },
+        {
+          "code": "IconSize",
+          "parent": "Icon",
+          "fieldName": "size",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.PictureSize"
+        }
+      ]
+    },
+    {
+      "code": "Image",
+      "class": "sciens.cyrodracs.renderer.Image",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "source",
+          "typeCode": "ImageSource",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "size",
+          "typeCode": "ImageSize",
+          "javaType": "sciens.cyrodracs.renderer.PictureSize",
+          "multiValued": false,
+          "default": "small",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["icon", "small", "medium", "large"]
+        },
+        {
+          "name": "shape",
+          "typeCode": "ImageShape",
+          "javaType": "sciens.cyrodracs.renderer.ImageShape",
+          "multiValued": false,
+          "default": "square",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["square", "rounded", "circle"]
+        },
+        {
+          "name": "fit",
+          "typeCode": "ImageFit",
+          "javaType": "sciens.cyrodracs.renderer.ImageFit",
+          "multiValued": false,
+          "default": "contain",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["contain", "cover"]
+        },
+        {
+          "name": "whenEmpty",
+          "typeCode": "ImageWhenEmpty",
+          "javaType": "sciens.cyrodracs.renderer.ImageWhenEmpty",
+          "multiValued": false,
+          "default": "hide",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["hide", "keepSpace"]
+        },
+        {
+          "name": "alt",
+          "typeCode": "ImageAlt",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Image",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.Image"
+        },
+        {
+          "code": "ImageSource",
+          "parent": "Image",
+          "fieldName": "source",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ImageSize",
+          "parent": "Image",
+          "fieldName": "size",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.PictureSize"
+        },
+        {
+          "code": "ImageShape",
+          "parent": "Image",
+          "fieldName": "shape",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.ImageShape"
+        },
+        {
+          "code": "ImageFit",
+          "parent": "Image",
+          "fieldName": "fit",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.ImageFit"
+        },
+        {
+          "code": "ImageWhenEmpty",
+          "parent": "Image",
+          "fieldName": "whenEmpty",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.ImageWhenEmpty"
+        },
+        {
+          "code": "ImageAlt",
+          "parent": "Image",
+          "fieldName": "alt",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "FormLayout",
+      "class": "sciens.cyrodracs.renderer.FormLayout",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "layout",
+        "collection": false
+      },
+      "properties": [
+        {
+          "name": "spacing",
+          "typeCode": "FormLayoutSpacing",
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize",
+          "multiValued": false,
+          "default": "small",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["none", "extraSmall", "small", "medium", "large"]
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "FormLayout",
+          "parent": null,
+          "fieldName": "layout",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.renderer.FormLayout"
+        },
+        {
+          "code": "FormLayoutSpacing",
+          "parent": "FormLayout",
+          "fieldName": "spacing",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.renderer.SpacingSize"
         }
       ]
     }

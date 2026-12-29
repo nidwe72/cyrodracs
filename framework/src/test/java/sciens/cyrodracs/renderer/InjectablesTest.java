@@ -162,16 +162,15 @@ public class InjectablesTest {
     // ---- the kind ----
 
     @Test
-    void theKindIsOutsideProductionAndRendererIsNotOffered() {
+    void theKindIsInProductionAndRendererIsOffered() {
         assertTrue(MetamodelConfiguration.STEP_1B_KINDS.contains(Injectable.class));
-        assertFalse(MetamodelConfiguration.FRAMEWORK_KINDS.contains(Injectable.class));
-        assertTrue(MetamodelConfiguration.frameworkRegistry().kind("Injectable").isEmpty(), "not registered in production");
-        assertTrue(MetamodelConfiguration.withStep1bKinds().kind("Injectable").isPresent());
+        assertTrue(MetamodelConfiguration.FRAMEWORK_KINDS.contains(Injectable.class), "in production since 3-0 (RN15.6)");
+        assertTrue(MetamodelConfiguration.frameworkRegistry().kind("Injectable").isPresent());
         assertTrue(OptionalGroup.isValuePiece(injectable("x", "y")), "it counts by what it returns (P35 A)");
-        assertFalse(EnumConstants.offered(InjectableBaseClass.class).contains(InjectableBaseClass.RENDERER),
-                "RENDERER is not offered while the kind is outside production");
-        assertEquals(4, EnumConstants.offered(InjectableBaseClass.class).size());
-        assertFalse(BuiltInListsAccess.enumValues("InjectableBaseClass").contains("RENDERER"));
+        assertTrue(EnumConstants.offered(InjectableBaseClass.class).contains(InjectableBaseClass.RENDERER),
+                "RENDERER is offered with the kind in production");
+        assertEquals(5, EnumConstants.offered(InjectableBaseClass.class).size());
+        assertTrue(BuiltInListsAccess.enumValues("InjectableBaseClass").contains("RENDERER"));
     }
 
     // ---- splicing (RN2.9, P24 A) ----

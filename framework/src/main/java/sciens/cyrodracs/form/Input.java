@@ -1,0 +1,104 @@
+package sciens.cyrodracs.form;
+
+import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.DisplayTone;
+import sciens.cyrodracs.appconfig.VisibilityRule;
+import sciens.cyrodracs.metamodel.ConfigChild;
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.ConfigProperty;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The one leaf kind for all input fields (renderables.md RN10, RN15.2, parley
+ * P19 A, P105 B; phase 3-0): a piece in the form's content slot. It keeps the
+ * old type codes of {@code DataFormElement}, so the kind and most properties
+ * name their code explicitly (the default rule would give
+ * {@code DataFormElementBinding} and so on).
+ *
+ * <p>Stored as today: the {@link #getEditor() editor} (the element type
+ * without {@code GRID}: a GRID is a {@link Table}), the binding, mandatory,
+ * editable (default not editable, as today), the provider and renderer of a
+ * select, the reload entries, the tone of the five display elements, and the
+ * visibility rule. Not in the storage part (P120 A): label, placeholder, help
+ * and widget get their type rows with the phase that first edits or draws
+ * them. The validity and editability rules and the context bindings keep
+ * their rows; they join the descriptors when their classes become kinds
+ * (phase 3-1).
+ *
+ * <p>Test-only until V0073 ({@code MetamodelConfiguration.STEP_3_KINDS}):
+ * production reads forms with the old builder into {@code DataFormElement}.
+ */
+@ConfigKind(value = "DataFormElement", fieldName = "children", collection = true)
+public class Input implements IFormPiece {
+
+    private Long id;
+    private String code;
+    @ConfigProperty(typeCode = "DataFormElementType")
+    private DataFormElementType editor;
+    private Long editorNodeId;
+    @ConfigProperty(typeCode = "DataBinding")
+    private String binding;
+    private Long bindingNodeId;
+    @ConfigProperty(typeCode = "Mandatory", defaultValue = "false")
+    private Boolean mandatory;
+    private Long mandatoryNodeId;
+    @ConfigProperty(typeCode = "Editable", defaultValue = "false")
+    private Boolean editable;
+    private Long editableNodeId;
+    @ConfigProperty(typeCode = "EntityProviderRef")
+    private String entityProviderRef;
+    private Long entityProviderRefNodeId;
+    @ConfigProperty(typeCode = "EntityRendererRef")
+    private String entityRendererRef;
+    private Long entityRendererRefNodeId;
+    @ConfigProperty(typeCode = "ReloadOnChangeOf")
+    private List<String> reloadOnChangeOf = new ArrayList<>();
+    @ConfigProperty(typeCode = "DisplayTone")
+    private DisplayTone tone;
+    private Long toneNodeId;
+    @ConfigChild
+    private VisibilityRule visibilityRule;
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    @Override
+    public String getCode() { return code; }
+    public void setCode(String code) { this.code = code; }
+
+    public DataFormElementType getEditor() { return editor; }
+    public void setEditor(DataFormElementType editor) { this.editor = editor; }
+    public Long getEditorNodeId() { return editorNodeId; }
+
+    public String getBinding() { return binding; }
+    public void setBinding(String binding) { this.binding = binding; }
+    public Long getBindingNodeId() { return bindingNodeId; }
+
+    public Boolean getMandatory() { return mandatory; }
+    public void setMandatory(Boolean mandatory) { this.mandatory = mandatory; }
+    public Long getMandatoryNodeId() { return mandatoryNodeId; }
+
+    public Boolean getEditable() { return editable; }
+    public void setEditable(Boolean editable) { this.editable = editable; }
+    public Long getEditableNodeId() { return editableNodeId; }
+
+    public String getEntityProviderRef() { return entityProviderRef; }
+    public void setEntityProviderRef(String entityProviderRef) { this.entityProviderRef = entityProviderRef; }
+    public Long getEntityProviderRefNodeId() { return entityProviderRefNodeId; }
+
+    public String getEntityRendererRef() { return entityRendererRef; }
+    public void setEntityRendererRef(String entityRendererRef) { this.entityRendererRef = entityRendererRef; }
+    public Long getEntityRendererRefNodeId() { return entityRendererRefNodeId; }
+
+    public List<String> getReloadOnChangeOf() { return reloadOnChangeOf; }
+    public void setReloadOnChangeOf(List<String> reloadOnChangeOf) { this.reloadOnChangeOf = reloadOnChangeOf; }
+
+    public DisplayTone getTone() { return tone; }
+    public void setTone(DisplayTone tone) { this.tone = tone; }
+    public Long getToneNodeId() { return toneNodeId; }
+
+    public VisibilityRule getVisibilityRule() { return visibilityRule; }
+    public void setVisibilityRule(VisibilityRule visibilityRule) { this.visibilityRule = visibilityRule; }
+}

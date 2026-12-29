@@ -187,13 +187,12 @@ class EachTest {
         return renderAll(r, List.of(record), ctx, others).get(0);
     }
 
-    // ---- production unchanged (RN11) ----
+    // ---- in production since phase 3-0 (V0072, RN15.6) ----
 
     @Test
-    void eachIsAStep1bKindOutsideProduction() {
+    void eachIsAStep1bKindInProduction() {
         for (String kind : List.of("Each", "EachEmpty")) {
-            assertTrue(MetamodelConfiguration.frameworkRegistry().kind(kind).isEmpty(), kind + " not in production");
-            assertTrue(registry.kind(kind).isPresent(), kind);
+            assertTrue(MetamodelConfiguration.frameworkRegistry().kind(kind).isPresent(), kind + " in production");
         }
         assertTrue(MetamodelConfiguration.STEP_1B_KINDS.containsAll(List.of(Each.class, EachEmpty.class)));
         List<String> lines = TypeRowView.lines(registry);
@@ -203,8 +202,8 @@ class EachTest {
                 "EachEmpty|-|empty|0|0|sciens.cyrodracs.renderer.EachEmpty")) {
             assertTrue(lines.contains(line), line + " in " + lines);
         }
-        assertTrue(TypeRowView.lines(MetamodelConfiguration.frameworkRegistry()).stream()
-                .noneMatch(l -> l.startsWith("Each")));
+        assertTrue(TypeRowView.lines(MetamodelConfiguration.frameworkRegistry())
+                .contains("Each|-|children|1|0|sciens.cyrodracs.renderer.Each"));
         for (String parent : List.of("EntityRenderer", "Box", "EachEmpty")) {
             assertTrue(registry.kind(parent).orElseThrow().relation("children").orElseThrow().allowedKinds()
                     .contains("Each"), "an Each may stand in " + parent);

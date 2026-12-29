@@ -180,18 +180,17 @@ class GroupsAndGridsTest {
         return ((Map<?, ?>) cell).get("children");
     }
 
-    // ---- production unchanged ----
+    // ---- in production since phase 3-0 (V0072, RN15.6) ----
 
     @Test
-    void theStep2KindsAreNotInProduction() {
+    void theStep2KindsAreInProduction() {
         MetamodelRegistry production = MetamodelConfiguration.frameworkRegistry();
         for (String kind : KINDS) {
-            assertTrue(production.kind(kind).isEmpty(), kind);
-            assertTrue(registry.kind(kind).isPresent(), kind);
-            assertTrue(MetamodelConfiguration.withStep1bKinds().kind(kind).isEmpty(), kind + " not in the 1b list");
+            assertTrue(production.kind(kind).isPresent(), kind);
         }
         assertEquals(11, MetamodelConfiguration.STEP_2_KINDS.size(), "R2A's eight and R2B's Icon, Image, FormLayout");
-        assertTrue(production.kind("Text").orElseThrow().relation("hints").isEmpty(), "no hints in production");
+        assertTrue(MetamodelConfiguration.FRAMEWORK_KINDS.containsAll(MetamodelConfiguration.STEP_2_KINDS));
+        assertTrue(production.kind("Text").orElseThrow().relation("hints").isPresent(), "hints in production");
     }
 
     @Test

@@ -6,9 +6,9 @@ import java.util.List;
 /**
  * The constants of an enum that the API offers: every constant except those
  * marked {@link GraphQLInternal} (a constant whose feature is not in
- * production yet, e.g. {@code InjectableBaseClass.RENDERER} while the kind
- * {@code Injectable} is outside the production registry, renderables.md
- * phase 1b-5). Used by the schema generator, the built-in enum lists and the
+ * production yet; {@code InjectableBaseClass.RENDERER} was one until its kind
+ * {@code Injectable} joined the production registry, renderables.md phases
+ * 1b-5 and 3-0). Used by the schema generator, the built-in enum lists and the
  * editor's enum values, so all three agree.
  */
 public final class EnumConstants {

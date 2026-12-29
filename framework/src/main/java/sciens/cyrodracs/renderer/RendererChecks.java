@@ -6,6 +6,10 @@ import sciens.cyrodracs.appconfig.Expression;
 import sciens.cyrodracs.appconfig.InjectableBaseClass;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.VisibilityRule;
+import sciens.cyrodracs.metamodel.ConfigChild;
+import sciens.cyrodracs.metamodel.ConfigChildren;
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
 import sciens.cyrodracs.renderer.format.Format;
 
 import java.text.DecimalFormat;
@@ -112,6 +116,12 @@ import java.util.function.Function;
  *       {@link #orphanedLabelKeys} finds translation keys of row labels that
  *       no label has any more (RN9; called once T1 brings the translation
  *       table).</li>
+ *   <li>phase 3-0 (RN15.3, P109 A), in {@link #notDrawnYet}:
+ *       {@code NOT_DRAWN_YET} on every stored node (piece, layout, hints or
+ *       slot) of a kind that a place using renderers (a list cell, a select)
+ *       does not draw yet ({@code MetamodelConfiguration.NOT_DRAWN_IN_CELL},
+ *       {@code NOT_DRAWN_IN_SELECT}); the sets shrink with the phases that
+ *       draw the kinds.</li>
  * </ul>
  *
  * Every issue is a warning on the piece's row and names the renderer and the
@@ -828,6 +838,75 @@ public final class RendererChecks {
         } catch (IllegalArgumentException e) {
             issues.add(ConfigIssue.warning("INVALID_PATTERN", idOf(piece), where(renderer, piece) + ": " + what
                     + " '" + pattern + "' is not a valid " + format.name() + " pattern (" + e.getMessage() + ")"));
+        }
+    }
+
+    /**
+     * {@code NOT_DRAWN_YET} (renderables.md RN15.3, P109 A; phase 3-0): one
+     * warning per stored node of the renderer whose kind a list cell or a
+     * select does not draw yet. The nodes are found through the configured
+     * child fields ({@link ConfigChild}, {@link ConfigChildren}), so every
+     * piece, layout, hints and slot node counts; visibility rules are drawn.
+     */
+    public static List<ConfigIssue> notDrawnYet(EntityRenderer renderer) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        List<Object> nodes = new ArrayList<>();
+        childNodes(renderer, nodes);
+        for (Object node : nodes) {
+            List<String> places = new ArrayList<>();
+            if (MetamodelConfiguration.NOT_DRAWN_IN_CELL.contains(node.getClass())) places.add("a list cell");
+            if (MetamodelConfiguration.NOT_DRAWN_IN_SELECT.contains(node.getClass())) places.add("a select");
+            if (places.isEmpty()) continue;
+            String kind = node.getClass().getAnnotation(ConfigKind.class).value();
+            issues.add(ConfigIssue.warning("NOT_DRAWN_YET", nodeId(node), "Renderer '" + renderer.getCode()
+                    + "', " + kind + " '" + nodeCode(node) + "': " + String.join(" and ", places)
+                    + " do not draw the kind " + kind + " yet; it is stored and checked, but left out where"
+                    + " the renderer is used"));
+        }
+        return issues;
+    }
+
+    /** Every configured child node below {@code owner}, depth first, in field order. */
+    private static void childNodes(Object owner, List<Object> out) {
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (!f.isAnnotationPresent(ConfigChild.class) && !f.isAnnotationPresent(ConfigChildren.class)) continue;
+                Object value;
+                try {
+                    f.setAccessible(true);
+                    value = f.get(owner);
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    continue;
+                }
+                if (value instanceof List<?> list) {
+                    for (Object child : list) {
+                        if (child != null) {
+                            out.add(child);
+                            childNodes(child, out);
+                        }
+                    }
+                } else if (value != null) {
+                    out.add(value);
+                    childNodes(value, out);
+                }
+            }
+        }
+    }
+
+    private static Long nodeId(Object node) {
+        try {
+            Object id = node.getClass().getMethod("getId").invoke(node);
+            return id instanceof Long l ? l : null;
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
+    private static String nodeCode(Object node) {
+        try {
+            return String.valueOf(node.getClass().getMethod("getCode").invoke(node));
+        } catch (ReflectiveOperationException e) {
+            return "?";
         }
     }
 
