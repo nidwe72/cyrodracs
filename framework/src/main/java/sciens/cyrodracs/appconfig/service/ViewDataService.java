@@ -1,13 +1,11 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.AppConfig;
 import sciens.cyrodracs.appconfig.AppConfigStore;
 import sciens.cyrodracs.appconfig.EntityProvider;
-import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.FilterNode;
 import sciens.cyrodracs.appconfig.SortField;
 import sciens.cyrodracs.appconfig.TableColumn;
@@ -27,7 +25,7 @@ public class ViewDataService {
     private final EntityManager entityManager;
     private final FilterExecutor filterExecutor;
     private final ColumnRenderer columnRenderer;
-    private final LabelRenderer labelRenderer;
+    private final RendererLabels rendererLabels;
     private final ReferenceGuard referenceGuard;
 
     private final EntityTypeRegistry entityTypes;
@@ -35,9 +33,9 @@ public class ViewDataService {
     public ViewDataService(AppConfigStore appConfigStore, EntityManager entityManager,
                            FilterExecutor filterExecutor, ColumnRenderer columnRenderer,
                            ReferenceGuard referenceGuard,
-                           EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
+                           EntityTypeRegistry entityTypes, RendererLabels rendererLabels) {
         this.entityTypes = entityTypes;
-        this.labelRenderer = labelRenderer;
+        this.rendererLabels = rendererLabels;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -83,29 +81,21 @@ public class ViewDataService {
         listProvider.setSortFields(provider.getSortFields());
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
                 listProvider, entityClass, offset, pageSize, userFilter,
-                filterExecutor.sortByShownText(userSort, node.getTableColumns(), config.getEntityRenderers()));
+                filterExecutor.sortByShownText(userSort, node.getTableColumns(), config.getEntityRenderers(), entityClass));
 
-        // Pre-compile renderers for columns that have them
-        Map<String, Template> columnRenderers = new LinkedHashMap<>();
-        for (TableColumn col : node.getTableColumns()) {
-            if (col.getEntityRendererRef() != null) {
-                EntityRenderer renderer = config.getEntityRenderers().get(col.getEntityRendererRef());
-                if (renderer != null && renderer.getTemplate() != null) {
-                    columnRenderers.put(col.getKey(), labelRenderer.compile(renderer.getTemplate()));
-                }
-            }
-        }
-
+        // Plain columns keep their values; renderer columns are drawn by their
+        // trees (renderables.md RN7.1, RN11, phase 1b-8), all rows at once
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Object entity : paged.items()) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", columnRenderer.getId(entity));
             for (TableColumn col : node.getTableColumns()) {
-                row.put(col.getKey(), columnRenderer.resolveAndRender(
-                        entity, col.getKey(), columnRenderers.get(col.getKey())));
+                row.put(col.getKey(), columnRenderer.resolveForCell(entity, col.getKey()));
             }
             rows.add(row);
         }
+        rendererLabels.fillRendererColumns(paged.items(), rows, node.getTableColumns(),
+                config.getEntityRenderers(), columnRenderer);
         return new PagedResult(rows, paged.totalCount(), page, pageSize);
     }
 

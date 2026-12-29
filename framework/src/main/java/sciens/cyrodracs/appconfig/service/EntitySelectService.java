@@ -1,6 +1,5 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +19,7 @@ import sciens.cyrodracs.expression.EditorEntityBuilder;
 import sciens.cyrodracs.expression.ExpressionContext;
 
 import java.lang.reflect.Method;
+import sciens.cyrodracs.renderer.RenderContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,13 +33,13 @@ public class EntitySelectService {
     private final EditorEntityBuilder editorEntityBuilder;
 
     private final EntityTypeRegistry entityTypes;
-    private final LabelRenderer labelRenderer;
+    private final RendererLabels rendererLabels;
 
     public EntitySelectService(AppConfigStore appConfigStore, EntityManager entityManager,
                                FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder,
-                               EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
+                               EntityTypeRegistry entityTypes, RendererLabels rendererLabels) {
         this.entityTypes = entityTypes;
-        this.labelRenderer = labelRenderer;
+        this.rendererLabels = rendererLabels;
         this.appConfigStore = appConfigStore;
         this.entityManager = entityManager;
         this.filterExecutor = filterExecutor;
@@ -90,8 +90,8 @@ public class EntitySelectService {
         if (renderer == null) {
             throw new IllegalArgumentException("EntityRenderer not found: " + rendererCode);
         }
-        if (renderer.getTemplate() == null || renderer.getTemplate().isEmpty()) {
-            throw new IllegalStateException("EntityRenderer '" + rendererCode + "' has no template");
+        if (!RendererLabels.canDraw(renderer)) {
+            throw new IllegalStateException("EntityRenderer '" + rendererCode + "' has no tree and no template");
         }
 
         Class<?> entityClass = resolveClass(provider.getEntityType());
@@ -126,14 +126,12 @@ public class EntitySelectService {
             paged = filterExecutor.executePagedQuery(provider, entityClass, 0, limit, search, null);
         }
 
-        // The label runs on the record itself (one LabelRenderer, viewIntegration.md V6)
-        Template template = labelRenderer.compile(renderer.getTemplate());
-
+        // The label: the renderer's tree on the record itself, as plain text
+        // (renderables.md RN7.2, phase 1b-8; a select never asks for the tree)
+        List<String> labels = rendererLabels.plain(renderer, paged.items(), RenderContext.PLAIN);
         List<EntityOption> options = new ArrayList<>();
-        for (Object entity : paged.items()) {
-            Long id = getId(entity);
-            String label = template.execute(entity);
-            options.add(new EntityOption(id, label));
+        for (int i = 0; i < paged.items().size(); i++) {
+            options.add(new EntityOption(getId(paged.items().get(i)), labels.get(i)));
         }
         return new EntitySelectCandidates(options, paged.totalCount());
     }
@@ -192,13 +190,13 @@ public class EntitySelectService {
             throw new IllegalArgumentException("EntityProvider not found: " + providerCode);
         }
         EntityRenderer renderer = config.getEntityRenderers().get(rendererCode);
-        if (renderer == null || renderer.getTemplate() == null || renderer.getTemplate().isEmpty()) {
-            throw new IllegalArgumentException("EntityRenderer not found or without template: " + rendererCode);
+        if (!RendererLabels.canDraw(renderer)) {
+            throw new IllegalArgumentException("EntityRenderer not found or without tree and template: " + rendererCode);
         }
         Class<?> entityClass = resolveClass(provider.getEntityType());
         Object entity = entityManager.find(entityClass, id);
         if (entity == null) return java.util.Optional.empty();
-        return java.util.Optional.of(labelRenderer.render(renderer.getTemplate(), entity));
+        return java.util.Optional.of(rendererLabels.plain(renderer, entity, RenderContext.PLAIN));
     }
 
     private Long getId(Object entity) {

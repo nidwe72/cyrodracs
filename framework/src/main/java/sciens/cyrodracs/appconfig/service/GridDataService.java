@@ -1,6 +1,5 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Template;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +21,7 @@ public class GridDataService {
     private final FilterExecutor filterExecutor;
     private final EditorEntityBuilder editorEntityBuilder;
     private final ColumnRenderer columnRenderer;
-    private final LabelRenderer labelRenderer;
+    private final RendererLabels rendererLabels;
     private final ReferenceGuard referenceGuard;
 
     private final EntityTypeRegistry entityTypes;
@@ -31,9 +30,9 @@ public class GridDataService {
                            FilterExecutor filterExecutor, EditorEntityBuilder editorEntityBuilder,
                            ColumnRenderer columnRenderer, ReferenceGuard referenceGuard,
                            GridSurfaceResolver gridSurfaces,
-                           EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
+                           EntityTypeRegistry entityTypes, RendererLabels rendererLabels) {
         this.entityTypes = entityTypes;
-        this.labelRenderer = labelRenderer;
+        this.rendererLabels = rendererLabels;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -99,7 +98,8 @@ public class GridDataService {
         int offset = page * pageSize;
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
                 provider, gridEntityClass, offset, pageSize, context, userFilter,
-                filterExecutor.sortByShownText(userSort, element.getTableColumns(), config.getEntityRenderers()));
+                filterExecutor.sortByShownText(userSort, element.getTableColumns(), config.getEntityRenderers(),
+                        gridEntityClass));
 
         // Baseline count for the row-count badge (gridElement.md G1.6.9).
         // When userFilter is null, baseline equals totalCount (no second query
@@ -109,28 +109,19 @@ public class GridDataService {
                 ? paged.totalCount()
                 : filterExecutor.countMatching(provider, gridEntityClass, context);
 
-        // Build column renderers
-        Map<String, Template> columnRenderers = new LinkedHashMap<>();
-        for (TableColumn col : element.getTableColumns()) {
-            if (col.getEntityRendererRef() != null) {
-                EntityRenderer renderer = config.getEntityRenderers().get(col.getEntityRendererRef());
-                if (renderer != null && renderer.getTemplate() != null) {
-                    columnRenderers.put(col.getKey(), labelRenderer.compile(renderer.getTemplate()));
-                }
-            }
-        }
-
-        // Map results to rows
+        // Map results to rows; renderer columns are drawn by their trees
+        // (renderables.md RN7.1, RN11, phase 1b-8), all rows at once
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Object entity : paged.items()) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", columnRenderer.getId(entity));
             for (TableColumn col : element.getTableColumns()) {
-                row.put(col.getKey(), columnRenderer.resolveAndRender(
-                        entity, col.getKey(), columnRenderers.get(col.getKey())));
+                row.put(col.getKey(), columnRenderer.resolveForCell(entity, col.getKey()));
             }
             rows.add(row);
         }
+        rendererLabels.fillRendererColumns(paged.items(), rows, element.getTableColumns(),
+                config.getEntityRenderers(), columnRenderer);
 
         return new GridPagedResult(rows, paged.totalCount(), page, pageSize, baselineTotal);
     }

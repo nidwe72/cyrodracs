@@ -1,6 +1,6 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Template;
+import sciens.cyrodracs.renderer.RenderContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -75,15 +75,15 @@ public class PickerCandidatesService {
     private final FilterExecutor filterExecutor;
 
     private final EntityTypeRegistry entityTypes;
-    private final LabelRenderer labelRenderer;
+    private final RendererLabels rendererLabels;
 
     public PickerCandidatesService(AppConfigStore appConfigStore,
                                    EntityManager entityManager,
                                    FilterExecutor filterExecutor,
                                    GridSurfaceResolver gridSurfaces,
-                                   EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
+                                   EntityTypeRegistry entityTypes, RendererLabels rendererLabels) {
         this.entityTypes = entityTypes;
-        this.labelRenderer = labelRenderer;
+        this.rendererLabels = rendererLabels;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -179,7 +179,7 @@ public class PickerCandidatesService {
         // Strip the picker's own column from userFilter → otherUserFilters.
         FilterNode otherUserFilters = stripPickerOwnFilter(userFilter, columnKey);
 
-        // Resolve the column's renderer (carries searchFields + sortFields + template).
+        // Resolve the column's renderer (carries searchFields + sortFields + its tree).
         String rendererRef = column.getEntityRendererRef();
         EntityRenderer renderer = rendererRef == null
                 ? null
@@ -255,14 +255,14 @@ public class PickerCandidatesService {
         typedQuery.setMaxResults(pageSize);
         List<Object> rows = typedQuery.getResultList();
 
-        // Render each candidate's label via the renderer's template (one LabelRenderer, viewIntegration.md V6).
-        Template template = labelRenderer.compile(renderer);
-
+        // Each candidate's label: the renderer's tree as plain text (renderables.md
+        // RN7.2, phase 1b-8); without a renderer the id.
+        List<String> labels = RendererLabels.canDraw(renderer)
+                ? rendererLabels.plain(renderer, rows, RenderContext.PLAIN) : null;
         List<PickerCandidate> items = new ArrayList<>(rows.size());
-        for (Object entity : rows) {
-            Long id = extractId(entity);
-            String label = template != null ? template.execute(entity) : String.valueOf(id);
-            items.add(new PickerCandidate(id, label));
+        for (int i = 0; i < rows.size(); i++) {
+            Long id = extractId(rows.get(i));
+            items.add(new PickerCandidate(id, labels != null ? labels.get(i) : String.valueOf(id)));
         }
         return new PickerCandidatesPagedResult(items, totalCount, page, pageSize);
     }

@@ -136,12 +136,16 @@ public class MetamodelConfiguration {
     /**
      * Kinds that a list cell does not draw yet (renderables.md RN15.3, P109 A):
      * the checker warns {@code NOT_DRAWN_YET} on every stored renderer node of
-     * one of them. Phase 1b-8 (the places switch) empties it.
+     * one of them. Empty since phase 1b-8: the list cells draw the renderer
+     * trees (RN11, the places switch).
      */
-    public static final Set<Class<?>> NOT_DRAWN_IN_CELL = notDrawn(STEP_1B_KINDS, STEP_2_KINDS);
+    public static final Set<Class<?>> NOT_DRAWN_IN_CELL = Set.of();
 
-    /** Kinds that a select (plain text) does not draw yet (RN15.3); phase 1b-8 empties it. */
-    public static final Set<Class<?>> NOT_DRAWN_IN_SELECT = notDrawn(STEP_1B_KINDS, STEP_2_KINDS);
+    /**
+     * Kinds that a select (plain text) does not draw yet (RN15.3); empty since
+     * phase 1b-8 (every kind gives its plain string, RN7.2).
+     */
+    public static final Set<Class<?>> NOT_DRAWN_IN_SELECT = Set.of();
 
     /**
      * Kinds that a form does not draw yet in its content slot (RN15.3): every

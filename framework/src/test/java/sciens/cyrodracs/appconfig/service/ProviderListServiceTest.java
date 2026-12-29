@@ -50,12 +50,12 @@ class ProviderListServiceTest {
     }
 
     @Test
-    void unknownNamesAndARendererWithoutTemplateAreRefused() {
+    void unknownNamesAndARendererWithoutTreeOrTemplateAreRefused() {
         assertEquals("Unknown provider 'nobody'", assertThrows(ProviderListRefusedException.class,
                 () -> ProviderListService.plan(config(), "nobody", "personName", null)).getMessage());
         assertEquals("Unknown renderer 'nothing'", assertThrows(ProviderListRefusedException.class,
                 () -> ProviderListService.plan(config(), "persons", "nothing", null)).getMessage());
-        assertEquals("Renderer 'empty' has no template", assertThrows(ProviderListRefusedException.class,
+        assertEquals("Renderer 'empty' has no tree and no template", assertThrows(ProviderListRefusedException.class,
                 () -> ProviderListService.plan(config(), "persons", "empty", null)).getMessage());
         assertThrows(ProviderListRefusedException.class, () -> service.list("", "personName", null, null, null));
         assertThrows(ProviderListRefusedException.class, () -> service.list("persons", " ", null, null, null));

@@ -1,6 +1,6 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Template;
+import sciens.cyrodracs.renderer.RenderContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -46,15 +46,15 @@ public class PendingDotPathResolverService {
     private final FilterExecutor filterExecutor;
 
     private final EntityTypeRegistry entityTypes;
-    private final LabelRenderer labelRenderer;
+    private final RendererLabels rendererLabels;
 
     public PendingDotPathResolverService(AppConfigStore appConfigStore,
                                          EntityManager entityManager,
                                          FilterExecutor filterExecutor,
                                          GridSurfaceResolver gridSurfaces,
-                                         EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
+                                         EntityTypeRegistry entityTypes, RendererLabels rendererLabels) {
         this.entityTypes = entityTypes;
-        this.labelRenderer = labelRenderer;
+        this.rendererLabels = rendererLabels;
         this.appConfigStore = appConfigStore;
         this.gridSurfaces = gridSurfaces;
         this.entityManager = entityManager;
@@ -116,7 +116,7 @@ public class PendingDotPathResolverService {
             Class<?> firstSegmentTargetType = resolveSingularTargetType(
                     sourceEntityClass, firstSegment, metamodel);
 
-            Template template = resolveTemplate(config, col.rendererRef());
+            EntityRenderer renderer = resolveRenderer(config, col.rendererRef());
 
             for (Map.Entry<Integer, Map<String, Long>> rowEntry : rowDirect.entrySet()) {
                 int pendingRowIndex = rowEntry.getKey();
@@ -130,8 +130,10 @@ public class PendingDotPathResolverService {
 
                 ResolvedLeaf leaf = resolveLeaf(firstSegmentTargetType,
                         directId, remainder);
-                String display = (leaf.entity != null && template != null)
-                        ? template.execute(leaf.entity)
+                // a pending table row's cell: the renderer's tree, plain text
+                // (renderables.md RN7.1, phase 1b-8)
+                String display = leaf.entity != null && RendererLabels.canDraw(renderer)
+                        ? rendererLabels.plain(renderer, leaf.entity, RenderContext.CELL)
                         : null;
                 out.add(new ResolvedDotPathValue(
                         pendingRowIndex, columnKey, leaf.id, display));
@@ -214,10 +216,9 @@ public class PendingDotPathResolverService {
         }
     }
 
-    private Template resolveTemplate(AppConfig config, String rendererRef) {
+    private EntityRenderer resolveRenderer(AppConfig config, String rendererRef) {
         if (rendererRef == null || rendererRef.isBlank()) return null;
-        EntityRenderer renderer = config.getEntityRenderers().get(rendererRef);
-        return labelRenderer.compile(renderer);
+        return config.getEntityRenderers().get(rendererRef);
     }
 
     private Long extractId(Object entity) {

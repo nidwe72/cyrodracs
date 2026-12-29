@@ -11,6 +11,8 @@ import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
 
+import sciens.cyrodracs.renderer.RendererPool;
+
 import java.util.List;
 
 @Controller
@@ -20,10 +22,13 @@ public class AppConfigQueryController {
     private final AppConfigTypeRepository typeRepo;
     private final EntityTypeRegistry entityTypes;
     private final String appName;
+    private final org.springframework.beans.factory.ObjectProvider<RendererPool> pool;
 
     public AppConfigQueryController(AppConfigStore store, AppConfigTypeRepository typeRepo,
                                     EntityTypeRegistry entityTypes,
-                                    @Value("${cyrodracs.app.name:cyrodracs}") String appName) {
+                                    @Value("${cyrodracs.app.name:cyrodracs}") String appName,
+                                    org.springframework.beans.factory.ObjectProvider<RendererPool> pool) {
+        this.pool = pool;
         this.store = store;
         this.typeRepo = typeRepo;
         this.entityTypes = entityTypes;
@@ -50,10 +55,34 @@ public class AppConfigQueryController {
         return store.getAppConfig();
     }
 
-    /** Problems in the live configuration (load problems and integrity checks). */
+    /**
+     * Problems in the live configuration (load problems and integrity checks)
+     * and, while the renderer pool is unhealthy, one warning
+     * {@code RENDERER_POOL_UNHEALTHY} (renderables.md RN11, parley P102 A;
+     * phase 1b-8): abandoned threads, the last problem and the failing
+     * expressions.
+     */
     @QueryMapping
     public List<sciens.cyrodracs.appconfig.ConfigIssue> configIssues() {
-        return store.getIssues();
+        List<sciens.cyrodracs.appconfig.ConfigIssue> issues = store.getIssues();
+        sciens.cyrodracs.appconfig.ConfigIssue health = poolHealthIssue(pool.getIfAvailable());
+        if (health == null) return issues;
+        List<sciens.cyrodracs.appconfig.ConfigIssue> out = new java.util.ArrayList<>(issues == null ? List.of() : issues);
+        out.add(health);
+        return out;
+    }
+
+    /** The warning for an unhealthy renderer pool (P102 A); null when healthy or without a pool. */
+    static sciens.cyrodracs.appconfig.ConfigIssue poolHealthIssue(RendererPool pool) {
+        if (pool == null) return null;
+        RendererPool.Health h = pool.health();
+        if (h.healthy()) return null;
+        StringBuilder m = new StringBuilder("The renderer pool is unhealthy: ").append(h.abandoned())
+                .append(" of at most ").append(h.maxAbandoned()).append(" runner threads abandoned");
+        if (h.lastProblem() != null) m.append("; last problem: ").append(h.lastProblem());
+        if (!h.failingExpressions().isEmpty()) m.append("; failing expressions: ").append(h.failingExpressions());
+        m.append(". Java pieces and expression rules give error pieces until an abandoned run ends.");
+        return sciens.cyrodracs.appconfig.ConfigIssue.warning("RENDERER_POOL_UNHEALTHY", null, m.toString());
     }
 
     @QueryMapping

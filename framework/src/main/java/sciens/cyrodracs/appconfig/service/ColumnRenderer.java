@@ -2,16 +2,14 @@ package sciens.cyrodracs.appconfig.service;
 
 import sciens.cyrodracs.appconfig.value.FormValues;
 
-import com.samskivert.mustache.Template;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
 
 /**
  * Shared utility for resolving column values from JPA entities.
- * Supports dot-separated paths (e.g., "author.name") and
- * label rendering via EntityRenderer templates (compiled by
- * {@link LabelRenderer}, run on the referenced record itself).
+ * Supports dot-separated paths (e.g., "author.name"); the labels of renderer
+ * columns come from {@link RendererLabels} (by the renderer's tree, phase 1b-8).
  *
  * Used by both ViewDataService (ENTITY_LIST tables) and
  * GridDataService (GRID elements).
@@ -40,18 +38,16 @@ public class ColumnRenderer {
     }
 
     /**
-     * Resolves a column value and, if the final value is a JPA entity, runs
-     * the renderer's template (from {@link LabelRenderer}) on that record.
+     * Resolves a column value for a cell: a JPA entity gives its id (a
+     * renderer column is then drawn by {@link RendererLabels#fillRendererColumns},
+     * renderables.md RN7.1, phase 1b-8), a decimal its text with its scale.
      * Returns a display-ready Object.
      */
-    public Object resolveAndRender(Object entity, String dotPath, Template rendererTemplate) {
+    public Object resolveForCell(Object entity, String dotPath) {
         Object value = resolveValue(entity, dotPath);
         if (value == null) return null;
 
         if (isJpaEntity(value.getClass())) {
-            if (rendererTemplate != null) {
-                return rendererTemplate.execute(value);
-            }
             return getId(value);
         }
         // A decimal as text, with its scale (12.50, dataForms.md DF2)

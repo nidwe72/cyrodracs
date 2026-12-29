@@ -96,10 +96,10 @@ public class AppConfigMutationService {
 
     /**
      * The hint of a refused template change, the same words as the config
-     * editor's lock (P60 A, P113 A); since phase 1b-6 the words of P127 A
-     * (the tree is read-only until the switch, 1b-8).
+     * editor's lock (P60 A, P113 A); since the switch (phase 1b-8, P127 A)
+     * again "edit it in the tree": the tree is what the places draw.
      */
-    public static final String CONVERTED_HINT = "converted; edited in the tree after the switch (1b-8)";
+    public static final String CONVERTED_HINT = "converted; edit it in the tree";
 
     /**
      * An entity type name is text since S2c; a name the registry does not
@@ -301,7 +301,7 @@ public class AppConfigMutationService {
         AppConfigObjectEntity node = objectRepo.findById(nodeId)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + nodeId));
         requireType(node);
-        refuseConvertedTree(node, false);
+        dropTemplateOnTreeStep(node, false);
         if (newCode != null && !newCode.equals(node.getCode())) {
             updateNode(nodeId, new UpdateNodeRequest(newCode, null));
         }
@@ -463,7 +463,7 @@ public class AppConfigMutationService {
         if (entity.getType() != null && RENDERER_ENTITY_TYPE.equals(entity.getType().getCode())) {
             refuseEntityTypeChange(entity.getParentObject(), null);
         }
-        refuseConvertedTree(entity, false);
+        dropTemplateOnTreeStep(entity, false);
         if (entity.getType() != null && FIELD_TYPES.contains(entity.getType().getCode())
                 && entity.getParentObject() != null) {
             for (AppConfigObjectEntity entry : reloadEntriesNaming(entity, entity.getCode())) {
@@ -519,7 +519,7 @@ public class AppConfigMutationService {
             String value = request.enumValue() != null ? request.enumValue() : entity.getEnumValue();
             refuseEntityTypeChange(entity.getParentObject(), value);
         }
-        refuseConvertedTree(entity, false);
+        dropTemplateOnTreeStep(entity, false);
         if (newCode != null && !newCode.equals(oldCode) && isPiece(entity)) {
             requireUniqueCode(ownerOf(entity), newCode, entity);
         }
@@ -714,22 +714,25 @@ public class AppConfigMutationService {
     }
 
     /**
-     * A converted renderer's tree is read-only until the switch (parley P123 A,
-     * renderables.md RN7.3; phase 1b-6): refused when {@code row} lies in its
-     * tree (below a piece or its layout); with {@code rendererCounts} also
-     * when {@code row} is the renderer itself (a piece inserted into it). Its
-     * own values (template, entity type, search and sort fields) are not
-     * part of the tree.
+     * The first tree save of a converted renderer deletes its template
+     * (parley P123 A, renderables.md RN7.3; phase 1b-8, the switch; until
+     * then, from 1b-6, such a step was refused): when {@code row} lies in its
+     * tree (below a piece or its layout), or with {@code rendererCounts} when
+     * {@code row} is the renderer itself (a piece inserted into it), the
+     * template row goes in the same change, so the renderer is "changed" for
+     * the old = new gate (P116 A: it compares only renderers that still have
+     * a template) and the template can never again disagree with the tree.
+     * Its own values (template, entity type, search and sort fields) are not
+     * part of the tree. A refused step rolls the deletion back with it.
      */
-    private void refuseConvertedTree(AppConfigObjectEntity row, boolean rendererCounts) {
+    private void dropTemplateOnTreeStep(AppConfigObjectEntity row, boolean rendererCounts) {
         AppConfigObjectEntity below = null;
         for (AppConfigObjectEntity r = row; r != null; r = r.getParentObject()) {
             if (r.getType() != null && "EntityRenderer".equals(r.getType().getCode())) {
                 boolean inTree = below == null ? rendererCounts
                         : isPiece(below) || (isKindRow(below) && !"SortField".equals(below.getType().getCode()));
                 if (inTree && isConverted(r)) {
-                    throw new ConfigChangeRejected("Renderer '" + r.getCode() + "' is " + CONVERTED_HINT
-                            + ": its tree is read-only while the lists draw it from its template");
+                    for (AppConfigObjectEntity template : childrenOfType(r, TEMPLATE_TYPE)) objectRepo.delete(template);
                 }
                 return;
             }
@@ -874,7 +877,7 @@ public class AppConfigMutationService {
                 .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
         requireType(parent);
         if (code == null || code.isBlank()) throw new IllegalArgumentException("A new node needs a code");
-        refuseConvertedTree(parent, true);
+        dropTemplateOnTreeStep(parent, true);
         if (slot != null && !slot.isBlank()) parent = slotRow(parent, slot);
         typeRepo.findByCode(typeCode).orElseThrow(() -> new IllegalArgumentException("Unknown type code: " + typeCode));
         checkPlacement(parent, typeCode, code, null);
@@ -912,8 +915,8 @@ public class AppConfigMutationService {
         AppConfigObjectEntity target = objectRepo.findById(newParentId)
                 .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + newParentId));
         requireType(target);
-        refuseConvertedTree(row, false);
-        refuseConvertedTree(target, true);
+        dropTemplateOnTreeStep(row, false);
+        dropTemplateOnTreeStep(target, true);
         if (relationFor(target, row.getType().getCode()) == null && isPiece(target)
                 && metamodel.kind(target.getType().getCode()).flatMap(k -> k.relation("content")).isPresent()) {
             target = slotRow(target, "content");
@@ -944,7 +947,7 @@ public class AppConfigMutationService {
      * smallest number that makes it new (P92: {@code series_organiser2}).
      */
     private Long copyPiece(AppConfigObjectEntity source, String newCode) {
-        refuseConvertedTree(source, false);
+        dropTemplateOnTreeStep(source, false);
         AppConfigObjectEntity owner = ownerOf(source);
         String code = newCode != null ? newCode : source.getCode() + "_copy";
         requireUniqueCode(owner, code, null);

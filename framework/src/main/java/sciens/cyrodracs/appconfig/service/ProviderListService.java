@@ -1,6 +1,5 @@
 package sciens.cyrodracs.appconfig.service;
 
-import com.samskivert.mustache.Template;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.AppConfig;
@@ -13,6 +12,7 @@ import sciens.cyrodracs.appconfig.ProviderListItem;
 import sciens.cyrodracs.appconfig.ProviderListPage;
 
 import java.lang.reflect.Method;
+import sciens.cyrodracs.renderer.RenderContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -53,14 +53,14 @@ public class ProviderListService {
     private final AppConfigStore appConfigStore;
     private final FilterExecutor filterExecutor;
     private final EntityTypeRegistry entityTypes;
-    private final LabelRenderer labelRenderer;
+    private final RendererLabels rendererLabels;
 
     public ProviderListService(AppConfigStore appConfigStore, FilterExecutor filterExecutor,
-                               EntityTypeRegistry entityTypes, LabelRenderer labelRenderer) {
+                               EntityTypeRegistry entityTypes, RendererLabels rendererLabels) {
         this.appConfigStore = appConfigStore;
         this.filterExecutor = filterExecutor;
         this.entityTypes = entityTypes;
-        this.labelRenderer = labelRenderer;
+        this.rendererLabels = rendererLabels;
     }
 
     /** What an entity provider's list runs: the rows (provider with the list-view filter), renderer, search. */
@@ -92,10 +92,11 @@ public class ProviderListService {
         Class<?> entityClass = entityTypes.classOf(plan.rows().getEntityType());
         FilterExecutor.PagedResult paged = filterExecutor.executePagedQuery(
                 plan.rows(), entityClass, (int) offset, s, plan.search(), null);
-        Template template = labelRenderer.compile(plan.renderer().getTemplate());
+        // Plain text by the renderer's tree (renderables.md RN7.2, phase 1b-8)
+        List<String> labels = rendererLabels.plain(plan.renderer(), paged.items(), RenderContext.PLAIN);
         List<ProviderListItem> items = new ArrayList<>();
-        for (Object entity : paged.items()) {
-            items.add(ProviderListItem.record(idOf(entity), template.execute(entity)));
+        for (int i = 0; i < paged.items().size(); i++) {
+            items.add(ProviderListItem.record(idOf(paged.items().get(i)), labels.get(i)));
         }
         return new ProviderListPage(items, paged.totalCount(), p, s, plan.formFiltered());
     }
@@ -109,7 +110,7 @@ public class ProviderListService {
 
     /**
      * Resolves an entity provider's list: refuses an unknown provider or
-     * renderer, a renderer without template and a renderer of another
+     * renderer, a renderer without tree and template and a renderer of another
      * entity type; the rows follow the list-view rule (B4).
      */
     static EntityPlan plan(AppConfig config, String providerCode, String rendererCode, String search) {
@@ -120,8 +121,8 @@ public class ProviderListService {
         }
         EntityRenderer renderer = config.getEntityRenderers().get(rendererCode);
         if (renderer == null) throw new ProviderListRefusedException("Unknown renderer '" + rendererCode + "'");
-        if (renderer.getTemplate() == null || renderer.getTemplate().isEmpty()) {
-            throw new ProviderListRefusedException("Renderer '" + rendererCode + "' has no template");
+        if (!RendererLabels.canDraw(renderer)) {
+            throw new ProviderListRefusedException("Renderer '" + rendererCode + "' has no tree and no template");
         }
         if (!Objects.equals(provider.getEntityType(), renderer.getEntityType())) {
             throw new ProviderListRefusedException("Renderer '" + rendererCode + "' does not fit provider '"

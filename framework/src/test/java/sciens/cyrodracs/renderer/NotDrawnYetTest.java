@@ -7,6 +7,7 @@ import sciens.cyrodracs.metamodel.MetamodelConfiguration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,20 +20,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class NotDrawnYetTest {
 
     @Test
-    void theSetsStartWithTheTwentyFourKinds() {
+    void listCellsAndSelectsDrawEveryKindSinceTheSwitch() {
+        // phase 1b-8 (renderables.md RN15.3): the places draw the trees
+        assertEquals(Set.of(), MetamodelConfiguration.NOT_DRAWN_IN_CELL);
+        assertEquals(Set.of(), MetamodelConfiguration.NOT_DRAWN_IN_SELECT);
         List<Class<?>> kinds = new ArrayList<>(MetamodelConfiguration.STEP_1B_KINDS);
         kinds.addAll(MetamodelConfiguration.STEP_2_KINDS);
         assertEquals(24, kinds.size());
-        assertEquals(List.copyOf(kinds), List.copyOf(MetamodelConfiguration.NOT_DRAWN_IN_CELL));
-        assertEquals(List.copyOf(kinds), List.copyOf(MetamodelConfiguration.NOT_DRAWN_IN_SELECT));
         kinds.remove(FormLayout.class);
         assertEquals(List.copyOf(kinds), List.copyOf(MetamodelConfiguration.NOT_DRAWN_IN_FORM),
                 "a form draws its FormLayout (the content slot's default), Inputs and Tables");
-        assertTrue(MetamodelConfiguration.FRAMEWORK_KINDS.containsAll(MetamodelConfiguration.NOT_DRAWN_IN_CELL));
+        assertTrue(MetamodelConfiguration.FRAMEWORK_KINDS.containsAll(MetamodelConfiguration.NOT_DRAWN_IN_FORM));
     }
 
     @Test
-    void everyStoredNodeOfAKindNotDrawnYetIsReported() {
+    void aRendererTreeIsDrawnByTheListsAndSelects() {
         Badge badge = new Badge();
         badge.setId(11L);
         badge.setCode("kindBadge");
@@ -55,13 +57,8 @@ class NotDrawnYetTest {
         r.setCode("contactCard");
         r.setChildren(new ArrayList<>(List.of(box, literal)));
 
-        List<ConfigIssue> issues = RendererChecks.notDrawnYet(r);
-        assertEquals(List.of(10L, 12L, 11L), issues.stream().map(ConfigIssue::nodeId).toList(),
-                "the Box, its layout and the Badge; the Text and the Literal are drawn: " + issues);
-        assertTrue(issues.stream().allMatch(i -> i.code().equals("NOT_DRAWN_YET")
-                && i.severity().equals(ConfigIssue.warning("x", null, "").severity())));
-        assertTrue(issues.get(2).message().startsWith("Renderer 'contactCard', Badge 'kindBadge': a list cell and"
-                + " a select do not draw the kind Badge yet"), issues.get(2).message());
+        assertEquals(List.of(), RendererChecks.notDrawnYet(r),
+                "since phase 1b-8 a list cell and a select draw the Box, its layout and the Badge");
     }
 
     @Test

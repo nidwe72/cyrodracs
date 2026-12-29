@@ -47,6 +47,18 @@ public class FilterExecutor {
         this.expressionResolver = expressionResolver;
     }
 
+    private RendererLabels rendererLabels;
+
+    /**
+     * Setter injection, lazily (the labels need the configuration store,
+     * which needs this class): the tree paths of renderers, kept per
+     * configuration snapshot (renderables.md RN7.1, phase 1b-8).
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRendererLabels(@org.springframework.context.annotation.Lazy RendererLabels rendererLabels) {
+        this.rendererLabels = rendererLabels;
+    }
+
     /** Holds a page of results together with the total count across all pages. */
     public record PagedResult(List<?> items, long totalCount) {}
 
@@ -360,6 +372,17 @@ public class FilterExecutor {
      */
     public List<SortField> sortByShownText(List<SortField> userSort, List<TableColumn> columns,
                                            java.util.Map<String, EntityRenderer> renderers) {
+        return sortByShownText(userSort, columns, renderers, null);
+    }
+
+    /**
+     * As {@link #sortByShownText(List, List, java.util.Map)} for rows of
+     * {@code rowClass}: a column whose key names no related record (a column
+     * that draws the row itself, renderables.md RN7.1, phase 1b-8) keeps the
+     * sort by its key, the raw value (O6 A).
+     */
+    public List<SortField> sortByShownText(List<SortField> userSort, List<TableColumn> columns,
+                                           java.util.Map<String, EntityRenderer> renderers, Class<?> rowClass) {
         if (userSort == null || userSort.isEmpty()) return userSort;
         List<SortField> result = new ArrayList<>();
         for (SortField sort : userSort) {
@@ -368,7 +391,8 @@ public class FilterExecutor {
                     .map(c -> c.getEntityRendererRef() == null ? null : renderers.get(c.getEntityRendererRef()))
                     .filter(java.util.Objects::nonNull)
                     .findFirst().orElse(null);
-            List<SortField> byShownText = renderer == null ? List.of() : shownTextSortFields(renderer);
+            boolean ownValue = rowClass != null && sort.getField() != null && !isReferencePath(rowClass, sort.getField());
+            List<SortField> byShownText = renderer == null || ownValue ? List.of() : shownTextSortFields(renderer);
             if (byShownText.isEmpty()) {
                 result.add(sort);
                 continue;
@@ -391,30 +415,69 @@ public class FilterExecutor {
             java.util.regex.Pattern.compile("\\{\\{\\s*([A-Za-z_][\\w.]*)\\s*}}");
 
     /**
-     * The fields that order records by a renderer's shown text: its sort
-     * fields, else the attributes its template shows, in the order they
-     * appear ({@code {{name}} ({{producer.company.name}})} → name, producer.company.name;
-     * section tags such as {@code {{#x}}} are skipped), ascending.
+     * The fields that order records by a renderer's shown text (RN7.1): its
+     * sort fields, else the paths of its tree in tree order (Field and Range
+     * pieces, the placeholders of Texts and display leaves; renderables.md
+     * RN7.1, phase 1b-8, {@link RendererLabels#treePaths}), for a renderer
+     * without a tree the attributes its template shows, in the order they
+     * appear ({@code {{name}} ({{producer.company.name}})} → name,
+     * producer.company.name; section tags such as {@code {{#x}}} are
+     * skipped); only paths that name attributes of the renderer's entity
+     * (no collection on the way), each once, ascending.
      */
     public List<SortField> shownTextSortFields(EntityRenderer renderer) {
         if (renderer.getSortFields() != null && !renderer.getSortFields().isEmpty()) {
             return renderer.getSortFields();
         }
         List<SortField> fields = new ArrayList<>();
-        if (renderer.getTemplate() == null) return fields;
-        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-        java.util.regex.Matcher m = TEMPLATE_VARIABLE.matcher(renderer.getTemplate());
         // no fallback without a known entity class
         if (renderer.getEntityType() == null || !entityTypes.contains(renderer.getEntityType())) return fields;
         Class<?> entity = entityTypes.classOf(renderer.getEntityType());
-        while (m.find()) {
-            if (!seen.add(m.group(1)) || !isAttributePath(entity, m.group(1))) continue;
+        List<String> paths;
+        if (renderer.isHasTree()) {
+            paths = rendererLabels != null ? rendererLabels.treePaths(renderer) : RendererLabels.pathsOf(renderer);
+        } else {
+            paths = templatePaths(renderer.getTemplate());
+        }
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        for (String path : paths) {
+            if (!seen.add(path) || !isAttributePath(entity, path)) continue;
             SortField f = new SortField();
-            f.setField(m.group(1));
+            f.setField(path);
             f.setDirection(SortDirection.ASC);
             fields.add(f);
         }
         return fields;
+    }
+
+    /** The variables of a template in the order they appear (section tags skipped). */
+    public static List<String> templatePaths(String template) {
+        List<String> out = new ArrayList<>();
+        if (template == null) return out;
+        java.util.regex.Matcher m = TEMPLATE_VARIABLE.matcher(template);
+        while (m.find()) out.add(m.group(1));
+        return out;
+    }
+
+    /** Does {@code path} end at a related record (a field whose type is an entity)? */
+    static boolean isReferencePath(Class<?> type, String path) {
+        Class<?> current = type;
+        for (String segment : path.split("\\.")) {
+            java.lang.reflect.Field field = null;
+            for (Class<?> c = current; c != null && field == null; c = c.getSuperclass()) {
+                try {
+                    field = c.getDeclaredField(segment);
+                } catch (NoSuchFieldException ignored) {
+                    // look in the superclass
+                }
+            }
+            if (field == null) return true; // unknown: as before
+            current = field.getType();
+        }
+        for (Class<?> c = current; c != null && c != Object.class; c = c.getSuperclass()) {
+            if (c.isAnnotationPresent(jakarta.persistence.Entity.class)) return true;
+        }
+        return false;
     }
 
     /** Does {@code path} name a field chain of {@code type} (fields of superclasses too)? */
