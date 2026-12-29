@@ -1,0 +1,250 @@
+package sciens.cyrodracs.form;
+
+import sciens.cyrodracs.appconfig.ConfigIssue;
+import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.DataFormElement;
+import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
+import sciens.cyrodracs.metamodel.ConfigRows;
+import sciens.cyrodracs.metamodel.ConfigTreeLoader;
+import sciens.cyrodracs.metamodel.LoadedTree;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
+import sciens.cyrodracs.metamodel.MetamodelRegistry;
+import sciens.cyrodracs.metamodel.ValueSet;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Loads a form with the generic loader (renderables.md RN15.7, metamodel.md
+ * MM6; phase 3-1) and builds its <b>derived index</b>: the flat element list
+ * {@link DataForm#getElements()} (every {@link Input} and {@link Table} by
+ * code, in tree order) with {@link DataFormElement#getType()} (a Table reads
+ * {@code GRID}), which the services, the GraphQL field
+ * {@code dataForms.elements} and the apps' tests keep reading (the
+ * derived-list contract, RN15.9).
+ *
+ * <p><b>Both shapes are read</b> until every database is converted (V0073,
+ * REL080):
+ * <ul>
+ *   <li><b>tree</b>: the form row has a content slot ({@code FormContent}); the
+ *       rows are read as they are. An Input or Table stored directly under the
+ *       form is left out (it would not be drawn); the checker reports it
+ *       ({@code FIELD_OUTSIDE_CONTENT}, {@link FormChecks#fieldsOutsideContent}).</li>
+ *   <li><b>flat</b> (every database before V0073): the elements hang directly
+ *       under the form. They are read as V0073 will store them: in a content
+ *       slot that is not stored ({@code <form>_content}, no id), an element of
+ *       type {@code GRID} as a {@link Table} whose rows {@code Editable},
+ *       {@code EntityProviderRef} and {@code ReloadOnChangeOf} count as
+ *       {@code TableEditable}, {@code TableEntityProviderRef} and
+ *       {@code TableReloadOnChangeOf}, without its {@code GRID} type row
+ *       (whose id stays the derived element's {@code typeNodeId}, so the
+ *       configuration editor still changes the type by node id). The
+ *       generic loader's own issues that the old builder did not know
+ *       ({@link #FLAT_NOTES}) are not build problems here, so a change the old
+ *       builder accepted is still accepted (old = new); they are kept as
+ *       warnings for the checker ({@link DataForm#getFlatShapeIssues()}).
+ *       {@code MISSING_POSITION} is no issue in this shape: positions were
+ *       never required in flat forms (V0073 numbers them).</li>
+ * </ul>
+ *
+ * <p>The loader reads with {@link MetamodelConfiguration#formRegistry}: the
+ * form kinds are not in the production descriptors before V0073.
+ */
+public final class FormLoader {
+
+    /** The loader's issues that are kept as checker warnings for a flat form (see the class comment). */
+    public static final Set<String> FLAT_NOTES = Set.of("UNKNOWN_CHILD", "INVALID_VALUE", "DUPLICATE_CHILD");
+
+    /** The flat element codes that a Table reads under their new codes (V0073 retypes these rows). */
+    static final Map<String, String> FLAT_TABLE_CODES = Map.of(
+            "Editable", "TableEditable",
+            "EntityProviderRef", "TableEntityProviderRef",
+            "ReloadOnChangeOf", "TableReloadOnChangeOf");
+
+    static final String ELEMENT = "DataFormElement";
+    static final String ELEMENT_TYPE = "DataFormElementType";
+    static final String TABLE = "Table";
+    static final String CONTENT = "FormContent";
+
+    private final ConfigTreeLoader loader;
+
+    /** @param production the application's registry; the form kinds are added when it lacks them */
+    public FormLoader(MetamodelRegistry production, Map<String, ValueSet> valueSets) {
+        this.loader = new ConfigTreeLoader(MetamodelConfiguration.formRegistry(production), valueSets);
+    }
+
+    /** A loaded form with its derived index, its shape and the problems met (build issues: they block a change). */
+    public record LoadedForm(DataForm form, boolean flat, List<ConfigIssue> issues) {}
+
+    /** Loads the form row {@code formRow} in whichever shape it is stored. */
+    public LoadedForm load(AppConfigObjectEntity formRow, ConfigRows rows) {
+        boolean tree = rows.childrenOf(formRow.getId()).stream().anyMatch(r -> CONTENT.equals(rows.typeOf(r)));
+        return tree ? loadTree(formRow, rows) : loadFlat(formRow, rows);
+    }
+
+    /** True when {@code row} (a child of a form row) is an Input or Table, which belongs into the content slot. */
+    static boolean isField(String typeCode) {
+        return ELEMENT.equals(typeCode) || TABLE.equals(typeCode);
+    }
+
+    private LoadedForm loadTree(AppConfigObjectEntity formRow, ConfigRows rows) {
+        Long formId = formRow.getId();
+        // fields directly under the form are left out (FIELD_OUTSIDE_CONTENT, reported by the checker)
+        ConfigRows view = new ConfigRows() {
+            @Override public List<AppConfigObjectEntity> childrenOf(Long parentId) {
+                List<AppConfigObjectEntity> children = rows.childrenOf(parentId);
+                if (!formId.equals(parentId)) return children;
+                return children.stream().filter(r -> !isField(rows.typeOf(r))).toList();
+            }
+            @Override public String typeOf(AppConfigObjectEntity row) { return rows.typeOf(row); }
+        };
+        LoadedTree<DataForm> loaded = loader.load(DataForm.class, formRow, view);
+        List<ConfigIssue> issues = new ArrayList<>(loaded.issues());
+        DataForm form = loaded.root();
+        form.setElements(derive(form, Map.of(), issues));
+        return new LoadedForm(form, false, List.copyOf(issues));
+    }
+
+    private LoadedForm loadFlat(AppConfigObjectEntity formRow, ConfigRows rows) {
+        Long formId = formRow.getId();
+        List<AppConfigObjectEntity> elements = rows.childrenOf(formId).stream()
+                .filter(r -> ELEMENT.equals(rows.typeOf(r))).toList();
+        // the GRID elements and their type rows (the last one counts, as in the old builder)
+        Map<Long, Long> gridTypeRows = new HashMap<>();
+        for (AppConfigObjectEntity element : elements) {
+            AppConfigObjectEntity typeRow = null;
+            for (AppConfigObjectEntity child : rows.childrenOf(element.getId())) {
+                if (ELEMENT_TYPE.equals(rows.typeOf(child)) && child.getEnumValue() != null) typeRow = child;
+            }
+            if (typeRow != null && DataFormElementType.GRID.name().equals(typeRow.getEnumValue())) {
+                gridTypeRows.put(element.getId(), typeRow.getId());
+            }
+        }
+        Set<Long> grids = new HashSet<>(gridTypeRows.keySet());
+        ConfigRows view = new ConfigRows() {
+            @Override public List<AppConfigObjectEntity> childrenOf(Long parentId) {
+                List<AppConfigObjectEntity> children = rows.childrenOf(parentId);
+                if (formId.equals(parentId)) {
+                    return children.stream().filter(r -> !ELEMENT.equals(rows.typeOf(r))).toList();
+                }
+                if (grids.contains(parentId)) {
+                    return children.stream().filter(r -> !ELEMENT_TYPE.equals(rows.typeOf(r))).toList();
+                }
+                return children;
+            }
+            @Override public String typeOf(AppConfigObjectEntity row) {
+                String type = rows.typeOf(row);
+                if (row.getParentObjectId() != null && grids.contains(row.getParentObjectId())) {
+                    return FLAT_TABLE_CODES.getOrDefault(type, type);
+                }
+                return type;
+            }
+        };
+        List<ConfigIssue> raw = new ArrayList<>();
+        LoadedTree<DataForm> loaded = loader.load(DataForm.class, formRow, view);
+        raw.addAll(loaded.issues());
+        DataForm form = loaded.root();
+        FormContent content = new FormContent();
+        content.setCode(formRow.getCode() + "_" + content.suffix());
+        for (AppConfigObjectEntity element : elements) {
+            LoadedTree<?> piece = grids.contains(element.getId())
+                    ? loader.load(Table.class, element, view)
+                    : loader.load(Input.class, element, view);
+            raw.addAll(piece.issues());
+            content.getChildren().add(piece.root());
+        }
+        form.setContent(content);
+        List<ConfigIssue> issues = new ArrayList<>();
+        List<ConfigIssue> notes = new ArrayList<>();
+        for (ConfigIssue issue : raw) {
+            if ("MISSING_POSITION".equals(issue.code())) continue;
+            (FLAT_NOTES.contains(issue.code()) ? notes : issues).add(issue);
+        }
+        form.setFlatShapeIssues(notes);
+        form.setElements(derive(form, gridTypeRows, issues));
+        return new LoadedForm(form, true, List.copyOf(issues));
+    }
+
+    /**
+     * The derived index (RN15.7): every Input and Table of the content slot by
+     * code, in tree order, as a {@link DataFormElement}. A code taken twice is
+     * reported as the old builder did ({@code DUPLICATE_CODE}; the later one
+     * wins).
+     */
+    static Map<String, DataFormElement> derive(DataForm form, Map<Long, Long> gridTypeRows, List<ConfigIssue> issues) {
+        Map<String, DataFormElement> elements = new LinkedHashMap<>();
+        FormContent content = form.getContent();
+        if (content == null) return elements;
+        for (Object child : content.getChildren()) {
+            DataFormElement element;
+            if (child instanceof Input input) {
+                element = fromInput(input);
+            } else if (child instanceof Table table) {
+                element = fromTable(table, gridTypeRows.get(table.getId()));
+            } else {
+                continue; // a renderer piece: no element (not drawn in forms yet, NOT_DRAWN_YET)
+            }
+            if (elements.containsKey(element.getCode())) {
+                issues.add(ConfigIssue.warning("DUPLICATE_CODE", element.getId(),
+                        "Two element of form '" + form.getCode() + "'s have the code '" + element.getCode()
+                        + "'; row " + element.getId() + " hides the earlier one"));
+            }
+            elements.put(element.getCode(), element);
+        }
+        return elements;
+    }
+
+    static DataFormElement fromInput(Input input) {
+        DataFormElement e = new DataFormElement();
+        e.setId(input.getId());
+        e.setCode(input.getCode());
+        e.setType(input.getEditor());
+        e.setTypeNodeId(input.getEditorNodeId());
+        e.setDataBinding(input.getBinding());
+        e.setDataBindingNodeId(input.getBindingNodeId());
+        e.setMandatory(Boolean.TRUE.equals(input.getMandatory()));
+        e.setMandatoryNodeId(input.getMandatoryNodeId());
+        e.setEditable(Boolean.TRUE.equals(input.getEditable()));
+        e.setEditableNodeId(input.getEditableNodeId());
+        e.setEntityProviderRef(input.getEntityProviderRef());
+        e.setEntityProviderRefNodeId(input.getEntityProviderRefNodeId());
+        e.setEntityRendererRef(input.getEntityRendererRef());
+        e.setEntityRendererRefNodeId(input.getEntityRendererRefNodeId());
+        e.setReloadOnChangeOf(new ArrayList<>(input.getReloadOnChangeOf()));
+        e.setTone(input.getTone());
+        e.setToneNodeId(input.getToneNodeId());
+        e.setVisibilityRule(input.getVisibilityRule());
+        e.setValidityRule(input.getValidityRule());
+        e.setEditabilityRule(input.getEditabilityRule());
+        return e;
+    }
+
+    static DataFormElement fromTable(Table table, Long typeNodeId) {
+        DataFormElement e = new DataFormElement();
+        e.setId(table.getId());
+        e.setCode(table.getCode());
+        e.setType(DataFormElementType.GRID);
+        e.setTypeNodeId(typeNodeId);
+        e.setEntityProviderRef(table.getEntityProviderRef());
+        e.setEntityProviderRefNodeId(table.getEntityProviderRefNodeId());
+        e.setEditable(Boolean.TRUE.equals(table.getEditable()));
+        e.setEditableNodeId(table.getEditableNodeId());
+        e.setReloadOnChangeOf(new ArrayList<>(table.getReloadOnChangeOf()));
+        e.setDataFormRef(table.getDataFormRef());
+        e.setDataFormRefNodeId(table.getDataFormRefNodeId());
+        e.setAllowAdd(!Boolean.FALSE.equals(table.getAllowAdd()));
+        e.setAllowAddNodeId(table.getAllowAddNodeId());
+        e.setParentReference(table.getParentReference());
+        e.setParentReferenceNodeId(table.getParentReferenceNodeId());
+        e.setTableColumns(new ArrayList<>(table.getTableColumns()));
+        e.setContextBindings(new ArrayList<>(table.getContextBindings()));
+        e.setVisibilityRule(table.getVisibilityRule());
+        return e;
+    }
+}

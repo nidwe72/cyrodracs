@@ -86,6 +86,25 @@ class TypeRowViewTest {
         assertEquals("DataFormLabel|DataForm|label|0|0|java.lang.String", step3.get("DataFormLabel"));
         assertEquals("DataFormElement|-|children|1|0|sciens.cyrodracs.form.Input", step3.get("DataFormElement"));
         assertEquals("GridDataFormRef|Table|dataFormRef|0|0|java.lang.String", step3.get("GridDataFormRef"));
+        // phase 3-1: the old classes of the children are kinds with their stored rows (as in both
+        // databases); only the column relation moves to the Table with V0073
+        assertEquals("ValidityRule|DataFormElement|validityRule|0|0|sciens.cyrodracs.appconfig.ValidityRule", step3.get("ValidityRule"));
+        assertEquals("ValidityExpressionRef|ValidityRule|expressionRef|0|0|java.lang.String", step3.get("ValidityExpressionRef"));
+        assertEquals("EditabilityRule|DataFormElement|editabilityRule|0|0|sciens.cyrodracs.appconfig.EditabilityRule", step3.get("EditabilityRule"));
+        assertEquals("EditabilityExpressionRef|EditabilityRule|expressionRef|0|0|java.lang.String", step3.get("EditabilityExpressionRef"));
+        assertEquals("ContextBinding|DataFormElement|contextBindings|1|0|sciens.cyrodracs.appconfig.ContextBinding", step3.get("ContextBinding"));
+        assertEquals("ContextBindingTarget|ContextBinding|target|0|0|java.lang.String", step3.get("ContextBindingTarget"));
+        assertEquals("ContextBindingSource|ContextBinding|source|0|0|java.lang.String", step3.get("ContextBindingSource"));
+        assertEquals("TableColumn|ViewNode|tableColumns|1|0|sciens.cyrodracs.appconfig.TableColumn", step3.get("TableColumn"));
+        assertEquals("TableColumnRendererRef|TableColumn|entityRendererRef|0|0|java.lang.String", step3.get("TableColumnRendererRef"));
+        assertEquals("TableColumnRestrictByVisibleRows|TableColumn|restrictByVisibleRows|0|0|java.lang.Boolean", step3.get("TableColumnRestrictByVisibleRows"));
+        assertEquals("GridTableColumn|Table|tableColumns|1|0|sciens.cyrodracs.appconfig.TableColumn", step3.get("GridTableColumn"));
+        assertEquals("GridTableColumnKey|GridTableColumn|key|0|0|java.lang.String", step3.get("GridTableColumnKey"));
+        assertEquals("GridTableColumnRendererRef|GridTableColumn|entityRendererRef|0|0|java.lang.String", step3.get("GridTableColumnRendererRef"));
+        // the production registry describes none of them (no type-row check, no descriptors.json change)
+        for (String code : List.of("ValidityRule", "EditabilityRule", "ContextBinding", "TableColumn", "GridTableColumn")) {
+            assertFalse(production.containsKey(code), code);
+        }
     }
 
     static final Path V0069 = Path.of("src/main/resources/db/migrations/V0069__renderer_types_and_position.py");

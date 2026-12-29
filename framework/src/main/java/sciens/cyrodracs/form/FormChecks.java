@@ -1,0 +1,184 @@
+package sciens.cyrodracs.form;
+
+import sciens.cyrodracs.appconfig.ConfigIssue;
+import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.TableColumn;
+import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
+import sciens.cyrodracs.renderer.AbstractPiece;
+import sciens.cyrodracs.renderer.RendererChecks;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * The checker's rules for form trees (renderables.md RN15.3, RN15.4, RN15.7;
+ * phase 3-1), called by {@code ConfigIntegrityChecker} for every form. Every
+ * issue is a warning (the issue list has no errors) and names the form.
+ *
+ * <ul>
+ *   <li>{@code DUPLICATE_CODE} (P92 A): unique in the whole form are Inputs,
+ *       Tables and pieces with a rule (FormRefs and Actions come later); two
+ *       Inputs or Tables with one code are already the build's
+ *       {@code DUPLICATE_CODE} (as before 3-1), so this rule names a pair only
+ *       when a piece with a rule is one of them. Columns are unique in their
+ *       Table (the same code in two Tables is fine), slot nodes in their
+ *       form.</li>
+ *   <li>{@code NOT_DRAWN_YET} (P109 A): a stored node in the content slot of a
+ *       kind a form does not draw yet
+ *       ({@link MetamodelConfiguration#NOT_DRAWN_IN_FORM}); Input, Table and
+ *       the FormLayout are drawn. A flat form has none.</li>
+ *   <li>{@code FIELD_OUTSIDE_CONTENT} (RN15.7, P106 A), on the rows
+ *       ({@link #fieldsOutsideContent}): an Input or Table stored directly
+ *       under a form that has a content slot (an A script or the importer
+ *       wrote it there after V0073); the form loader leaves it out, so it is
+ *       never drawn. A form without a content slot is a flat form: its
+ *       elements are read as its content until every database is converted.</li>
+ * </ul>
+ */
+public final class FormChecks {
+
+    private FormChecks() {}
+
+    /** The tree rules of one form (codes and kinds not drawn). */
+    public static List<ConfigIssue> check(DataForm form) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        uniqueCodes(form, issues);
+        notDrawnYet(form, issues);
+        return issues;
+    }
+
+    private static void uniqueCodes(DataForm form, List<ConfigIssue> issues) {
+        String where = "Form '" + form.getCode() + "'";
+        // slot nodes: unique in their form
+        Map<String, String> slots = new HashMap<>();
+        slot(where, "title", form.getTitle() == null ? null : form.getTitle().getId(),
+                form.getTitle() == null ? null : form.getTitle().getCode(), slots, issues);
+        slot(where, "content", form.getContent() == null ? null : form.getContent().getId(),
+                form.getContent() == null ? null : form.getContent().getCode(), slots, issues);
+        slot(where, "message", form.getMessage() == null ? null : form.getMessage().getId(),
+                form.getMessage() == null ? null : form.getMessage().getCode(), slots, issues);
+        slot(where, "actions", form.getActions() == null ? null : form.getActions().getId(),
+                form.getActions() == null ? null : form.getActions().getCode(), slots, issues);
+        FormContent content = form.getContent();
+        if (content == null) return;
+        // form-wide: Inputs, Tables and pieces with a rule
+        Map<String, Object> formWide = new LinkedHashMap<>();
+        for (Object child : content.getChildren()) {
+            if (child instanceof IFormPiece piece) {
+                formWide(where, piece, piece.getCode(), formWide, issues);
+            } else {
+                withRule(child, where, formWide, issues);
+            }
+            if (child instanceof Table table) columns(where, table, issues);
+        }
+    }
+
+    private static void withRule(Object node, String where, Map<String, Object> formWide, List<ConfigIssue> issues) {
+        List<Object> nodes = new ArrayList<>();
+        nodes.add(node);
+        nodes.addAll(RendererChecks.nodesBelow(node));
+        for (Object n : nodes) {
+            if (n instanceof AbstractPiece p && p.getVisibilityRule() != null) {
+                formWide(where, p, p.getCode(), formWide, issues);
+            }
+        }
+    }
+
+    private static void formWide(String where, Object node, String code, Map<String, Object> formWide,
+                                 List<ConfigIssue> issues) {
+        if (code == null) return;
+        Object other = formWide.putIfAbsent(code, node);
+        if (other == null) return;
+        // two Inputs or Tables: the build's DUPLICATE_CODE already (FormLoader.derive)
+        if (other instanceof IFormPiece && node instanceof IFormPiece) return;
+        issues.add(ConfigIssue.warning("DUPLICATE_CODE", RendererChecks.idOfNode(node), where + ", "
+                + kindOf(node) + " '" + code + "': the code is taken in the form (" + kindOf(other)
+                + "); Inputs, Tables and pieces with a rule need a code unique in the whole form (P92)"));
+    }
+
+    private static void columns(String where, Table table, List<ConfigIssue> issues) {
+        Set<String> seen = new HashSet<>();
+        for (TableColumn col : table.getTableColumns()) {
+            if (col.getCode() != null && !seen.add(col.getCode())) {
+                issues.add(ConfigIssue.warning("DUPLICATE_CODE", col.getId(), where + ", table '" + table.getCode()
+                        + "', column '" + col.getCode() + "': the code is taken by another column of this table"));
+            }
+        }
+    }
+
+    private static void slot(String where, String name, Long id, String code, Map<String, String> slots,
+                             List<ConfigIssue> issues) {
+        if (code == null) return;
+        String other = slots.putIfAbsent(code, name);
+        if (other != null) {
+            issues.add(ConfigIssue.warning("DUPLICATE_CODE", id, where + ": its slot " + name + " has the code '"
+                    + code + "' of its slot " + other));
+        }
+    }
+
+    private static void notDrawnYet(DataForm form, List<ConfigIssue> issues) {
+        FormContent content = form.getContent();
+        if (content == null) return;
+        for (Object node : RendererChecks.nodesBelow(content)) {
+            if (!MetamodelConfiguration.NOT_DRAWN_IN_FORM.contains(node.getClass())) continue;
+            String kind = kindOf(node);
+            issues.add(ConfigIssue.warning("NOT_DRAWN_YET", RendererChecks.idOfNode(node), "Form '" + form.getCode()
+                    + "', " + kind + " '" + codeOf(node) + "': a form does not draw the kind " + kind
+                    + " yet; it is stored and checked, but left out of the form"));
+        }
+    }
+
+    /**
+     * {@code FIELD_OUTSIDE_CONTENT}: rows of an Input ({@code DataFormElement})
+     * or a Table directly under a form row that has a content slot
+     * ({@code FormContent}). {@code typeOf} gives a row's type code.
+     */
+    public static List<ConfigIssue> fieldsOutsideContent(Collection<AppConfigObjectEntity> rows,
+                                                         Function<AppConfigObjectEntity, String> typeOf) {
+        Map<Long, AppConfigObjectEntity> forms = new HashMap<>();
+        Set<Long> withContent = new HashSet<>();
+        for (AppConfigObjectEntity row : rows) {
+            if ("DataForm".equals(typeOf.apply(row))) forms.put(row.getId(), row);
+        }
+        for (AppConfigObjectEntity row : rows) {
+            if (FormLoader.CONTENT.equals(typeOf.apply(row)) && forms.containsKey(row.getParentObjectId())) {
+                withContent.add(row.getParentObjectId());
+            }
+        }
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (AppConfigObjectEntity row : rows) {
+            String type = typeOf.apply(row);
+            if (!FormLoader.isField(type) || !withContent.contains(row.getParentObjectId())) continue;
+            AppConfigObjectEntity form = forms.get(row.getParentObjectId());
+            issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", row.getId(), "Form '" + form.getCode() + "', "
+                    + (FormLoader.TABLE.equals(type) ? "Table" : "Input") + " '" + row.getCode()
+                    + "' (row " + row.getId() + ") is stored directly under the form, outside its content slot '"
+                    + form.getCode() + "_content'; it is not loaded and never drawn: move it into the content slot"));
+        }
+        return issues;
+    }
+
+    private static String kindOf(Object node) {
+        if (node instanceof Input) return "Input";
+        ConfigKind kind = node.getClass().getAnnotation(ConfigKind.class);
+        return kind != null ? kind.value() : node.getClass().getSimpleName();
+    }
+
+    private static String codeOf(Object node) {
+        if (node instanceof AbstractPiece p) return p.getCode();
+        try {
+            return String.valueOf(node.getClass().getMethod("getCode").invoke(node));
+        } catch (ReflectiveOperationException e) {
+            return "?";
+        }
+    }
+}

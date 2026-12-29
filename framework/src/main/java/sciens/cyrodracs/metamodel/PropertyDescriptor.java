@@ -18,12 +18,18 @@ public final class PropertyDescriptor {
     private final String valueSet;
     private final Field field;
     private final Field nodeIdField;
+    /** What follows a relation's legacy prefix (see {@link #typeCodeUnder}). */
+    private final String prefixedSuffix;
 
-    PropertyDescriptor(String name, String typeCode, Class<?> valueType, boolean multiValued,
+    PropertyDescriptor(String name, String kindCode, String typeCode, Class<?> valueType, boolean multiValued,
                        String defaultValue, Object defaultObject, boolean required, String valueSet,
                        Field field, Field nodeIdField) {
         this.name = name;
         this.typeCode = typeCode;
+        // an explicit code that starts with the kind's code keeps its own ending under a prefix
+        // (TableColumnRendererRef -> GridTableColumnRendererRef, renderables.md RN15.2); else the field name
+        this.prefixedSuffix = typeCode.startsWith(kindCode) && typeCode.length() > kindCode.length()
+                ? typeCode.substring(kindCode.length()) : MetamodelRegistry.capitalize(name);
         this.valueType = valueType;
         this.multiValued = multiValued;
         this.defaultValue = defaultValue;
@@ -40,9 +46,18 @@ public final class PropertyDescriptor {
     /** The property's own type code (outside any relation with a legacy prefix). */
     public String typeCode() { return typeCode; }
 
-    /** The type code of the property in a relation with the given legacy prefix (null: none). */
+    /**
+     * The type code of the property in a relation with the given legacy prefix
+     * (null: none): the prefix plus the field name with a capital
+     * ({@code EntityRendererSortFieldDirection}); a property whose own code
+     * starts with its kind's code keeps that code's ending instead
+     * ({@code TableColumnRendererRef} of the field {@code entityRendererRef}
+     * is {@code GridTableColumnRendererRef} under the prefix
+     * {@code GridTableColumn}; phase 3-1). For codes made by the default rule
+     * both give the same.
+     */
     public String typeCodeUnder(String propertyPrefix) {
-        return propertyPrefix == null ? typeCode : propertyPrefix + MetamodelRegistry.capitalize(name);
+        return propertyPrefix == null ? typeCode : propertyPrefix + prefixedSuffix;
     }
 
     /** The Java type of one value (the element type of a multi-valued property). */

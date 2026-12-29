@@ -1,10 +1,24 @@
 package sciens.cyrodracs.appconfig;
 
-/** Decides per record whether a form element may be edited: a BOOLEAN_VALUE expression (F1). */
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.ConfigProperty;
+
+/**
+ * Decides per record whether a form element may be edited: a BOOLEAN_VALUE expression (F1).
+ *
+ * <p>Since phase 3-1 an annotated kind of the form tree (renderables.md
+ * RN15.2, RN15.7) with its old codes and its legacy place under
+ * {@code DataFormElement}; test-only like the other form kinds
+ * ({@code MetamodelConfiguration.STEP_3_KINDS}): the form loader
+ * ({@code sciens.cyrodracs.form.FormLoader}) reads it, the production
+ * descriptors do not describe it until V0073.
+ */
+@ConfigKind(value = "EditabilityRule", legacyParent = "DataFormElement", fieldName = "editabilityRule")
 public class EditabilityRule implements Coded {
 
     private Long id;
     private String code;
+    @ConfigProperty(typeCode = "EditabilityExpressionRef")
     private String expressionRef;
     private Long expressionRefNodeId;
 

@@ -1,0 +1,367 @@
+package sciens.cyrodracs.appconfig.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
+import org.springframework.test.util.ReflectionTestUtils;
+import sciens.cyrodracs.appconfig.AppConfig;
+import sciens.cyrodracs.appconfig.ConfigIssue;
+import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.DataFormElement;
+import sciens.cyrodracs.appconfig.DataFormElementType;
+import sciens.cyrodracs.appconfig.EntityTypeRegistry;
+import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
+import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
+import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
+import sciens.cyrodracs.form.FormChecks;
+import sciens.cyrodracs.form.FormContent;
+import sciens.cyrodracs.form.Input;
+import sciens.cyrodracs.form.Table;
+import sciens.cyrodracs.metamodel.MetamodelConfiguration;
+import sciens.cyrodracs.renderer.Badge;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+
+/**
+ * Forms load with the generic loader (renderables.md RN15.7, phase 3-1): the
+ * derived index equals the old builder's forms field by field on a flat
+ * form, the tree shape (as V0073 will store it, converted here in memory)
+ * gives the same index, and the checker's form rules (P92, RN15.3, RN15.7).
+ */
+@ExtendWith(MockitoExtension.class)
+class FormLoadingTest {
+
+    @Mock AppConfigObjectRepository objectRepo;
+    @Mock EntityTypeRegistry entityTypes;
+
+    AppConfigTreeBuilder builder;
+    final Map<String, AppConfigTypeEntity> types = new HashMap<>();
+    final List<AppConfigObjectEntity> rows = new ArrayList<>();
+    long typeIds = 1;
+
+    @BeforeEach
+    void setUp() {
+        builder = new AppConfigTreeBuilder(objectRepo, entityTypes, MetamodelConfiguration.frameworkRegistry());
+        lenient().when(entityTypes.contains(any())).thenAnswer(a -> Set.of("CONTACT", "ADDRESS").contains(a.getArgument(0)));
+        lenient().when(entityTypes.modelPackage()).thenReturn("demo.model");
+        lenient().when(objectRepo.findAll(any(Sort.class))).thenAnswer(a -> List.copyOf(rows));
+    }
+
+    // ---- rows ----
+
+    AppConfigObjectEntity row(long id, Long parent, String type, String code, String enumValue, Integer position) {
+        AppConfigObjectEntity e = new AppConfigObjectEntity();
+        ReflectionTestUtils.setField(e, "id", id);
+        e.setType(types.computeIfAbsent(type, c -> {
+            AppConfigTypeEntity t = new AppConfigTypeEntity();
+            ReflectionTestUtils.setField(t, "id", typeIds++);
+            t.setCode(c);
+            return t;
+        }));
+        e.setCode(code);
+        e.setEnumValue(enumValue);
+        e.setPosition(position);
+        if (parent != null) e.setParentObject(byId(parent));
+        rows.add(e);
+        return e;
+    }
+
+    AppConfigObjectEntity row(long id, Long parent, String type, String code) {
+        return row(id, parent, type, code, null, null);
+    }
+
+    AppConfigObjectEntity byId(long id) {
+        return rows.stream().filter(r -> r.getId() == id).findFirst().orElseThrow();
+    }
+
+    /**
+     * A flat contact form as the demo stores it: four Inputs (every kind of
+     * property, rules, reload entries, a display element) and two GRIDs (row
+     * form, provider, columns with and without positions, allowAdd, a rule).
+     */
+    void flatContactForm() {
+        row(1, null, "AppConfig", "default");
+        row(2, 1L, "DataForm", "contactForm", null, 1);
+        row(3, 2L, "DataFormEntityType", "contactForm_entity", "CONTACT", null);
+        row(4, 2L, "DataFormLabel", "Contact");
+        // Input kind: a radio group with a rule and a validity rule
+        row(10, 2L, "DataFormElement", "kind", null, 1);
+        row(11, 10L, "DataFormElementType", "kind_type", "RADIO_GROUP", null);
+        row(12, 10L, "DataBinding", "kind");
+        row(13, 10L, "Mandatory", "true");
+        row(14, 10L, "Editable", "true");
+        row(15, 10L, "VisibilityRule", "kind_visibility");
+        row(16, 15L, "VisibilityExpressionRef", "isPerson");
+        row(17, 10L, "ValidityRule", "kind_validity");
+        row(18, 17L, "ValidityExpressionRef", "kindValid");
+        // Input nationality: a select with provider, renderer, two reload entries, an editability rule
+        row(20, 2L, "DataFormElement", "nationality", null, 2);
+        row(21, 20L, "DataFormElementType", "nationality_type", "ENTITY_SELECT", null);
+        row(22, 20L, "DataBinding", "nationality");
+        row(23, 20L, "Editable", "false");
+        row(24, 20L, "EntityProviderRef", "allCountries");
+        row(25, 20L, "EntityRendererRef", "countryCaption");
+        row(26, 20L, "ReloadOnChangeOf", "kind", null, 1);
+        row(27, 20L, "ReloadOnChangeOf", "addresses", null, 2);
+        row(28, 20L, "EditabilityRule", "nationality_editability");
+        row(29, 28L, "EditabilityExpressionRef", "canEdit");
+        // Input note: a display element with a tone, no Mandatory row
+        row(30, 2L, "DataFormElement", "note", null, 3);
+        row(31, 30L, "DataFormElementType", "note_type", "ALERT", null);
+        row(32, 30L, "DataBinding", "note");
+        row(33, 30L, "Editable", "false");
+        row(34, 30L, "DisplayTone", "note_tone", "WARNING", null);
+        // GRID addresses: row form, provider, editable, reload, a rule, three columns
+        row(40, 2L, "DataFormElement", "addresses", null, 4);
+        row(41, 40L, "DataFormElementType", "addresses_type", "GRID", null);
+        row(42, 40L, "Editable", "true");
+        row(43, 40L, "GridDataFormRef", "addressForm");
+        row(44, 40L, "ParentReference", "contact");
+        row(45, 40L, "EntityProviderRef", "allAddresses");
+        row(46, 40L, "ReloadOnChangeOf", "kind", null, 1);
+        row(47, 40L, "VisibilityRule", "addresses_visibility");
+        row(48, 47L, "VisibilityExpressionRef", "isPerson");
+        row(50, 40L, "GridTableColumn", "col_street", null, 1);
+        row(51, 50L, "GridTableColumnKey", "street");
+        row(52, 50L, "GridTableColumnHeader", "Street");
+        row(53, 40L, "GridTableColumn", "col_country", null, 2);
+        row(54, 53L, "GridTableColumnKey", "country");
+        row(55, 53L, "GridTableColumnRendererRef", "countryCaption");
+        row(56, 53L, "GridTableColumnRestrictByVisibleRows", "false");
+        // a column a test configuration wrote without a position: no MISSING_POSITION in a flat form
+        row(57, 40L, "GridTableColumn", "col_city", null, null);
+        row(58, 57L, "GridTableColumnKey", "city");
+        // GRID members: the form as its own row form, no provider, no "+"
+        row(60, 2L, "DataFormElement", "members", null, 5);
+        row(61, 60L, "DataFormElementType", "members_type", "GRID", null);
+        row(62, 60L, "Editable", "false");
+        row(63, 60L, "GridDataFormRef", "contactForm");
+        row(64, 60L, "GridAllowAdd", "false");
+        row(65, 60L, "ParentReference", "partOf");
+        row(66, 60L, "GridTableColumn", "col_name", null, 1);
+        row(67, 66L, "GridTableColumnKey", "name");
+        // an element a script wrote without a position: read behind the others, as before
+        row(70, 2L, "DataFormElement", "email", null, null);
+        row(71, 70L, "DataFormElementType", "email_type", "INPUT_EMAIL", null);
+        row(72, 70L, "Editable", "true");
+    }
+
+    /**
+     * The same rows in the tree shape, as V0073 is to store them (RN15.6): a
+     * content slot under the form, every element under it with its position
+     * (numbered per form), a GRID as a {@code Table} without its type row and
+     * with its retyped Editable/EntityProviderRef/ReloadOnChangeOf rows.
+     */
+    void convertToTree() {
+        AppConfigObjectEntity form = byId(2);
+        row(900, 2L, "FormContent", "contactForm_content");
+        AppConfigObjectEntity content = byId(900);
+        int position = 0;
+        List<AppConfigObjectEntity> elements = rows.stream()
+                .filter(r -> r.getType().getCode().equals("DataFormElement") && form.getId().equals(r.getParentObjectId()))
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER).toList();
+        for (AppConfigObjectEntity element : elements) {
+            element.setParentObject(content);
+            element.setPosition(++position);
+            boolean grid = rows.stream().anyMatch(r -> element.getId().equals(r.getParentObjectId())
+                    && r.getType().getCode().equals("DataFormElementType") && "GRID".equals(r.getEnumValue()));
+            if (!grid) continue;
+            element.setType(type("Table"));
+            for (AppConfigObjectEntity child : List.copyOf(rows)) {
+                if (!element.getId().equals(child.getParentObjectId())) continue;
+                switch (child.getType().getCode()) {
+                    case "DataFormElementType" -> rows.remove(child);
+                    case "Editable" -> child.setType(type("TableEditable"));
+                    case "EntityProviderRef" -> child.setType(type("TableEntityProviderRef"));
+                    case "ReloadOnChangeOf" -> child.setType(type("TableReloadOnChangeOf"));
+                    default -> { }
+                }
+            }
+        }
+        // V0073 numbers the columns too where a position is missing
+        rows.stream().filter(r -> r.getType().getCode().equals("GridTableColumn") && r.getPosition() == null)
+                .forEach(r -> r.setPosition(99));
+    }
+
+    AppConfigTypeEntity type(String code) {
+        return types.computeIfAbsent(code, c -> {
+            AppConfigTypeEntity t = new AppConfigTypeEntity();
+            ReflectionTestUtils.setField(t, "id", typeIds++);
+            t.setCode(c);
+            return t;
+        });
+    }
+
+    // ---- a field-by-field dump of forms (old = new, RN15.12) ----
+
+    static String dump(Map<String, DataForm> forms) {
+        StringBuilder out = new StringBuilder();
+        for (DataForm form : forms.values()) {
+            String f = "form " + form.getCode();
+            out.append(f).append(" id=").append(form.getId()).append(" entity=").append(form.getEntity())
+                    .append('/').append(form.getEntityNodeId()).append(" label=").append(form.getLabel())
+                    .append('/').append(form.getLabelNodeId()).append('\n');
+            for (var e : form.getElements().entrySet()) dumpObject(out, f + "." + e.getKey(), e.getValue());
+        }
+        return out.toString();
+    }
+
+    private static void dumpObject(StringBuilder out, String path, Object value) {
+        // the one known difference: the old builder left a rule's negate null, the kind's default is false
+        // (not in the GraphQL schema; forms take only the expression form, RN3.4)
+        if (value == null && path.endsWith("visibilityRule.negate")) value = Boolean.FALSE;
+        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean
+                || value instanceof Enum<?>) {
+            out.append(path).append('=').append(value).append('\n');
+        } else if (value instanceof List<?> list) {
+            out.append(path).append(".size=").append(list.size()).append('\n');
+            for (int i = 0; i < list.size(); i++) dumpObject(out, path + "[" + i + "]", list.get(i));
+        } else {
+            for (Class<?> c = value.getClass(); c != Object.class; c = c.getSuperclass()) {
+                for (Field field : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    field.setAccessible(true);
+                    try {
+                        dumpObject(out, path + "." + field.getName(), field.get(value));
+                    } catch (IllegalAccessException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- tests ----
+
+    @Test
+    void aFlatFormLoadsAsTheOldBuilderBuiltIt() {
+        flatContactForm();
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        Map<String, DataForm> old = builder.buildFormsWithOldBuilder();
+        assertEquals(dump(old), dump(result.config().getDataForms()));
+        DataForm form = result.config().getDataForms().get("contactForm");
+        assertEquals(List.of("kind", "nationality", "note", "addresses", "members", "email"),
+                List.copyOf(form.getElements().keySet()));
+        assertEquals(DataFormElementType.GRID, form.getElements().get("addresses").getType());
+        assertEquals(41L, form.getElements().get("addresses").getTypeNodeId(), "the GRID row stays editable by id");
+        assertEquals(List.of(), form.getFlatShapeIssues());
+        // the derived index is made from the tree: a content slot that is not stored
+        FormContent content = form.getContent();
+        assertNull(content.getId());
+        assertEquals("contactForm_content", content.getCode());
+        assertInstanceOf(Input.class, content.getChildren().get(0));
+        assertInstanceOf(Table.class, content.getChildren().get(3));
+        assertEquals(3, ((Table) content.getChildren().get(3)).getTableColumns().size());
+    }
+
+    @Test
+    void theTreeShapeGivesTheSameDerivedIndex() {
+        flatContactForm();
+        String flat = dump(builder.build().config().getDataForms());
+        convertToTree();
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactForm");
+        assertEquals(900L, form.getContent().getId());
+        // the only difference: a Table has no GRID type row any more
+        String expected = flat.replace("form contactForm.addresses.typeNodeId=41", "form contactForm.addresses.typeNodeId=null")
+                .replace("form contactForm.members.typeNodeId=61", "form contactForm.members.typeNodeId=null");
+        assertEquals(expected, dump(result.config().getDataForms()));
+        assertEquals(List.of(), FormChecks.check(form));
+    }
+
+    @Test
+    void aFlatFormKeepsTheOldLeniencyAsWarnings() {
+        flatContactForm();
+        // a GRID row on a text field, an unreadable Boolean: the old builder took or ignored them
+        row(80, 70L, "GridAllowAdd", "false");
+        row(81, 10L, "Mandatory", "yes");
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues(), "no build problem: a change the old builder accepted is accepted");
+        DataForm form = result.config().getDataForms().get("contactForm");
+        assertEquals(List.of("INVALID_VALUE", "UNKNOWN_CHILD"),
+                form.getFlatShapeIssues().stream().map(ConfigIssue::code).sorted().toList());
+        assertFalse(form.getElements().get("kind").isMandatory(), "'yes' is not true, as before");
+    }
+
+    @Test
+    void aDuplicateElementCodeIsReportedAsBefore() {
+        flatContactForm();
+        row(90, 2L, "DataFormElement", "note", null, 9);
+        row(91, 90L, "DataFormElementType", "note_type", "INPUT_STRING", null);
+        List<ConfigIssue> issues = builder.build().issues();
+        assertEquals(1, issues.size());
+        assertEquals("DUPLICATE_CODE", issues.get(0).code());
+        assertEquals("Two element of form 'contactForm's have the code 'note'; row 90 hides the earlier one",
+                issues.get(0).message());
+        assertEquals(DataFormElementType.INPUT_STRING,
+                builder.build().config().getDataForms().get("contactForm").getElements().get("note").getType());
+    }
+
+    @Test
+    void aFieldOutsideTheContentSlotIsLeftOutAndReported() {
+        flatContactForm();
+        convertToTree();
+        row(95, 2L, "DataFormElement", "stray", null, 7);
+        row(96, 95L, "DataFormElementType", "stray_type", "INPUT_STRING", null);
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues(), "no UNKNOWN_CHILD: the checker names it");
+        assertFalse(result.config().getDataForms().get("contactForm").getElements().containsKey("stray"));
+        List<ConfigIssue> checks = FormChecks.fieldsOutsideContent(rows, r -> r.getType().getCode());
+        assertEquals(List.of("FIELD_OUTSIDE_CONTENT"), checks.stream().map(ConfigIssue::code).toList());
+        assertEquals(95L, checks.get(0).nodeId());
+        // a flat form is no such case: its elements are its content
+        rows.removeIf(r -> r.getId() == 900L);
+        assertEquals(List.of(), FormChecks.fieldsOutsideContent(rows, r -> r.getType().getCode()));
+    }
+
+    @Test
+    void codesAndKindsNotDrawnInATreeForm() {
+        flatContactForm();
+        convertToTree();
+        // a column code twice in one table; the same code in another table is fine
+        row(97, 60L, "GridTableColumn", "col_name", null, 2);
+        row(98, 40L, "GridTableColumn", "col_name", null, 4);
+        // a Badge with a rule in the content slot, coded like an Input
+        row(100, 900L, "Badge", "kind", null, 10);
+        row(101, 100L, "BadgePath", "kind");
+        row(102, 100L, "VisibilityRule", "kind_badge_visibility");
+        row(103, 102L, "VisibilityRulePath", "kind");
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactForm");
+        assertFalse(form.getElements().containsKey("col_name"));
+        assertEquals("kind", form.getElements().get("kind").getCode());
+        assertInstanceOf(Badge.class, form.getContent().getChildren().get(form.getContent().getChildren().size() - 1));
+        Map<String, List<Long>> byCode = FormChecks.check(form).stream().collect(Collectors.groupingBy(
+                ConfigIssue::code, LinkedHashMap::new, Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
+        assertEquals(Map.of("DUPLICATE_CODE", List.of(97L, 100L), "NOT_DRAWN_YET", List.of(100L)), byCode);
+    }
+
+    @Test
+    void theOldBuilderIsStillThere() {
+        flatContactForm();
+        AppConfig config = builder.buildTree();
+        DataFormElement members = config.getDataForms().get("contactForm").getElements().get("members");
+        DataFormElement oldMembers = builder.buildFormsWithOldBuilder().get("contactForm").getElements().get("members");
+        assertFalse(members.isAllowAdd());
+        assertFalse(oldMembers.isAllowAdd());
+        assertEquals("contactForm", members.getDataFormRef());
+    }
+}

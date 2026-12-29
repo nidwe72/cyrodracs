@@ -2,9 +2,13 @@ package sciens.cyrodracs.metamodel;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import sciens.cyrodracs.appconfig.ContextBinding;
 import sciens.cyrodracs.appconfig.DataForm;
+import sciens.cyrodracs.appconfig.EditabilityRule;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.SortField;
+import sciens.cyrodracs.appconfig.TableColumn;
+import sciens.cyrodracs.appconfig.ValidityRule;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.form.FormActions;
 import sciens.cyrodracs.form.FormContent;
@@ -100,15 +104,22 @@ public class MetamodelConfiguration {
      * the Form ({@link DataForm}, annotated in place) with its slot kinds
      * {@link FormTitle}, {@link FormContent}, {@link FormMessage},
      * {@link FormActions}, and the pieces {@link Input} (code
-     * {@code DataFormElement}) and {@link Table}. <b>Test-only</b> until
-     * V0073 converts the forms (P112 A): the forms are still flat, so
-     * production loads them with the old builder. V0072 wrote the type rows of
-     * the new codes already (the slots, {@code Table} and its three new
-     * properties); the kept codes move to their new place with V0073. Tests
-     * use {@link #withStep3Kinds()}.
+     * {@code DataFormElement}) and {@link Table}; since phase 3-1 also the
+     * old classes of their children {@link ValidityRule},
+     * {@link EditabilityRule}, {@link ContextBinding} and {@link TableColumn}
+     * (old codes, old places). <b>Not in the production descriptors</b> until
+     * V0073 converts the forms (P112 A): the type rows are still the flat
+     * ones, so the descriptors, {@code descriptors.json}, the type-row check
+     * and the schema leave them out. Since phase 3-1 the form loader
+     * ({@code sciens.cyrodracs.form.FormLoader}) reads every form with them
+     * ({@link #formRegistry}), in both shapes (renderables.md RN15.7). V0072
+     * wrote the type rows of the new codes already (the slots, {@code Table}
+     * and its three new properties); the kept codes move to their new place
+     * with V0073. Tests use {@link #withStep3Kinds()}.
      */
     public static final List<Class<?>> STEP_3_KINDS = List.of(DataForm.class, FormTitle.class, FormContent.class,
-            FormMessage.class, FormActions.class, Input.class, Table.class);
+            FormMessage.class, FormActions.class, Input.class, Table.class,
+            ValidityRule.class, EditabilityRule.class, ContextBinding.class, TableColumn.class);
 
     /**
      * The configured kinds, listed by hand until scanning (MM11): the pilot
@@ -185,6 +196,20 @@ public class MetamodelConfiguration {
     public static MetamodelRegistry withStep3Kinds() {
         List<Class<?>> kinds = new ArrayList<>(FRAMEWORK_KINDS);
         kinds.addAll(STEP_3_KINDS);
+        return MetamodelRegistry.of(kinds);
+    }
+
+    /**
+     * The registry the form loader reads forms with (renderables.md RN15.7,
+     * phase 3-1): the given one when it describes forms already (from V0073
+     * on), else its kinds plus {@link #STEP_3_KINDS}. Never used for the
+     * descriptors, the type rows or the schema.
+     */
+    public static MetamodelRegistry formRegistry(MetamodelRegistry production) {
+        if (production.kindOf(DataForm.class).isPresent()) return production;
+        List<Class<?>> kinds = new ArrayList<>();
+        production.kinds().forEach(k -> kinds.add(k.javaClass()));
+        STEP_3_KINDS.stream().filter(k -> !kinds.contains(k)).forEach(kinds::add);
         return MetamodelRegistry.of(kinds);
     }
 

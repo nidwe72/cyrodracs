@@ -221,7 +221,7 @@ public final class MetamodelRegistry {
         String typeCode = a.typeCode().isEmpty() ? kindCode + capitalize(f.getName()) : a.typeCode();
         Field nodeIdField = multi ? null : plainField(c, f.getName() + "NodeId", Long.class);
         if (nodeIdField != null) nodeIdField.setAccessible(true);
-        return new PropertyDescriptor(f.getName(), typeCode, valueType, multi, defaultValue, defaultObject,
+        return new PropertyDescriptor(f.getName(), kindCode, typeCode, valueType, multi, defaultValue, defaultObject,
                 a.required(), valueSet, f, nodeIdField);
     }
 

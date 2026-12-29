@@ -1,7 +1,10 @@
 package sciens.cyrodracs.form;
 
+import sciens.cyrodracs.appconfig.ContextBinding;
+import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.metamodel.ConfigChild;
+import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.metamodel.ConfigProperty;
 
@@ -20,9 +23,11 @@ import java.util.List;
  * <p>Neither the provider nor the row form is required: a read-only list has
  * a provider only, others a row form only or both. Not editable by default,
  * as today; "+" is shown by default (with a row form). The columns
- * ({@code GridTableColumn}) keep their rows and join the descriptors when
- * {@code TableColumn} becomes a kind (phase 3-1). No "hide the parent field"
- * flag (P119 B).
+ * ({@link TableColumn} in the relation {@code tableColumns}, legacy code and
+ * prefix {@code GridTableColumn}, ordered) and the context bindings keep
+ * their rows (both since phase 3-1). No "hide the parent field" flag
+ * (P119 B). The form loader ({@link FormLoader}) turns a Table into the
+ * derived {@code DataFormElement} of type {@code GRID}.
  *
  * <p>Test-only until V0073 ({@code MetamodelConfiguration.STEP_3_KINDS}).
  */
@@ -50,6 +55,10 @@ public class Table implements IFormPiece {
     private Long parentReferenceNodeId;
     @ConfigChild
     private VisibilityRule visibilityRule;
+    @ConfigChildren(typeCode = "GridTableColumn", propertyPrefix = "GridTableColumn", ordered = true)
+    private List<TableColumn> tableColumns = new ArrayList<>();
+    @ConfigChildren
+    private List<ContextBinding> contextBindings = new ArrayList<>();
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -83,4 +92,10 @@ public class Table implements IFormPiece {
 
     public VisibilityRule getVisibilityRule() { return visibilityRule; }
     public void setVisibilityRule(VisibilityRule visibilityRule) { this.visibilityRule = visibilityRule; }
+
+    public List<TableColumn> getTableColumns() { return tableColumns; }
+    public void setTableColumns(List<TableColumn> tableColumns) { this.tableColumns = tableColumns; }
+
+    public List<ContextBinding> getContextBindings() { return contextBindings; }
+    public void setContextBindings(List<ContextBinding> contextBindings) { this.contextBindings = contextBindings; }
 }

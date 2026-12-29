@@ -866,6 +866,22 @@ public final class RendererChecks {
         return issues;
     }
 
+    /**
+     * Every configured child node below {@code owner} (a renderer, a form's
+     * slot or any node), depth first, in field order; also for the form
+     * checks ({@code sciens.cyrodracs.form.FormChecks}, phase 3-1).
+     */
+    public static List<Object> nodesBelow(Object owner) {
+        List<Object> nodes = new ArrayList<>();
+        childNodes(owner, nodes);
+        return nodes;
+    }
+
+    /** The node's row id ({@code getId()}), or null. */
+    public static Long idOfNode(Object node) {
+        return nodeId(node);
+    }
+
     /** Every configured child node below {@code owner}, depth first, in field order. */
     private static void childNodes(Object owner, List<Object> out) {
         for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {

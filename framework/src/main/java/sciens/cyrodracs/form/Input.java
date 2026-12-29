@@ -2,6 +2,8 @@ package sciens.cyrodracs.form;
 
 import sciens.cyrodracs.appconfig.DataFormElementType;
 import sciens.cyrodracs.appconfig.DisplayTone;
+import sciens.cyrodracs.appconfig.EditabilityRule;
+import sciens.cyrodracs.appconfig.ValidityRule;
 import sciens.cyrodracs.appconfig.VisibilityRule;
 import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigKind;
@@ -21,11 +23,13 @@ import java.util.List;
  * without {@code GRID}: a GRID is a {@link Table}), the binding, mandatory,
  * editable (default not editable, as today), the provider and renderer of a
  * select, the reload entries, the tone of the five display elements, and the
- * visibility rule. Not in the storage part (P120 A): label, placeholder, help
- * and widget get their type rows with the phase that first edits or draws
- * them. The validity and editability rules and the context bindings keep
- * their rows; they join the descriptors when their classes become kinds
- * (phase 3-1).
+ * visibility rule, and (since phase 3-1, their classes are kinds now) the
+ * validity and editability rules with their old rows. Not in the storage
+ * part (P120 A): label, placeholder, help and widget get their type rows with
+ * the phase that first edits or draws them. The context bindings belong to
+ * the {@link Table} (they fill a table's row form, `gridElement.md` G9.6).
+ * The form loader ({@link FormLoader}) turns an Input into the derived
+ * {@code DataFormElement} the services read.
  *
  * <p>Test-only until V0073 ({@code MetamodelConfiguration.STEP_3_KINDS}):
  * production reads forms with the old builder into {@code DataFormElement}.
@@ -60,6 +64,10 @@ public class Input implements IFormPiece {
     private Long toneNodeId;
     @ConfigChild
     private VisibilityRule visibilityRule;
+    @ConfigChild
+    private ValidityRule validityRule;
+    @ConfigChild
+    private EditabilityRule editabilityRule;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -101,4 +109,10 @@ public class Input implements IFormPiece {
 
     public VisibilityRule getVisibilityRule() { return visibilityRule; }
     public void setVisibilityRule(VisibilityRule visibilityRule) { this.visibilityRule = visibilityRule; }
+
+    public ValidityRule getValidityRule() { return validityRule; }
+    public void setValidityRule(ValidityRule validityRule) { this.validityRule = validityRule; }
+
+    public EditabilityRule getEditabilityRule() { return editabilityRule; }
+    public void setEditabilityRule(EditabilityRule editabilityRule) { this.editabilityRule = editabilityRule; }
 }

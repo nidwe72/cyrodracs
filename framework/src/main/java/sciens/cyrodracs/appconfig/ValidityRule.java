@@ -1,16 +1,28 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.metamodel.ConfigKind;
+import sciens.cyrodracs.metamodel.ConfigProperty;
+
 /**
  * Decides whether the value of a form element is fine: a BOOLEAN_VALUE
  * expression on the whole record, true = valid (FC1, `validity.md` VR1).
  * A false result gives the expression's message
  * ({@code ValidityMessage.getMessage()}) or a standard text, and the
  * record is not saved.
+ *
+ * <p>Since phase 3-1 an annotated kind of the form tree (renderables.md
+ * RN15.2, RN15.7) with its old codes and its legacy place under
+ * {@code DataFormElement}; test-only like the other form kinds
+ * ({@code MetamodelConfiguration.STEP_3_KINDS}): the form loader
+ * ({@code sciens.cyrodracs.form.FormLoader}) reads it, the production
+ * descriptors do not describe it until V0073.
  */
+@ConfigKind(value = "ValidityRule", legacyParent = "DataFormElement", fieldName = "validityRule")
 public class ValidityRule implements Coded {
 
     private Long id;
     private String code;
+    @ConfigProperty(typeCode = "ValidityExpressionRef")
     private String expressionRef;
     private Long expressionRefNodeId;
 

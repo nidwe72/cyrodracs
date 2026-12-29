@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sciens.cyrodracs.appconfig.*;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
+import sciens.cyrodracs.form.FormChecks;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigTypeRepository;
@@ -133,6 +134,10 @@ public class ConfigIntegrityChecker {
             }
         }
 
+        // An Input or Table outside a form's content slot is never drawn (renderables.md RN15.7; since 3-1)
+        issues.addAll(FormChecks.fieldsOutsideContent(rows,
+                r -> r.getType() == null ? null : r.getType().getCode()));
+
         // A single-value field stored twice: the newest row is used
         for (var entry : byParent.entrySet()) {
             Map<String, List<AppConfigObjectEntity>> byType = entry.getValue().stream()
@@ -163,6 +168,10 @@ public class ConfigIntegrityChecker {
     private void checkReferences(AppConfig config, List<ConfigIssue> issues) {
         reservedCodes(config, issues);
         for (DataForm form : config.getDataForms().values()) {
+            // the form tree (renderables.md RN15.3, RN15.4, P92 A; since 3-1) and, for a flat form,
+            // the loader's issues the old builder did not know (non-blocking, FormLoader.FLAT_NOTES)
+            issues.addAll(form.getFlatShapeIssues());
+            issues.addAll(FormChecks.check(form));
             // A form whose fields are all read-only cannot change anything (F1)
             boolean anyEditable = form.getElements().values().stream()
                     .anyMatch(DataFormElement::canWrite);
