@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -104,9 +105,24 @@ import java.util.regex.Pattern;
  * all records need, batched by type, before any record is filled; filling
  * then runs no query.
  *
- * Not used by any place yet (RN11: every place keeps its template until the
- * switch after step 1b); the old = new gate and the editor's preview use it.
- * Not a Spring bean yet: callers make one.
+ * <p><b>Trace</b> ({@link #withTrace(boolean)}, phase 1b-7, for the tree
+ * editor's preview of 1b-6, P131 A): every part of the filled tree names the
+ * pieces of the rendered renderer that gave it, as the value {@code pieces}
+ * (their codes from the root down: {@code ["header", "since", "sinceYear"]}).
+ * Text runs are then always sent as {@code run} nodes, one span per piece
+ * ({@code {"text": "1920", "role": "caption", "pieces": ["header", "since",
+ * "sinceYear"]}}); a block or slot node carries its own path (with its own
+ * code), a {@code row} or {@code cell} node the path of the child it holds.
+ * What a Ref, an Each's item or a Java piece brings is named by the Ref, the
+ * Each or the Java piece (the target renderer's codes are not added, they
+ * may repeat the outer ones). A piece that draws nothing for the record
+ * appears in no {@code pieces} list. Without trace the tree is unchanged.
+ *
+ * <p>Used by the render query ({@code RenderQueryService}, GraphQL
+ * {@code render} and {@code renderList}, phase 1b-7: the demo's renderer
+ * playground, the editor's preview); the places keep their templates until
+ * the switch (RN11, 1b-8). The Spring bean ({@code RenderServiceConfig}) has
+ * the live configuration's renderers and expressions and the renderer pool.
  */
 public final class RenderService {
 
@@ -122,6 +138,8 @@ public final class RenderService {
     private final Currency defaultCurrency;
     private final Function<String, EntityRenderer> renderers;
     private final InjectableSupport injectables;
+    /** Name the pieces behind every part of the tree (the editor's preview, phase 1b-7). */
+    private final boolean trace;
 
     /** A service with {@link #DEFAULT_CURRENCY}. */
     public RenderService() {
@@ -130,14 +148,15 @@ public final class RenderService {
 
     /** A service with the app's default currency (ISO 4217 code). */
     public RenderService(String defaultCurrency) {
-        this(Currency.getInstance(defaultCurrency), null, null);
+        this(Currency.getInstance(defaultCurrency), null, null, false);
     }
 
     private RenderService(Currency defaultCurrency, Function<String, EntityRenderer> renderers,
-                          InjectableSupport injectables) {
+                          InjectableSupport injectables, boolean trace) {
         this.defaultCurrency = defaultCurrency;
         this.renderers = renderers;
         this.injectables = injectables;
+        this.trace = trace;
     }
 
     /**
@@ -146,7 +165,7 @@ public final class RenderService {
      * one a Ref gives an error piece.
      */
     public RenderService withRenderers(Function<String, EntityRenderer> renderers) {
-        return new RenderService(defaultCurrency, renderers, injectables);
+        return new RenderService(defaultCurrency, renderers, injectables, trace);
     }
 
     /**
@@ -156,7 +175,22 @@ public final class RenderService {
      * form give an error piece ("no renderer pool").
      */
     public RenderService withInjectables(InjectableSupport injectables) {
-        return new RenderService(defaultCurrency, renderers, injectables);
+        return new RenderService(defaultCurrency, renderers, injectables, trace);
+    }
+
+    /**
+     * This service with the trace on or off (phase 1b-7, see the class
+     * comment): every part of the filled tree names the pieces that gave it
+     * ({@code pieces}), for the tree editor's preview, which outlines the
+     * selected piece (P131 A). The plain string is the same either way.
+     */
+    public RenderService withTrace(boolean trace) {
+        return new RenderService(defaultCurrency, renderers, injectables, trace);
+    }
+
+    /** True when the trace is on ({@link #withTrace(boolean)}). */
+    public boolean isTrace() {
+        return trace;
     }
 
     /** A coordinator for one render call, or null without injectable support. */
@@ -221,7 +255,7 @@ public final class RenderService {
     private RenderResult render(EntityRenderer renderer, Object record, RenderContext ctx, Locale locale,
                                 RelatedChildren related, InjectableRuns runs) {
         Pass pass = new Pass(renderer, record, ctx, new ValueFormatter(locale), 0,
-                Set.of(visitKey(renderer, record)), related, record, runs);
+                Set.of(visitKey(renderer, record)), related, record, runs, trace ? new Trace() : null);
         List<Object> children = pass.children(renderer.getChildren(), renderer.layoutOrDefault());
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("layout", renderer.layoutOrDefault().toJson());
@@ -290,27 +324,35 @@ public final class RenderService {
         final boolean inGroup;
         /** The role of word pieces without one of their own: the slot's default (RN14.7; phase R2B). */
         final TextRole slotRole;
+        /** The call's trace (phase 1b-7), or null when it is off. */
+        final Trace trace;
 
-        Sink(RenderContext ctx) {
-            this(ctx, false, TextRole.body);
+        Sink(RenderContext ctx, Trace trace) {
+            this(ctx, false, TextRole.body, trace);
         }
 
-        Sink(RenderContext ctx, boolean inGroup, TextRole slotRole) {
+        Sink(RenderContext ctx, boolean inGroup, TextRole slotRole, Trace trace) {
             this.ctx = ctx;
             this.inGroup = inGroup;
             this.slotRole = slotRole == null ? TextRole.body : slotRole;
+            this.trace = trace;
         }
 
         /** An inner sink with this one's group flag and slot role (an optional group, a Ref's or Java piece's splice). */
         Sink inner(boolean group) {
-            return new Sink(ctx, group || inGroup, slotRole);
+            return new Sink(ctx, group || inGroup, slotRole, trace);
         }
 
         void text(String words, TextRole role) {
+            text(words, role, trace == null ? null : trace.path());
+        }
+
+        /** Words in a role, given by the pieces {@code pieces} (the trace; null when it is off). */
+        void text(String words, TextRole role, List<String> pieces) {
             if (words.isEmpty()) return;
             Span last = run.isEmpty() ? null : run.get(run.size() - 1);
-            if (last == null || last.role != role) {
-                last = new Span(role);
+            if (last == null || last.role != role || !Objects.equals(last.pieces, pieces)) {
+                last = new Span(role, pieces);
                 run.add(last);
             }
             last.text.append(words);
@@ -325,41 +367,44 @@ public final class RenderService {
             return run.stream().allMatch(sp -> sp.text.isEmpty());
         }
 
-        /** A block ends the open run (RN2.9). */
+        /** A block ends the open run (RN2.9). With the trace on it names its pieces, unless it already does. */
         void block(Filled block) {
             flushRun();
-            parts.add(block);
+            parts.add(trace == null ? block : trace.mark(block));
         }
 
         /**
          * The open run as a part: a plain string when every span is body (as in
          * step 1a, no tree for a plain run), else a {@code run} node with its
-         * spans (P84 A, RN8). In a cell each span is one line.
+         * spans (P84 A, RN8). In a cell each span is one line. With the trace
+         * on always a {@code run} node, each span with its {@code pieces}.
          */
         private void flushRun() {
             List<Map<String, Object>> spans = new ArrayList<>();
             StringBuilder all = new StringBuilder();
             boolean roles = false;
-            TextRole previous = null;
+            Span previous = null;
             for (Span sp : run) {
                 String text = oneLineInCell(ctx, sp.text.toString());
                 if (text.isEmpty()) continue;
                 all.append(text);
                 if (sp.role != TextRole.body) roles = true;
-                if (previous == sp.role && !spans.isEmpty()) {
+                if (previous != null && previous.role == sp.role && Objects.equals(previous.pieces, sp.pieces)
+                        && !spans.isEmpty()) {
                     Map<String, Object> last = spans.get(spans.size() - 1);
                     last.put("text", last.get("text") + text);
                 } else {
                     Map<String, Object> span = new LinkedHashMap<>();
                     span.put("text", text);
                     if (sp.role != TextRole.body) span.put("role", sp.role.name());
+                    if (sp.pieces != null) span.put(Trace.KEY, sp.pieces);
                     spans.add(span);
                 }
-                previous = sp.role;
+                previous = sp;
             }
             run.clear();
             if (all.isEmpty()) return;
-            parts.add(roles ? Filled.run(spans) : all.toString());
+            parts.add(roles || trace != null ? Filled.run(spans) : all.toString());
         }
 
         List<Object> finish() {
@@ -388,7 +433,12 @@ public final class RenderService {
                     for (Object o : (List<?>) f.getValues().get("spans")) {
                         Map<?, ?> span = (Map<?, ?>) o;
                         Object role = span.get("role");
-                        text((String) span.get("text"), role == null ? TextRole.body : TextRole.valueOf((String) role));
+                        TextRole r = role == null ? TextRole.body : TextRole.valueOf((String) role);
+                        if (trace != null && span.get(Trace.KEY) instanceof List<?> pieces) {
+                            text((String) span.get("text"), r, pieces.stream().map(String::valueOf).toList());
+                        } else {
+                            text((String) span.get("text"), r);
+                        }
                     }
                 } else if (part instanceof Filled f) {
                     block(f.withOrigin(origin));
@@ -396,18 +446,70 @@ public final class RenderService {
                     text((String) part, TextRole.body);
                 }
             }
-            for (Span sp : inner.run) text(sp.text.toString(), sp.role);
+            for (Span sp : inner.run) text(sp.text.toString(), sp.role, sp.pieces);
             if (inner.valueShown) valueShown = true;
         }
     }
 
-    /** A piece of the open run in one resolved role (RN14.7; phase R2B). */
+    /** A piece of the open run in one resolved role (RN14.7; phase R2B), given by {@code pieces} (the trace, else null). */
     private static final class Span {
         final StringBuilder text = new StringBuilder();
         final TextRole role;
+        final List<String> pieces;
 
-        Span(TextRole role) {
+        Span(TextRole role, List<String> pieces) {
             this.role = role;
+            this.pieces = pieces;
+        }
+    }
+
+    /**
+     * The trace of one render call (phase 1b-7, see the class comment): the
+     * codes of the rendered renderer's pieces from the root down to the piece
+     * being filled. Only pieces of the rendered renderer count: inside a
+     * Ref's target, an Each's item or what a Java piece returns the path
+     * stays at the Ref, the Each or the Java piece ({@link #freeze()}).
+     */
+    static final class Trace {
+        /** The value that names the pieces behind a part. */
+        static final String KEY = "pieces";
+
+        private final List<String> path = new ArrayList<>();
+        private int frozen;
+
+        /** The current path (a copy). */
+        List<String> path() {
+            return List.copyOf(path);
+        }
+
+        /** Enters a piece or slot of the rendered renderer; false when nothing was entered (frozen, no code). */
+        boolean enter(String code) {
+            if (frozen > 0 || code == null) return false;
+            path.add(code);
+            return true;
+        }
+
+        void leave(boolean entered) {
+            if (entered) path.remove(path.size() - 1);
+        }
+
+        /** Inside a splice the path stays where it is. */
+        void freeze() {
+            frozen++;
+        }
+
+        void thaw() {
+            frozen--;
+        }
+
+        /** The node with the current path as its {@code pieces}, unless it already names its pieces. */
+        Filled mark(Filled node) {
+            return node.getValues().containsKey(KEY) ? node : node.withValue(KEY, path());
+        }
+
+        /** The node with the given path. */
+        static Filled mark(Filled node, List<String> pieces) {
+            return node.withValue(KEY, pieces);
         }
     }
 
@@ -415,13 +517,13 @@ public final class RenderService {
     public static final String CELL_KIND = "cell";
 
     /** A child of a grid before it is placed: the parts of one cell. */
-    private record GridItem(List<Object> parts) {}
+    private record GridItem(List<Object> parts, IPiece piece) {}
 
     /** The transport kind of a form row (RN8, RN14.3; phase R2B): not a configured kind, so lower case. */
     public static final String ROW_KIND = "row";
 
     /** A child of a FormLayout before tidying: its parts, its hints and whether it draws nothing. */
-    private record FormItem(List<Object> parts, ILayoutHints hints, boolean empty) {}
+    private record FormItem(List<Object> parts, ILayoutHints hints, boolean empty, IPiece piece) {}
 
     /**
      * Applies {@code f} to every node of a part's tree, bottom-up (children
@@ -477,9 +579,11 @@ public final class RenderService {
         final InjectableRuns runs;
         /** A piece whose rule a form row has just found to hold (so it is not run twice); null: none. */
         private IPiece shownAlready;
+        /** The call's trace (phase 1b-7); null when it is off. */
+        final Trace trace;
 
         Pass(EntityRenderer renderer, Object record, RenderContext ctx, ValueFormatter formatter, int depth,
-             Set<String> visited, RelatedChildren related, Object row, InjectableRuns runs) {
+             Set<String> visited, RelatedChildren related, Object row, InjectableRuns runs, Trace trace) {
             this.renderer = renderer;
             this.record = record;
             this.ctx = ctx;
@@ -489,13 +593,34 @@ public final class RenderService {
             this.related = related;
             this.row = row;
             this.runs = runs;
+            this.trace = trace;
+        }
+
+        /** Enters a piece or slot in the trace: only the rendered renderer's own (depth 0). */
+        private boolean enter(String code) {
+            return trace != null && depth == 0 && trace.enter(code);
+        }
+
+        private void leave(boolean entered) {
+            if (entered) trace.leave(true);
+        }
+
+        /** A row or cell node holding the child {@code piece}: its path with the child's code (the trace). */
+        private Filled markHolder(Filled holder, IPiece piece) {
+            if (trace == null) return holder;
+            boolean entered = enter(piece == null ? null : piece.getCode());
+            try {
+                return Trace.mark(holder, trace.path());
+            } finally {
+                leave(entered);
+            }
         }
 
         /** The same pass one level deeper, for a Ref's target or an Each's item (RN12). */
         Pass deeper(EntityRenderer next, Object target, String key) {
             Set<String> path = new HashSet<>(visited);
             path.add(key);
-            return new Pass(next, target, ctx, formatter, depth + 1, Set.copyOf(path), related, row, runs);
+            return new Pass(next, target, ctx, formatter, depth + 1, Set.copyOf(path), related, row, runs, trace);
         }
 
         /** The children of a reverse path for a record, as collected (RN6.4); never a query. */
@@ -546,7 +671,7 @@ public final class RenderService {
         List<Object> children(List<? extends IPiece> pieces, ILayout layout, TextRole slotRole) {
             if (layout instanceof GridLayout grid) return grid(pieces, grid, slotRole);
             if (layout instanceof FormLayout) return form(pieces, slotRole);
-            Sink sink = new Sink(ctx, false, slotRole);
+            Sink sink = new Sink(ctx, false, slotRole, trace);
             addAll(pieces, sink);
             return tidy(sink.finish(), layout);
         }
@@ -579,7 +704,7 @@ public final class RenderService {
                         // add() below asks again and gives the error piece in the row
                     }
                     if (!shown) continue; // the rule hides the row with its label (RN14.3)
-                    Sink sink = new Sink(ctx, false, slotRole);
+                    Sink sink = new Sink(ctx, false, slotRole, trace);
                     shownAlready = asked ? piece : null;
                     try {
                         add(piece, sink);
@@ -596,7 +721,7 @@ public final class RenderService {
                             || (isValuePiece(piece) && !sink.valueShown);
                     if (empty && ctx != RenderContext.PAGE) continue; // a cell and plain text drop empty rows
                     items.add(new FormItem(empty ? List.of() : parts,
-                            piece instanceof AbstractPiece a ? a.getHints() : null, empty));
+                            piece instanceof AbstractPiece a ? a.getHints() : null, empty, piece));
                 }
             }
             boolean[] keep = keep(items);
@@ -607,8 +732,9 @@ public final class RenderService {
                 Map<String, Object> values = new LinkedHashMap<>();
                 if (isSeparator(item)) {
                     values.put("spanBothColumns", true);
-                    rows.add(Filled.withOwnPlain(ROW_KIND, null, values,
-                            List.of(((Filled) item).withValue("direction", "horizontal")), ""));
+                    Filled separator = ((Filled) item).withValue("direction", "horizontal");
+                    Filled row = Filled.withOwnPlain(ROW_KIND, null, values, List.of(separator), "");
+                    rows.add(trace == null ? row : Trace.mark(row, pieces(separator)));
                     continue;
                 }
                 FormItem row = (FormItem) item;
@@ -620,7 +746,7 @@ public final class RenderService {
                 if (row.empty()) values.put("empty", true);
                 String value = new Filled("value", null, Map.of(), row.parts()).plain();
                 String plain = row.empty() || value.isEmpty() ? "" : label == null ? value : label + ": " + value;
-                rows.add(Filled.withOwnPlain(ROW_KIND, null, values, row.parts(), plain));
+                rows.add(markHolder(Filled.withOwnPlain(ROW_KIND, null, values, row.parts(), plain), row.piece()));
             }
             return rows;
         }
@@ -643,7 +769,7 @@ public final class RenderService {
             List<ILayoutHints> hintsOf = new ArrayList<>();
             if (pieces != null) {
                 for (IPiece piece : pieces) {
-                    Sink sink = new Sink(ctx, false, slotRole);
+                    Sink sink = new Sink(ctx, false, slotRole, trace);
                     add(piece, sink);
                     List<Object> parts = sink.finish();
                     if (parts.size() == 1 && isSeparator(parts.get(0))) {
@@ -651,7 +777,7 @@ public final class RenderService {
                     } else {
                         parts = tidy(parts, null); // separators a Ref brought into its cell
                         if (parts.isEmpty()) continue; // closes the gap (RN14.3)
-                        items.add(new GridItem(parts));
+                        items.add(new GridItem(parts, piece));
                     }
                     hintsOf.add(piece instanceof AbstractPiece a ? a.getHints() : null);
                 }
@@ -682,7 +808,11 @@ public final class RenderService {
                     values.put("alignment", hints.getAlignment().name());
                 }
                 List<Object> parts = separator ? List.of(item) : ((GridItem) item).parts();
-                cells.add(new Filled(CELL_KIND, null, values, parts));
+                Filled cell = new Filled(CELL_KIND, null, values, parts);
+                if (trace != null) {
+                    cell = separator ? Trace.mark(cell, pieces((Filled) item)) : markHolder(cell, ((GridItem) item).piece());
+                }
+                cells.add(cell);
                 column += span;
                 if (column >= columns) {
                     row++;
@@ -698,13 +828,22 @@ public final class RenderService {
         }
 
         void add(IPiece piece, Sink sink) {
+            boolean entered = enter(piece.getCode());
             try {
                 addPiece(piece, sink);
             } catch (NotCollected e) {
                 errorIn(sink, error(piece, e.getMessage(), "children not collected"));
             } catch (RuleFailed e) {
                 errorIn(sink, error(piece, e.getMessage(), e.shown));
+            } finally {
+                leave(entered);
             }
+        }
+
+        /** The {@code pieces} a node names (the trace), else the current path. */
+        private List<String> pieces(Filled node) {
+            Object p = node.getValues().get(Trace.KEY);
+            return p instanceof List<?> l ? l.stream().map(String::valueOf).toList() : trace.path();
         }
 
         private void addPiece(IPiece piece, Sink sink) {
@@ -789,12 +928,15 @@ public final class RenderService {
                 return;
             }
             Sink spliced = sink.inner(false);
+            if (trace != null) trace.freeze(); // what it returns is named by the Java piece
             try {
                 addAll(outcome.pieces(), spliced);
             } catch (RuntimeException e) {
                 errorIn(sink, error(injectable, "the pieces it returned could not be rendered: " + e.getMessage(),
                         "could not render"));
                 return;
+            } finally {
+                if (trace != null) trace.thaw();
             }
             if (sink.inGroup) {
                 for (int i = 0; i < spliced.parts.size(); i++) {
@@ -861,7 +1003,7 @@ public final class RenderService {
                 if (guard != null) {
                     parts = List.of(guard);
                 } else {
-                    Sink sink = new Sink(ctx);
+                    Sink sink = new Sink(ctx, trace);
                     deeper(itemRenderer, item, key).addAll(itemRenderer.getChildren(), sink);
                     parts = sink.finish();
                 }
@@ -895,11 +1037,17 @@ public final class RenderService {
         private Filled emptySlot(Each each) {
             EachEmpty slot = each.getEmpty();
             if (slot == null) return null;
-            List<Object> children = children(slot.getChildren(), slot.layoutOrDefault());
-            if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
-            Map<String, Object> values = new LinkedHashMap<>();
-            values.put("layout", slot.layoutOrDefault().toJson());
-            return new Filled("EachEmpty", slot.getCode(), values, children);
+            boolean entered = enter(slot.getCode());
+            try {
+                List<Object> children = children(slot.getChildren(), slot.layoutOrDefault());
+                if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("layout", slot.layoutOrDefault().toJson());
+                Filled node = new Filled("EachEmpty", slot.getCode(), values, children);
+                return trace == null ? node : Trace.mark(node, trace.path());
+            } finally {
+                leave(entered);
+            }
         }
 
         /**
@@ -1052,11 +1200,17 @@ public final class RenderService {
          */
         private Filled slot(Slot slot) {
             if (slot == null) return null;
-            List<Object> children = children(slot.getChildren(), slot.layoutOrDefault(), slot.defaultRole());
-            if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
-            Map<String, Object> values = new LinkedHashMap<>();
-            values.put("layout", slot.layoutOrDefault().toJson());
-            return new Filled(slot.kind(), slot.getCode(), values, children);
+            boolean entered = enter(slot.getCode());
+            try {
+                List<Object> children = children(slot.getChildren(), slot.layoutOrDefault(), slot.defaultRole());
+                if (children.isEmpty() || children.stream().allMatch(Filled::isSpacer)) return null;
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("layout", slot.layoutOrDefault().toJson());
+                Filled node = new Filled(slot.kind(), slot.getCode(), values, children);
+                return trace == null ? node : Trace.mark(node, trace.path());
+            } finally {
+                leave(entered);
+            }
         }
 
         /** True where Group and Alert melt (RN14.4, P77 A, P90 A): a cell and plain text. */

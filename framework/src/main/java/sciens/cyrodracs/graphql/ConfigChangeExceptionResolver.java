@@ -10,8 +10,8 @@ import sciens.cyrodracs.appconfig.EntityTypeRegistry.UnknownEntityTypeException;
 import sciens.cyrodracs.appconfig.service.AppConfigChangeService.ConfigChangeRejectedException;
 
 /**
- * Sends a rejected configuration change, an unknown entity type name and a
- * refused list of the generic list query,
+ * Sends a rejected configuration change, an unknown entity type name, a
+ * refused list of the generic list query and a refused render query,
  * to the client as a readable BAD_REQUEST error with the problems in its
  * message (instead of the generic INTERNAL_ERROR).
  */
@@ -36,6 +36,13 @@ public class ConfigChangeExceptionResolver extends DataFetcherExceptionResolverA
         }
         // A list asked by name that the server does not answer (WG5.2)
         if (ex instanceof sciens.cyrodracs.appconfig.service.ProviderListRefusedException refused) {
+            return GraphqlErrorBuilder.newError(env)
+                    .errorType(ErrorType.BAD_REQUEST)
+                    .message(refused.getMessage())
+                    .build();
+        }
+        // A render query for an unknown renderer or entity type (phase 1b-7)
+        if (ex instanceof sciens.cyrodracs.renderer.RenderRefusedException refused) {
             return GraphqlErrorBuilder.newError(env)
                     .errorType(ErrorType.BAD_REQUEST)
                     .message(refused.getMessage())

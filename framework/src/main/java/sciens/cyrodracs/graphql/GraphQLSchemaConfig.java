@@ -53,6 +53,9 @@ public class GraphQLSchemaConfig {
         gen.addType(ParentLink.class);
         gen.addType(AppConfigTypeEntity.class);
         gen.addType(AppInfo.class);
+        // renderables.md RN8, phase 1b-7: the render query's answers
+        gen.addType(sciens.cyrodracs.renderer.RenderedRecord.class);
+        gen.addType(sciens.cyrodracs.renderer.RenderedRecordPage.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -108,6 +111,14 @@ public class GraphQLSchemaConfig {
                 enumValuesForColumn(input: EnumValuesInput!): EnumValuesResult!
                 compileCheckExpression(input: CompileCheckInput!): CompileCheckResultView
                 expressionImports: String!
+                # renderables.md RN8, phase 1b-7: a stored renderer draws a
+                # record (null: no such record); trace names the pieces behind
+                # every part of the tree (the tree editor's preview)
+                render(renderer: String!, recordId: Int!, context: RenderContext = PAGE,
+                       trace: Boolean = false): RenderedRecord
+                # the records of the renderer's entity type by id, drawn by it
+                renderList(renderer: String!, context: RenderContext = PLAIN, page: Int = 0,
+                           size: Int = 20): RenderedRecordPage!
             }
             """;
 
