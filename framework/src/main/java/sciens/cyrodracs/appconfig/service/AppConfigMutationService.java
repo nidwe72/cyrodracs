@@ -882,12 +882,23 @@ public class AppConfigMutationService {
     @Transactional
     public Long insertNode(Long parentId, String slot, String typeCode, String code, Integer position,
                            List<ChildValue> values, List<InsertChild> children) {
+        if (slot == null || slot.isBlank()) {
+            AppConfigObjectEntity parent = objectRepo.findById(parentId)
+                    .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
+            if (relationFor(parent, typeCode) == null && !pieceKinds().contains(typeCode)) {
+                // a row of a legacy collection type on its own, e.g. a column
+                // added to a stored Table (formDesigner.md DS4.16; phase D1b):
+                // at the end of its list, one change like a child of an insert
+                return insertChild(parentId, new InsertChild(typeCode, code, values == null ? List.of() : values,
+                        children == null ? List.of() : children));
+            }
+        }
         Long id = insertOne(parentId, slot, typeCode, code, position, values);
         for (InsertChild child : children == null ? List.<InsertChild>of() : children) insertChild(id, child);
         return id;
     }
 
-    private void insertChild(Long parentId, InsertChild child) {
+    private Long insertChild(Long parentId, InsertChild child) {
         AppConfigObjectEntity parent = objectRepo.findById(parentId)
                 .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
         Long id;
@@ -902,6 +913,7 @@ public class AppConfigMutationService {
             id = row.getId();
         }
         for (InsertChild grandChild : child.children()) insertChild(id, grandChild);
+        return id;
     }
 
     private Long insertOne(Long parentId, String slot, String typeCode, String code, Integer position,
@@ -964,6 +976,21 @@ public class AppConfigMutationService {
         AppConfigObjectEntity row = objectRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
         requireType(row);
+        if (!isPiece(row) && row.getParentObject() != null && row.getType().isCollection()
+                && Objects.equals(row.getParentObject().getId(), newParentId)) {
+            // a row of a legacy list (a Table's column) moves inside its own
+            // list (formDesigner.md DS4.16; phase D1b): its rows of that type
+            // renumbered, one change
+            List<AppConfigObjectEntity> list = objectRepo.findByParentObject(row.getParentObject()).stream()
+                    .filter(c -> !Objects.equals(c.getId(), row.getId())
+                            && Objects.equals(c.getType().getId(), row.getType().getId()))
+                    .sorted(AppConfigObjectEntity.SIBLING_ORDER)
+                    .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+            int at = position == null || position > list.size() ? list.size() : Math.max(0, position);
+            list.add(at, row);
+            renumber(list);
+            return;
+        }
         if (!isPiece(row) || row.getParentObject() == null) {
             throw structureRule("Only pieces move; '" + row.getCode() + "' is a " + row.getType().getCode());
         }
