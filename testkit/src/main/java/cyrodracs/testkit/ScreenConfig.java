@@ -3,6 +3,7 @@ package cyrodracs.testkit;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,6 +16,15 @@ import java.util.Optional;
  * the GraphQL query {@code appConfig}: the view tree (all levels) and the
  * forms with their elements. Used by {@link WalkThrough} to find every
  * list, form and table without naming them (testing.md T10).
+ *
+ * <p>A form is read from its tree {@code dataForms.tree} (renderables.md
+ * RN15.11, phase 3-5; the JSON of RN15.9 with {@code "v": 1}): its Inputs
+ * (nodes of kind {@code DataFormElement}, the type is their {@code editor})
+ * and Tables (kind {@code Table}, type {@code GRID}) in tree order, each as
+ * an {@link Element}, as the server's derived list {@code dataForms.elements}
+ * gives them. Other nodes (slots, layouts, renderer pieces) are walked
+ * through, never an element. The derived list stays for the released testkit
+ * 0.7.0; this one asks only for the tree.
  */
 public final class ScreenConfig {
 
@@ -28,14 +38,16 @@ public final class ScreenConfig {
         @Override public String toString() { return code; }
     }
 
-    /**
-     * A DataFormElement. {@code options}: the values a SELECT or RADIO_GROUP
-     * bound to an enum offers (the enum's constants, from the server).
-     */
     /** The display element types (widgetLibrary.md WG8.1, phase WB6). */
     public static final java.util.Set<String> DISPLAY_TYPES = java.util.Set.of("ALERT", "BADGE", "CHIP", "CARD",
             "STATUS_DOT");
 
+    /**
+     * An Input or a Table of a form, as the derived list {@code dataForms.elements}
+     * gives it: {@code type} is an Input's editor, {@code GRID} for a Table.
+     * {@code options}: the values a SELECT or RADIO_GROUP bound to an enum
+     * offers (the enum's constants, from the server).
+     */
     public record Element(String code, String type, String dataBinding, boolean mandatory,
                           boolean editable, boolean allowAdd, String dataFormRef,
                           String parentReference, boolean hasVisibilityRule,
@@ -82,26 +94,76 @@ public final class ScreenConfig {
         String children = VIEW_FIELDS;
         for (int i = 0; i < VIEW_DEPTH; i++) children = VIEW_FIELDS + " children { " + children + " }";
         JsonObject config = GraphQl.query("{ appConfig { viewTree { " + children + " } "
-                + "dataForms { code entity elements { code type dataBinding mandatory editable allowAdd "
-                + "dataFormRef parentReference visibilityRule { __typename } editabilityRule { __typename } "
-                + "tableColumns { key } options } } } }", Map.of()).getAsJsonObject("appConfig");
+                + "dataForms { code entity tree } } }", Map.of()).getAsJsonObject("appConfig");
         List<View> views = new ArrayList<>();
         collectViews(config.getAsJsonArray("viewTree"), views);
         Map<String, Form> forms = new LinkedHashMap<>();
         for (JsonElement f : config.getAsJsonArray("dataForms")) {
             JsonObject o = f.getAsJsonObject();
             List<Element> elements = new ArrayList<>();
-            for (JsonElement e : o.getAsJsonArray("elements")) {
-                JsonObject x = e.getAsJsonObject();
-                elements.add(new Element(str(x, "code"), str(x, "type"), str(x, "dataBinding"),
-                        bool(x, "mandatory"), bool(x, "editable"), bool(x, "allowAdd"),
-                        str(x, "dataFormRef"), str(x, "parentReference"),
-                        present(x, "visibilityRule"), present(x, "editabilityRule"),
-                        columns(x.getAsJsonArray("tableColumns")), strings(x.getAsJsonArray("options"))));
-            }
+            collectElements(tree(o), elements);
             forms.put(str(o, "code"), new Form(str(o, "code"), str(o, "entity"), List.copyOf(elements)));
         }
         return new ScreenConfig(List.copyOf(views), forms);
+    }
+
+    /** The kind of an Input in the form tree (its type code; renderables.md RN15.2). */
+    static final String INPUT = "DataFormElement";
+    /** The kind of a Table in the form tree. */
+    static final String TABLE = "Table";
+
+    /** The form's tree ({@code dataForms.tree}, version 1); fails clearly when the backend sends none. */
+    private static JsonObject tree(JsonObject form) {
+        JsonElement t = form.get("tree");
+        if (t != null && t.isJsonPrimitive()) t = JsonParser.parseString(t.getAsString());
+        if (t == null || !t.isJsonObject()) {
+            throw new AssertionError("form " + str(form, "code") + ": the backend sends no dataForms.tree"
+                    + " (a framework before 0.8.0? this testkit reads the form tree, renderables.md RN15.11)");
+        }
+        JsonObject tree = t.getAsJsonObject();
+        JsonElement v = tree.get("v");
+        if (v == null || v.isJsonNull() || v.getAsInt() != 1) {
+            throw new AssertionError("form " + str(form, "code") + ": form tree version " + v + ", expected 1");
+        }
+        return tree;
+    }
+
+    /**
+     * Walks a node of the form tree depth first in its order (relations in
+     * the order the JSON names them, list members in list order) and adds
+     * every Input and Table as an {@link Element}. An Input or Table is not
+     * walked into (its rules and columns are its own); {@code ids} holds row
+     * ids only.
+     */
+    private static void collectElements(JsonObject node, List<Element> out) {
+        String kind = str(node, "kind");
+        if (INPUT.equals(kind)) {
+            out.add(new Element(str(node, "code"), str(node, "editor"), str(node, "binding"),
+                    bool(node, "mandatory"), bool(node, "editable"), true, null, null,
+                    present(node, "visibilityRule"), present(node, "editabilityRule"),
+                    List.of(), strings(node.getAsJsonArray("options"))));
+            return;
+        }
+        if (TABLE.equals(kind)) {
+            JsonElement allowAdd = node.get("allowAdd");
+            out.add(new Element(str(node, "code"), "GRID", null, false, bool(node, "editable"),
+                    allowAdd == null || allowAdd.isJsonNull() || allowAdd.getAsBoolean(),
+                    str(node, "dataFormRef"), str(node, "parentReference"),
+                    present(node, "visibilityRule"), false,
+                    columns(node.getAsJsonArray("tableColumns")), List.of()));
+            return;
+        }
+        for (Map.Entry<String, JsonElement> e : node.entrySet()) {
+            if (e.getKey().equals("ids")) continue;
+            JsonElement value = e.getValue();
+            if (value.isJsonObject()) {
+                collectElements(value.getAsJsonObject(), out);
+            } else if (value.isJsonArray()) {
+                for (JsonElement member : value.getAsJsonArray()) {
+                    if (member.isJsonObject()) collectElements(member.getAsJsonObject(), out);
+                }
+            }
+        }
     }
 
     private static void collectViews(JsonArray nodes, List<View> out) {

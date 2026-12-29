@@ -98,20 +98,32 @@ class GraphQlServerTest {
                    {"id":2,"code":"contacts","type":"ENTITY_LIST","label":"Contacts","dataFormRef":"contactForm",
                     "allowAdd":true,"tableColumns":[{"key":"name"}],"children":[]}]}],
               "dataForms":[
-                {"code":"contactForm","entity":"Contact","elements":[
-                  {"code":"name","type":"INPUT_STRING","dataBinding":"name","mandatory":true,"editable":true,
-                   "allowAdd":false,"dataFormRef":null,"parentReference":null,"visibilityRule":null,
-                   "editabilityRule":null,"tableColumns":[],"options":[]},
-                  {"code":"phones","type":"GRID","dataBinding":"phones","mandatory":false,"editable":false,
-                   "allowAdd":false,"dataFormRef":"phoneForm","parentReference":"contact",
-                   "visibilityRule":{"__typename":"Rule"},"editabilityRule":null,
-                   "tableColumns":[{"key":"number"}],"options":[]},
-                  {"code":"country","type":"ENTITY_SELECT","dataBinding":"address.country","mandatory":false,
-                   "editable":true,"allowAdd":false,"dataFormRef":null,"parentReference":null,
-                   "visibilityRule":null,"editabilityRule":null,"tableColumns":[],"options":["A","B"]}]}]}}}
+                {"code":"contactForm","entity":"Contact","tree":{"v":1,"kind":"DataForm","id":5,
+                  "code":"contactForm","entity":"Contact","ids":{"entity":6},
+                  "content":{"kind":"FormContent","id":7,"code":"contactForm_content","children":[
+                    {"kind":"DataFormElement","id":10,"code":"name","editor":"INPUT_STRING","binding":"name",
+                     "mandatory":true,"editable":true,"ids":{"editor":11,"binding":12}},
+                    {"kind":"Table","id":20,"code":"phones","entityProviderRef":"allPhones","editable":false,
+                     "dataFormRef":"phoneForm","allowAdd":false,"parentReference":"contact",
+                     "visibilityRule":{"kind":"VisibilityRule","id":21,"code":"phones_visibility",
+                       "expressionRef":"hasPhones","negate":false},
+                     "ids":{"dataFormRef":22},
+                     "tableColumns":[{"kind":"TableColumn","id":30,"code":"col_number","key":"number",
+                       "restrictByVisibleRows":true}]},
+                    {"kind":"Card","id":40,"code":"note","children":[
+                      {"kind":"DataFormElement","id":41,"code":"nested","editor":"INPUT_STRING",
+                       "binding":"nested","editable":false}]},
+                    {"kind":"DataFormElement","id":50,"code":"country","editor":"ENTITY_SELECT",
+                     "binding":"address.country","mandatory":false,"editable":true,"options":["A","B"],
+                     "editabilityRule":{"kind":"EditabilityRule","id":51,"code":"country_editability"}}]}},
+                 "elements":[{"code":"ignored","type":"INPUT_STRING"}]},
+                {"code":"phoneForm","entity":"Phone","tree":"{\\"v\\":1,\\"kind\\":\\"DataForm\\",\\"code\\":\\"phoneForm\\",\\"content\\":{\\"kind\\":\\"FormContent\\",\\"code\\":\\"phoneForm_content\\"}}"}]}}}
             """;
         ScreenConfig c = ScreenConfig.load();
-        assertTrue(lastRequest.get("query").getAsString().contains("children {"));
+        String query = lastRequest.get("query").getAsString();
+        assertTrue(query.contains("children {"));
+        assertTrue(query.contains("dataForms { code entity tree }"), query);
+        assertFalse(query.contains("elements"), "the tree only, not the derived list: " + query);
 
         assertEquals(List.of("people", "contacts"), c.views().stream().map(ScreenConfig.View::code).toList());
         assertEquals(List.of("contacts"), c.entityLists().stream().map(ScreenConfig.View::code).toList());
@@ -121,13 +133,22 @@ class GraphQlServerTest {
         ScreenConfig.Form form = c.form("contactForm").orElseThrow();
         assertEquals("Contact", form.entity());
         assertTrue(c.form(null).isEmpty());
+        // Inputs and Tables in tree order, also one nested in another piece; the derived list is not read
+        assertEquals(List.of("name", "phones", "nested", "country"),
+                form.elements().stream().map(ScreenConfig.Element::code).toList());
         ScreenConfig.Element name = form.element("name").orElseThrow();
-        assertTrue(name.mandatory() && name.hasOwnBinding() && !name.isGrid());
+        assertTrue(name.mandatory() && name.hasOwnBinding() && !name.isGrid() && name.editable());
+        assertEquals("INPUT_STRING", name.type());
         assertFalse(name.hasVisibilityRule());
+        assertEquals(List.of(), name.options());
         ScreenConfig.Element country = form.element("country").orElseThrow();
         assertFalse(country.hasOwnBinding());
+        assertEquals("ENTITY_SELECT", country.type());
+        assertTrue(country.hasEditabilityRule() && !country.mandatory());
         assertEquals(List.of("A", "B"), country.options());
         assertNull(country.dataFormRef());
+        // a tree sent as a JSON string is read too; a form without fields has no elements
+        assertTrue(c.form("phoneForm").orElseThrow().elements().isEmpty());
 
         assertEquals(1, c.grids().size());
         ScreenConfig.Grid grid = c.grids().get(0);
@@ -135,5 +156,33 @@ class GraphQlServerTest {
         assertTrue(grid.element().readOnly() && grid.element().hasVisibilityRule());
         assertEquals("contact", grid.element().parentReference());
         assertEquals("number", grid.element().columns().get(0).key());
+        assertEquals("GRID", grid.element().type());
+        assertEquals("phoneForm", grid.element().dataFormRef());
+        assertFalse(grid.element().allowAdd());
+        assertNull(grid.element().dataBinding());
+    }
+
+    @Test
+    void aTableWithoutAllowAddAllowsAddingAndABackendWithoutTreesFailsClearly() {
+        reply = """
+            {"data":{"appConfig":{"viewTree":[],"dataForms":[
+              {"code":"f","entity":"E","tree":{"v":1,"kind":"DataForm","code":"f","content":{"kind":"FormContent",
+                "code":"f_content","children":[{"kind":"Table","id":1,"code":"t","editable":true}]}}}]}}}
+            """;
+        ScreenConfig.Element t = ScreenConfig.load().form("f").orElseThrow().element("t").orElseThrow();
+        assertTrue(t.isGrid() && t.allowAdd() && !t.readOnly());
+        assertTrue(t.columns().isEmpty());
+
+        reply = """
+            {"data":{"appConfig":{"viewTree":[],"dataForms":[{"code":"f","entity":"E","tree":null}]}}}
+            """;
+        AssertionError e = assertThrows(AssertionError.class, ScreenConfig::load);
+        assertTrue(e.getMessage().contains("dataForms.tree"), e.getMessage());
+
+        reply = """
+            {"data":{"appConfig":{"viewTree":[],"dataForms":[{"code":"f","entity":"E","tree":{"v":2}}]}}}
+            """;
+        e = assertThrows(AssertionError.class, ScreenConfig::load);
+        assertTrue(e.getMessage().contains("version"), e.getMessage());
     }
 }
