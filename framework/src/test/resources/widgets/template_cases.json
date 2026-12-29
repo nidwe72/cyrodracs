@@ -1,5 +1,5 @@
 {
-  "about": "The template subset shared by the server's LabelRenderer (Java, JMustache) and the core's renderTemplate (Dart): widgetLibrary.md WG4.6. Two identical copies: cyrodracs_frontend/test/core/template_cases.json and cyrodracs/framework/src/test/resources/widgets/template_cases.json; the Dart test checks they are the same.",
+  "about": "The template subset of the server's LabelRenderer (Java, JMustache): widgetLibrary.md WG4.6. Until renderables.md phase 1a-8 the web library ran a copy of this table; the browser has no template engine any more (R17 A), so this is the Java engine's own table.",
   "cases": [
     {"name": "plain text", "template": "no tags", "data": {}, "expected": "no tags"},
     {"name": "placeholder", "template": "{{name}}", "data": {"name": "Zeiss"}, "expected": "Zeiss"},

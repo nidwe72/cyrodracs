@@ -70,6 +70,18 @@ class WriteByDescriptorTest {
         assertTrue(registry.property("DataForm", "DataFormEntityType").isEmpty());
     }
 
+    @Test
+    void aRendererHasATreeWhenOneOfItsRowsIsAPiece() {
+        assertTrue(AppConfigMutationService.hasTree(registry,
+                java.util.List.of("EntityRendererTemplate", "Field")));
+        assertTrue(AppConfigMutationService.hasTree(registry, java.util.List.of("OptionalGroup")));
+        assertFalse(AppConfigMutationService.hasTree(registry,
+                java.util.List.of("EntityRendererTemplate", "EntityRendererEntityType", "EntityRendererSearchField",
+                        "EntityRendererSortField")), "a new renderer: only properties");
+        assertFalse(AppConfigMutationService.hasTree(registry, java.util.List.of()));
+        assertFalse(AppConfigMutationService.hasTree(null, java.util.List.of("Field")), "no registry: no tree");
+    }
+
     private static AppConfigTypeEntity type(long id, String code, AppConfigTypeEntity parent) {
         AppConfigTypeEntity t = new AppConfigTypeEntity();
         ReflectionTestUtils.setField(t, "id", id);

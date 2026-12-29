@@ -14,12 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The template table shared with the web library's core (`widgetLibrary.md`
- * WG4.6): every case of {@code widgets/template_cases.json} rendered by the
- * {@link LabelRenderer} on the case's data (a JSON map). The library's
- * {@code test/core/template_test.dart} runs the same table on its template
- * subset and checks that its copy ({@code cyrodracs_frontend/test/core/})
- * is identical to this one.
+ * The template table of the Java engine (`widgetLibrary.md` WG4.6): every
+ * case of {@code widgets/template_cases.json} rendered by the
+ * {@link LabelRenderer} on the case's data (a JSON map). Until phase 1a-8 of
+ * renderables.md the web library ran a copy of it; the browser has no template
+ * engine any more (R17 A), so the table is the Java engine's own, until the
+ * templates themselves are removed.
  */
 class LabelRendererTableTest {
 

@@ -23,7 +23,8 @@ import java.util.List;
  * <p>The root {@link IRenderer} of renderables.md (RN1): its ordered relation
  * {@code children} allows every registered {@link IPiece} kind (RN5); its
  * rows carry a position (MM4, since phase 1a-0). Not part of the GraphQL type
- * yet (trees travel as JSON, MM8).
+ * yet (trees travel as JSON, MM8); the type only tells whether there is a tree
+ * ({@link #isHasTree()}, phase 1a-8).
  */
 @ConfigKind(value = "EntityRenderer", legacyParent = "AppConfig", fieldName = "entityRenderers", collection = true)
 public class EntityRenderer implements Coded, IRenderer {
@@ -87,4 +88,12 @@ public class EntityRenderer implements Coded, IRenderer {
     /** The pieces of the tree, in sibling order (renderables.md RN5). */
     public List<IPiece> getChildren() { return children; }
     public void setChildren(List<IPiece> children) { this.children = children; }
+
+    /**
+     * True when the renderer has a tree (converted, renderables.md RN11): the
+     * GraphQL field {@code hasTree} (phase 1a-8, parley P60 A, P113 A). The
+     * config editor then shows the template read-only, and the server refuses
+     * a change of it (P121 B, {@code AppConfigMutationService}).
+     */
+    public boolean isHasTree() { return children != null && !children.isEmpty(); }
 }
