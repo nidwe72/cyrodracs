@@ -104,9 +104,22 @@ gl_parley_summary() {  # rc -> "fast: 9 green, 2 skipped, 1 failed" (lanes)
     "$g" "$sk" "$fl" "$([ $nr != 0 ] && echo ", $nr not run")"
 }
 
+# Keeps the newest GATE_KEEP_RUNS run folders (default 10, this one included)
+# next to the new run and deletes the older ones: every run keeps its logs,
+# built apps and test artifacts, which filled the disk (29.12.: 411 runs, 35 GB).
+# GATE_KEEP_RUNS=0 keeps all.
+gl_prune_runs() {  # the new run's folder
+  local root keep old
+  root="$(dirname -- "$1")"; keep="${GATE_KEEP_RUNS:-10}"
+  [ "$keep" -gt 0 ] 2>/dev/null || return 0
+  ls -1 -- "$root" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}' | sort | head -n "-$keep" |
+    while read -r old; do rm -rf -- "${root:?}/${old:?}"; done
+}
+
 gl_init() {
   GL_RUN="$1"
   mkdir -p "$GL_RUN/results" "$GL_RUN/lanes"
+  gl_prune_runs "$GL_RUN"
   printf 'lane\tstart\tend\tseconds\trc\tresult\n' > "$GL_RUN/timings.tsv"
   GL_T0="${EPOCHREALTIME/,/.}"
   GL_LANES=("gate")       # results of the gate's own (main shell) checks
