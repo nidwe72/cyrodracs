@@ -56,16 +56,53 @@ public class ConfigEditLog {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final EntityManager em;
+    private final sciens.cyrodracs.metamodel.MetamodelRegistry metamodel;
 
-    public ConfigEditLog(EntityManager em) {
+    public ConfigEditLog(EntityManager em, sciens.cyrodracs.metamodel.MetamodelRegistry metamodel) {
         this.em = em;
+        this.metamodel = metamodel;
     }
 
     /** One configuration object row, as stored. */
     public record Row(long id, Long typeId, String code, Long parentId, String enumValue, Integer position) {}
 
-    /** The state of a session for the editor (GraphQL {@code ConfigEditSession}). */
-    public record ConfigEditSession(String session, String copyTakenAt, List<String> undoSteps, List<String> redoSteps) {}
+    /**
+     * The state of a session for the editor (GraphQL {@code ConfigEditSession}):
+     * the step names ({@code undoSteps}, {@code redoSteps}, newest undo first)
+     * and, since phase D2a (formDesigner.md DS5.4, FD35 A), the same steps
+     * with their target ({@code undo}, {@code redo}).
+     */
+    public record ConfigEditSession(String session, String copyTakenAt, List<String> undoSteps, List<String> redoSteps,
+                                    List<ConfigEditStep> undo, List<ConfigEditStep> redo) {
+        public ConfigEditSession(String session, String copyTakenAt, List<String> undoSteps, List<String> redoSteps) {
+            this(session, copyTakenAt, undoSteps, redoSteps, List.of(), List.of());
+        }
+    }
+
+    /** What a step's target is: a form, a renderer, or neither (a provider, a menu entry). */
+    public static final String FORM = "FORM";
+    public static final String RENDERER = "RENDERER";
+    public static final String NONE = "NONE";
+
+    /**
+     * One undo or redo step with its target (formDesigner.md DS5.4, FD35 A,
+     * D2-20; phase D2a, item a1), derived from the step's stored rows (no
+     * column of its own, D2-confirm 1): the form or renderer its rows belong
+     * to, walking up the parents; a step that creates a form targets the new
+     * form and names the form it started from; a step on a provider or menu
+     * entry has none ({@link #NONE}, rubber duck 11 C6); a step touching two
+     * existing forms targets the form of its first touched row (by row id).
+     *
+     * @param name           the step's name, as in {@code undoSteps}
+     * @param targetKind     {@link #FORM}, {@link #RENDERER} or {@link #NONE}
+     * @param targetId       the form's or renderer's row id (null with NONE)
+     * @param targetCode     its code
+     * @param nodeIds        the top-most pieces the step touched (a piece is left out when a piece above it is
+     *                       touched too); a row of no piece counts as its form or renderer, else itself
+     * @param sourceFormCode for a step that creates a form, the other form it touched (D4's "Duplicate for this place")
+     */
+    public record ConfigEditStep(String name, String targetKind, Long targetId, String targetCode, List<Long> nodeIds,
+                                 String sourceFormCode) {}
 
     // ---- reading the rows ----
 
@@ -165,15 +202,130 @@ public class ConfigEditLog {
         List<Object> copy = em.createNativeQuery("SELECT copy_taken_at FROM app_config_edit_session"
                 + " WHERE session_id = ?1").setParameter(1, session).getResultList();
         @SuppressWarnings("unchecked")
-        List<Object[]> steps = em.createNativeQuery("SELECT label, undone FROM app_config_edit_step"
+        List<Object[]> steps = em.createNativeQuery("SELECT label, undone, step_id FROM app_config_edit_step"
                 + " WHERE session_id = ?1 ORDER BY seq").setParameter(1, session).getResultList();
         List<String> undo = new ArrayList<>();
         List<String> redo = new ArrayList<>();
+        List<ConfigEditStep> undoSteps = new ArrayList<>();
+        List<ConfigEditStep> redoSteps = new ArrayList<>();
+        Map<Long, Row> now = steps.isEmpty() ? Map.of() : rows();
+        Map<Long, String> types = steps.isEmpty() ? Map.of() : typeCodes();
         for (Object[] s : steps) {
-            if (((Number) s[1]).intValue() == 0) undo.add(0, (String) s[0]);
-            else redo.add((String) s[0]);
+            ConfigEditStep target = target(step(((Number) s[2]).longValue(), (String) s[0]), now, types);
+            if (((Number) s[1]).intValue() == 0) {
+                undo.add(0, (String) s[0]);
+                undoSteps.add(0, target);
+            } else {
+                redo.add((String) s[0]);
+                redoSteps.add(target);
+            }
         }
-        return new ConfigEditSession(session, copy.isEmpty() ? null : (String) copy.get(0), undo, redo);
+        return new ConfigEditSession(session, copy.isEmpty() ? null : (String) copy.get(0), undo, redo,
+                undoSteps, redoSteps);
+    }
+
+    private Map<Long, String> typeCodes() {
+        @SuppressWarnings("unchecked")
+        List<Object[]> raw = em.createNativeQuery("SELECT id, code FROM app_config_type").getResultList();
+        Map<Long, String> out = new HashMap<>();
+        for (Object[] r : raw) out.put(((Number) r[0]).longValue(), (String) r[1]);
+        return out;
+    }
+
+    /** The kinds that stand in a {@code children} list: the pieces (renderables.md RN5). */
+    private Set<String> pieceKinds() {
+        Set<String> out = new java.util.HashSet<>();
+        if (metamodel == null) return out;
+        for (var k : metamodel.kinds()) {
+            k.relation("children").filter(r -> r.typeCode() == null).ifPresent(r -> out.addAll(r.allowedKinds()));
+        }
+        out.add("DataFormElement");
+        out.add("Table");
+        return out;
+    }
+
+    /**
+     * The target of {@code step} (see {@link ConfigEditStep}): its rows are
+     * looked up as they are now, else as the step wrote them, else as before
+     * it (a deleted or not yet redone row), so the parents can be walked for
+     * rows that do not exist right now.
+     */
+    private ConfigEditStep target(Step step, Map<Long, Row> now, Map<Long, String> types) {
+        java.util.function.Function<Long, Row> lookup = id -> {
+            if (id == null) return null;
+            Row r = now.get(id);
+            if (r == null) r = step.after().get(id);
+            if (r == null) r = step.before().get(id);
+            return r;
+        };
+        Set<String> pieces = pieceKinds();
+        // rows whose only change is their position are siblings renumbered by
+        // the step (a new form among the root's children, a moved piece's old
+        // and new neighbours): they name no target, unless the step only
+        // reorders, then the row that moved furthest is the one moved
+        Set<Long> changed = new TreeSet<>();
+        Long furthest = null;
+        int distance = -1;
+        for (Long id : new TreeSet<>(step.ids())) {
+            Row b = step.before().get(id);
+            Row a = step.after().get(id);
+            boolean onlyPosition = a != null && b != null && Objects.equals(a.typeId(), b.typeId())
+                    && Objects.equals(a.code(), b.code()) && Objects.equals(a.parentId(), b.parentId())
+                    && Objects.equals(a.enumValue(), b.enumValue());
+            if (!onlyPosition) {
+                changed.add(id);
+            } else {
+                int d = Math.abs((a.position() == null ? 0 : a.position()) - (b.position() == null ? 0 : b.position()));
+                if (d > distance) { distance = d; furthest = id; }
+            }
+        }
+        if (changed.isEmpty() && furthest != null) changed.add(furthest);
+        // the owner (form or renderer) and the nearest piece of every changed row
+        Map<Long, Row> ownerOf = new LinkedHashMap<>();
+        Map<Long, Long> nodeOf = new LinkedHashMap<>();
+        for (Long id : changed) {
+            Row piece = null;
+            Row owner = null;
+            for (Row r = lookup.apply(id); r != null; r = lookup.apply(r.parentId())) {
+                String type = types.get(r.typeId());
+                if ("DataForm".equals(type) || "EntityRenderer".equals(type)) { owner = r; break; }
+                if (piece == null && type != null && pieces.contains(type)) piece = r;
+            }
+            ownerOf.put(id, owner);
+            nodeOf.put(id, piece != null ? piece.id() : owner != null ? owner.id() : id);
+        }
+        // a form that exists only after the step: the step made it (D2-20)
+        Row made = null;
+        for (Long id : changed) {
+            if (!step.before().containsKey(id) && step.after().containsKey(id)
+                    && "DataForm".equals(types.get(step.after().get(id).typeId()))) {
+                made = step.after().get(id);
+                break;
+            }
+        }
+        Row target = made;
+        String source = null;
+        if (made != null) {
+            for (Row o : ownerOf.values()) {
+                if (o != null && o.id() != made.id() && "DataForm".equals(types.get(o.typeId()))) { source = o.code(); break; }
+            }
+        } else {
+            for (Row o : ownerOf.values()) if (o != null) { target = o; break; }
+        }
+        // the top-most pieces: drop a node with a touched node above it
+        Set<Long> nodes = new LinkedHashSet<>(nodeOf.values());
+        List<Long> top = new ArrayList<>();
+        for (Long n : nodes) {
+            boolean below = false;
+            Row r = lookup.apply(n);
+            for (Row p = r == null ? null : lookup.apply(r.parentId()); p != null; p = lookup.apply(p.parentId())) {
+                if (nodes.contains(p.id())) { below = true; break; }
+            }
+            if (!below) top.add(n);
+        }
+        String kind = target == null ? NONE : "DataForm".equals(types.get(target.typeId())) ? FORM : RENDERER;
+        return new ConfigEditStep(step.label(), kind, target == null ? null : target.id(),
+                target == null ? null : target.code(), top, source);
     }
 
     // ---- recording ----

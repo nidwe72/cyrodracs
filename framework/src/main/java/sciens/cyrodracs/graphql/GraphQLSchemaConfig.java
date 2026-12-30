@@ -62,6 +62,8 @@ public class GraphQLSchemaConfig {
         gen.addType(sciens.cyrodracs.renderer.RenderedRecordPage.class);
         // phase 1b-6: an editor session (renderables.md RN7.3)
         gen.addType(sciens.cyrodracs.appconfig.service.ConfigEditLog.ConfigEditSession.class);
+        // formDesigner.md DS5.4, phase D2a (a1): a step with its target
+        gen.addType(sciens.cyrodracs.appconfig.service.ConfigEditLog.ConfigEditStep.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
