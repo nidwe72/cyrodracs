@@ -148,6 +148,14 @@ public class DataBindingService {
             }
         }
 
+        // in the entity's declaration order (the metamodel's set has none: the
+        // designer's field list changed its order from one start to the next)
+        List<String> declared = declaredFields(targetClass).stream().map(Field::getName).toList();
+        completions.sort(java.util.Comparator.comparingInt(c -> {
+            int i = declared.indexOf(c.getSegment());
+            return i < 0 ? Integer.MAX_VALUE : i;
+        }));
+
         BindingProposalResponse response = new BindingProposalResponse(targetClass.getSimpleName(), completions);
         response.setReverseLinks(reverseLinks(targetClass, path.isEmpty() ? form : null));
         return response;
