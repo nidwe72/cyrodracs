@@ -53,7 +53,7 @@ class TypeRowViewTest {
      * Action leaf and the form flags Save and Delete (3-7), V0078 the Table's
      * slots and flags and the columns of an Each shown as a table (3-8), V0079
      * Tabs, Tab, its content slot, the form's height and the width classes'
-     * settings (3-9). The scripts are the copies the databases get; a kind
+     * settings (3-9), V0080 the FormRef (3-10). The scripts are the copies the databases get; a kind
      * changed without a new script fails here.
      */
     @Test
@@ -130,6 +130,20 @@ class TypeRowViewTest {
         for (String line : v0079) {
             assertNull(written.put(code(line), line), "V0079 writes an older row again: " + line);
         }
+        List<String> v0080 = scriptRows(V0080);
+        assertEquals(List.of("FormRef|-|children|1|0|sciens.cyrodracs.form.FormRef",
+                "FormRefForm|FormRef|form|0|0|java.lang.String",
+                "FormRefLink|FormRef|link|0|0|java.lang.String",
+                "FormRefRepeat|FormRef|repeat|0|1|sciens.cyrodracs.form.FormRefRepeat",
+                "FormRefMin|FormRef|min|0|0|java.lang.Integer",
+                "FormRefMax|FormRef|max|0|0|java.lang.Integer",
+                "FormRefLabel|FormRef|label|0|0|java.lang.String",
+                "FormRefEditable|FormRef|editable|0|0|java.lang.Boolean",
+                "FormRefReloadOnChangeOf|FormRef|reloadOnChangeOf|1|0|java.lang.String"),
+                v0080, "phase 3-10");
+        for (String line : v0080) {
+            assertNull(written.put(code(line), line), "V0080 writes an older row again: " + line);
+        }
         assertEquals(expected, written);
     }
 
@@ -200,6 +214,7 @@ class TypeRowViewTest {
     static final Path V0077 = Path.of("src/main/resources/db/migrations/V0077__action_and_form_flags.py");
     static final Path V0078 = Path.of("src/main/resources/db/migrations/V0078__table_slots_and_each_table.py");
     static final Path V0079 = Path.of("src/main/resources/db/migrations/V0079__tabs_widths_fill_window.py");
+    static final Path V0080 = Path.of("src/main/resources/db/migrations/V0080__form_ref.py");
 
     private static List<String> scriptRows(Path script) throws Exception {
         String text = Files.readString(script);

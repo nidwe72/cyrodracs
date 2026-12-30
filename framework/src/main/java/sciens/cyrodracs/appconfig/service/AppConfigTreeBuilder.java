@@ -224,6 +224,9 @@ public class AppConfigTreeBuilder {
         config.setViewTree(viewTree);
         config.setExpressions(expressions);
         dropBrokenReloadOnChangeOfReferences(dataForms, ctx);
+        // a form must not embed itself through FormRefs (phase 3-10): a build issue, so a change that
+        // would close such a cycle is refused (AppConfigChangeService)
+        ctx.issues.addAll(sciens.cyrodracs.form.FormChecks.embedCycles(dataForms));
         return config;
     }
 

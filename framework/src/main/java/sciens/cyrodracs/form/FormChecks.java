@@ -94,6 +94,111 @@ public final class FormChecks {
         return issues;
     }
 
+    /** The FormRefs the form view draws (content slot, Groups, Boxes, Tabs there), in tree order (phase 3-10). */
+    public static List<FormRef> formRefs(DataForm form) {
+        List<FormRef> out = new ArrayList<>();
+        for (Object node : drawnNodes(form)) if (node instanceof FormRef r) out.add(r);
+        return out;
+    }
+
+    /**
+     * The FormRef rules that need the other forms (renderables.md RN15.16
+     * "3-10 built"; phase 3-10, P135 A), warnings:
+     * <ul>
+     *   <li>{@code FORM_REF_LIMITS}: {@code min} above {@code max}, a negative
+     *       limit, a {@code max} of 0, or {@code one} with a limit above 1;</li>
+     *   <li>{@code FORM_REF_LEFT_OUT}: the embedded form holds a Table or a
+     *       FormRef; an embedded form draws its Inputs and display pieces only,
+     *       so they are left out of each child (nested children come later);</li>
+     *   <li>{@code FORM_REF_ENTITY}: the embedded form has no entity (its
+     *       children could not be saved).</li>
+     * </ul>
+     * An unknown form is the reference check's {@code DANGLING_REFERENCE};
+     * a link that does not lead to the outer form's entity is
+     * {@code PARENT_REFERENCE_WRONG_TYPE} (the checks of a table's row form
+     * and parent reference, which a FormRef's derived element shares).
+     */
+    public static List<ConfigIssue> checkFormRefs(DataForm form, Map<String, DataForm> forms) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (FormRef ref : formRefs(form)) {
+            String where = "Form '" + form.getCode() + "', FormRef '" + ref.getCode() + "'";
+            Integer min = ref.getMin();
+            Integer max = ref.getMax();
+            if ((min != null && min < 0) || (max != null && max < 1) || (min != null && max != null && min > max)
+                    || (ref.one() && ((min != null && min > 1) || (max != null && max > 1)))) {
+                issues.add(ConfigIssue.warning("FORM_REF_LIMITS", ref.getMinNodeId() != null ? ref.getMinNodeId()
+                        : ref.getMaxNodeId() != null ? ref.getMaxNodeId() : ref.getId(), where + ": the limits min "
+                        + min + " / max " + max + (ref.one() ? " do not fit one child" : " do not fit (0 ≤ min ≤ max, max ≥ 1)")
+                        + "; the form view takes min " + ref.minOrZero() + " and max " + ref.maxOrNull()));
+            }
+            DataForm embedded = ref.getForm() == null ? null : forms.get(ref.getForm());
+            if (embedded == null) continue;
+            if (embedded.getEntity() == null || embedded.getEntity().isBlank()) {
+                issues.add(ConfigIssue.warning("FORM_REF_ENTITY", ref.getFormNodeId() != null ? ref.getFormNodeId()
+                        : ref.getId(), where + ": the embedded form '" + embedded.getCode()
+                        + "' has no entity; its children cannot be saved"));
+            }
+            for (Object node : drawnNodes(embedded)) {
+                if (node instanceof Table || node instanceof FormRef) {
+                    issues.add(ConfigIssue.warning("FORM_REF_LEFT_OUT", ref.getId(), where + ": the embedded form '"
+                            + embedded.getCode() + "' holds the " + kindOf(node) + " '" + codeOf(node)
+                            + "'; an embedded form draws its Inputs and display pieces only, so it is left out"));
+                }
+            }
+        }
+        return issues;
+    }
+
+    /**
+     * A form must not embed itself (renderables.md RN15.16 "3-10 built"; phase
+     * 3-10, duck 5), directly or through a chain of FormRefs:
+     * {@code FORM_EMBEDS_ITSELF} on every FormRef that starts such a cycle
+     * (any FormRef in the form tree counts, drawn or not: an embedded form
+     * leaves nested FormRefs out today, but the chain would still be a
+     * cycle). The tree builder adds these to its build issues, so the server
+     * refuses an insert, a move or a property change that closes a cycle.
+     */
+    public static List<ConfigIssue> embedCycles(Map<String, DataForm> forms) {
+        Map<String, List<FormRef>> refs = new LinkedHashMap<>();
+        for (DataForm form : forms.values()) {
+            List<FormRef> own = new ArrayList<>();
+            if (form.getContent() != null) {
+                for (Object n : RendererChecks.nodesBelow(form.getContent())) if (n instanceof FormRef r) own.add(r);
+            }
+            refs.put(form.getCode(), own);
+        }
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (DataForm form : forms.values()) {
+            for (FormRef ref : refs.getOrDefault(form.getCode(), List.of())) {
+                if (ref.getForm() == null) continue;
+                List<String> chain = pathBack(ref.getForm(), form.getCode(), refs, new HashSet<>());
+                if (chain == null) continue;
+                List<String> shown = new ArrayList<>();
+                shown.add(form.getCode());
+                shown.addAll(chain);
+                issues.add(ConfigIssue.warning("FORM_EMBEDS_ITSELF", ref.getFormNodeId() != null ? ref.getFormNodeId()
+                        : ref.getId(), "Form '" + form.getCode() + "', FormRef '" + ref.getCode()
+                        + "': a form must not embed itself (" + String.join(" → ", shown) + ")"));
+            }
+        }
+        return issues;
+    }
+
+    /** The forms from {@code from} to {@code target} along FormRefs (both included), or null when there is no way. */
+    private static List<String> pathBack(String from, String target, Map<String, List<FormRef>> refs, Set<String> seen) {
+        if (from.equals(target)) return new ArrayList<>(List.of(from));
+        if (!seen.add(from)) return null;
+        for (FormRef r : refs.getOrDefault(from, List.of())) {
+            if (r.getForm() == null) continue;
+            List<String> rest = pathBack(r.getForm(), target, refs, seen);
+            if (rest != null) {
+                rest.add(0, from);
+                return rest;
+            }
+        }
+        return null;
+    }
+
     /**
      * The nodes the form view draws one by one (phase 3-6), in tree order: the
      * children of the content slot and, inside a Group or Box that holds
@@ -141,7 +246,7 @@ public final class FormChecks {
             }
             issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", RendererChecks.idOfNode(node), "Form '"
                     + form.getCode() + "', " + kindOf(node) + " '" + field.getCode() + "': a form draws input"
-                    + " fields, tables, actions and tabs only in its content slot, in a Group's content, in a Box"
+                    + " fields, tables, form refs, actions and tabs only in its content slot, in a Group's content, in a Box"
                     + " and in a Tab's content there (and actions in a table's actions and rowActions); this one"
                     + " is never shown"));
         }
@@ -218,7 +323,7 @@ public final class FormChecks {
     }
 
     private static boolean isField(Object node) {
-        return node instanceof Input || node instanceof Table;
+        return node instanceof Input || node instanceof Table || node instanceof FormRef;
     }
 
     /**
@@ -361,7 +466,7 @@ public final class FormChecks {
             if (!FormLoader.isField(type) || !withContent.contains(row.getParentObjectId())) continue;
             AppConfigObjectEntity form = forms.get(row.getParentObjectId());
             issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", row.getId(), "Form '" + form.getCode() + "', "
-                    + (FormLoader.TABLE.equals(type) ? "Table" : "Input") + " '" + row.getCode()
+                    + (FormLoader.TABLE.equals(type) ? "Table" : FormLoader.FORM_REF.equals(type) ? "FormRef" : "Input") + " '" + row.getCode()
                     + "' (row " + row.getId() + ") is stored directly under the form, outside its content slot '"
                     + form.getCode() + "_content'; it is not loaded and never drawn: move it into the content slot"));
         }

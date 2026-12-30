@@ -39,9 +39,10 @@ class RendererKindsTest {
                 "Alert", "AlertTitle", "AlertContent", "GridLayout", "Separator", "Icon", "Image", "FormLayout",
                 "DataForm", "FormTitle", "FormContent", "FormMessage", "FormActions", "DataFormElement", "Table",
                 "ValidityRule", "EditabilityRule", "ContextBinding", "TableColumn", "Action",
-                "TableTitle", "TableActions", "TableRowActions", "TableEmpty", "TableFooter", "Tabs", "Tab", "TabContent"),
+                "TableTitle", "TableActions", "TableRowActions", "TableEmpty", "TableFooter", "Tabs", "Tab", "TabContent",
+                "FormRef"),
                 production.kinds().stream().map(KindDescriptor::code).toList(),
-                "the pilot, 1a, the 24 kinds (RN15.6, phase 3-0), the form kinds (phase 3-2), the Action (3-7), the Table's slots (3-8) and Tabs, Tab, TabContent (3-9)");
+                "the pilot, 1a, the 24 kinds (RN15.6, phase 3-0), the form kinds (phase 3-2), the Action (3-7), the Table's slots (3-8), Tabs, Tab, TabContent (3-9) and FormRef (3-10)");
         assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().ordered());
         assertTrue(production.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().ordered());
         assertFalse(production.kind("EntityRenderer").orElseThrow().relation("sortFields").orElseThrow().ordered(),
@@ -71,7 +72,8 @@ class RendererKindsTest {
         List<String> inline = List.of("Text", "Field", "Literal", "Range", "OptionalGroup");
         List<String> pieces = List.of("Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip",
                 "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator",
-                "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab");
+                "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef");
+        // since phase 3-10 the FormRef is a form piece (it draws fields, so it stands where they stand);
         // since phase 3-9 Tabs and Tab are form pieces (only a form draws them; a Tab only in a Tabs);
         // since phase 3-7 the Action leaf is a form piece as well;
         // since phase 3-6 Input (DataFormElement) and Table are pieces too (a form's Group or Box holds

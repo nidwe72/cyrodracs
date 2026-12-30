@@ -773,6 +773,91 @@ class FormLoadingTest {
                 "a Tab's code is unique in the form (P92)");
     }
 
+    /**
+     * Phase 3-10 (renderables.md RN15.16 "3-10 built"; P33 A, P44 A, P135 A):
+     * a FormRef reads as a derived GRID element (row form = the embedded
+     * form, parent reference = the link) that knows its FormRef; it travels in
+     * the tree with its properties; the checker reports wrong limits and what
+     * the embedded form leaves out; a form that embeds itself, directly or
+     * through a second form, is a build issue (so a change closing the cycle
+     * is refused).
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void formRefsInATreeForm() {
+        flatContactForm();
+        convertToTree();
+        // the embedded address form: two Inputs and a Table (left out when embedded)
+        row(600, 1L, "DataForm", "addressForm", null, 2);
+        row(601, 600L, "DataFormEntityType", "addressForm_entity", "ADDRESS", null);
+        row(602, 600L, "FormContent", "addressForm_content");
+        row(603, 602L, "DataFormElement", "street", null, 1);
+        row(604, 603L, "DataFormElementType", "street_type", "INPUT_STRING", null);
+        row(605, 602L, "DataFormElement", "contact", null, 2);
+        row(606, 605L, "DataFormElementType", "contact_type", "ENTITY_SELECT", null);
+        row(607, 602L, "Table", "employees", null, 3);
+        // contactForm embeds it: many, at most 3, at least 4 (wrong), with a rule
+        row(610, 900L, "FormRef", "homes", null, 30);
+        row(611, 610L, "FormRefForm", "addressForm");
+        row(612, 610L, "FormRefLink", "contact");
+        row(613, 610L, "FormRefMax", "3");
+        row(614, 610L, "FormRefMin", "4");
+        row(615, 610L, "VisibilityRule", "homes_visibility");
+        row(616, 615L, "VisibilityRulePath", "kind");
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactForm");
+        sciens.cyrodracs.appconfig.DataFormElement homes = form.getElements().get("homes");
+        assertNotNull(homes, "a FormRef is in the derived index");
+        assertEquals(sciens.cyrodracs.appconfig.DataFormElementType.GRID, homes.getType());
+        assertTrue(homes.embedsForm());
+        assertEquals("addressForm", homes.getDataFormRef());
+        assertEquals(611L, homes.getDataFormRefNodeId());
+        assertEquals("contact", homes.getParentReference());
+        assertTrue(homes.isEditable(), "editable by default");
+        assertFalse(homes.readOnlyGrid());
+        assertEquals(sciens.cyrodracs.form.FormRefRepeat.many, homes.embeddedForm().getRepeat() == null
+                ? sciens.cyrodracs.form.FormRefRepeat.many : homes.embeddedForm().getRepeat());
+        assertEquals(Integer.valueOf(3), homes.embeddedForm().maxOrNull());
+        assertEquals(List.of("kind"), homes.getReloadOnChangeOf(), "the path rule's automatic reload entry");
+
+        Map<String, Object> node = tableNode(form.getTree(), "homes");
+        assertEquals("FormRef", node.get("kind"));
+        assertEquals("addressForm", node.get("form"));
+        assertEquals("contact", node.get("link"));
+        assertEquals(3, node.get("max"));
+        assertEquals(List.of("kind"), node.get("autoReloadOnChangeOf"));
+
+        Map<String, List<Long>> byCode = FormChecks.checkFormRefs(form, result.config().getDataForms()).stream()
+                .collect(Collectors.groupingBy(ConfigIssue::code, LinkedHashMap::new,
+                        Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
+        assertEquals(Map.of("FORM_REF_LIMITS", List.of(614L), "FORM_REF_LEFT_OUT", List.of(610L)), byCode);
+        assertEquals(List.of(), FormChecks.check(form).stream().map(ConfigIssue::code)
+                .filter(c -> !c.equals("NOT_DRAWN_YET")).toList(), "placed like a field; its code is free");
+
+        // the same code for a FormRef and an Input: the build's DUPLICATE_CODE, as two Inputs
+        byId(610).setCode("note");
+        assertTrue(builder.build().issues().stream().anyMatch(i -> i.code().equals("DUPLICATE_CODE")));
+        byId(610).setCode("homes");
+
+        // a form must not embed itself: directly ...
+        row(620, 900L, "FormRef", "self", null, 31);
+        row(621, 620L, "FormRefForm", "contactForm");
+        row(622, 620L, "FormRefLink", "partOf");
+        assertEquals(List.of(621L), builder.build().issues().stream()
+                .filter(i -> i.code().equals("FORM_EMBEDS_ITSELF")).map(ConfigIssue::nodeId).toList());
+        rows.removeIf(r -> r.getId() >= 620 && r.getId() <= 622);
+        // ... or through a chain: addressForm embeds contactForm, which embeds addressForm
+        row(630, 602L, "FormRef", "back", null, 4);
+        row(631, 630L, "FormRefForm", "contactForm");
+        row(632, 630L, "FormRefLink", "address");
+        List<ConfigIssue> cycle = builder.build().issues().stream()
+                .filter(i -> i.code().equals("FORM_EMBEDS_ITSELF")).toList();
+        assertEquals(List.of(611L, 631L), cycle.stream().map(ConfigIssue::nodeId).toList(), cycle.toString());
+        assertTrue(cycle.get(0).message().contains("contactForm → addressForm → contactForm"), cycle.get(0).message());
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> tableNode(Map<String, Object> tree, String code) {
         for (Object c : (List<Object>) ((Map<String, Object>) tree.get("content")).get("children")) {

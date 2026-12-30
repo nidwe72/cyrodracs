@@ -88,11 +88,12 @@ public class AppConfigMutationService {
     static final Set<String> FIELD_TYPES = Set.of("DataFormElement", "Table");
     /**
      * The form pieces (phase 3-7): the fields and the Action, since phase 3-9
-     * Tabs and Tab. They follow the same place rules (inside the content
+     * Tabs and Tab, since phase 3-10 the FormRef (it draws fields, so it stands
+     * where an Input or a Table stands). They follow the same place rules (inside the content
      * slot, in FIELD_PLACES; a Tab only directly in a Tabs); only the fields
      * have reload entries and editable defaults.
      */
-    static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action", "Tabs", "Tab");
+    static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef");
     /**
      * The parents an Input or a Table may stand under inside a form's content
      * slot (phase 3-6); since phase 3-9 a Tab's content too (a Tabs as well).
@@ -842,7 +843,7 @@ public class AppConfigMutationService {
             if (inContent && !FIELD_PLACES.contains(parentType) && !actionPlace && !"Tab".equals(typeCode)) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' cannot stand under the " + parentType + " '"
-                        + parent.getCode() + "': a form draws input fields, tables, actions and tabs in its content slot,"
+                        + parent.getCode() + "': a form draws input fields, tables, form refs, actions and tabs in its content slot,"
                         + " in a Group's content, in a Box and in a Tab's content (and actions in a table's actions and rowActions)");
             }
             if (!inContent && (owner == null || !"DataForm".equals(owner.getType().getCode()))) {
@@ -871,7 +872,7 @@ public class AppConfigMutationService {
 
     /**
      * BUG-place (decided A, phase 3-9): a form piece (Input, Table, Action,
-     * Tabs, Tab) is drawn only when <b>every</b> place up its chain of parents
+     * Tabs, Tab; since phase 3-10 a FormRef) is drawn only when <b>every</b> place up its chain of parents
      * is one the form view draws fields in, up to the content slot: a Group's
      * content, a Box, a Tab's content (a Tab only in a Tabs, an Action also in
      * a table's actions slots), each container itself standing in such a
@@ -924,7 +925,7 @@ public class AppConfigMutationService {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' would no longer be drawn here: the " + p + " '"
                         + place.getCode() + "' is no place where a form draws fields (a form draws input fields,"
-                        + " tables, actions and tabs in its content slot, in a Group's content, in a Box and in a"
+                        + " tables, form refs, actions and tabs in its content slot, in a Group's content, in a Box and in a"
                         + " Tab's content there)");
             }
         }

@@ -65,6 +65,26 @@ public final class TestIds {
     public static String formTabError(String form, String tab) { return "form." + form + ".tab." + tab + ".error"; }
     /** The page of a tab while it is open (phase 3-9). */
     public static String formTabContent(String form, String tab) { return "form." + form + ".tab." + tab + ".content"; }
+    /**
+     * A FormRef of the form (renderables.md RN15.16 "3-10 built", phase 3-10),
+     * by its code: its title, the children's cards and "+ Add".
+     */
+    public static String formRef(String form, String ref) { return "form." + form + ".formRef." + ref; }
+    /** The FormRef's "+ Add" button (phase 3-10); off at the limit max. */
+    public static String formRefAdd(String form, String ref) { return formRef(form, ref) + ".add"; }
+    /** The FormRef's limits message after a blocked Save (phase 3-10). */
+    public static String formRefMessage(String form, String ref) { return formRef(form, ref) + ".message"; }
+    /** The card of the FormRef's child {@code n} (from 0, in the order shown; phase 3-10). */
+    public static String formRefChild(String form, String ref, int n) { return formRef(form, ref) + ".child." + n; }
+    /** The remove mark of child {@code n} (a new child goes, a stored one is deleted with Save; phase 3-10). */
+    public static String formRefRemove(String form, String ref, int n) { return formRefChild(form, ref, n) + ".remove"; }
+    /** "Undo" of a stored child marked for deletion (phase 3-10). */
+    public static String formRefUndo(String form, String ref, int n) { return formRefChild(form, ref, n) + ".undo"; }
+    /**
+     * The test scope of the FormRef's child {@code n} (phase 3-10): its fields
+     * are {@code field(formRefScope(form, ref, n), element)}.
+     */
+    public static String formRefScope(String form, String ref, int n) { return form + "." + ref + "." + n; }
     public static String field(String form, String element) { return "field." + form + "." + element; }
     /**
      * The form's marker while it checks (widgetLibrary.md WG10.5): a check,

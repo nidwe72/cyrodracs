@@ -173,6 +173,8 @@ public class ConfigIntegrityChecker {
             // the loader's issues the old builder did not know (non-blocking, FormLoader.FLAT_NOTES)
             issues.addAll(form.getFlatShapeIssues());
             issues.addAll(FormChecks.check(form));
+            // FormRefs (phase 3-10): limits, what an embedded form leaves out
+            issues.addAll(FormChecks.checkFormRefs(form, config.getDataForms()));
             // A form whose fields are all read-only cannot change anything (F1)
             boolean anyEditable = form.getElements().values().stream()
                     .anyMatch(DataFormElement::canWrite);
@@ -241,6 +243,7 @@ public class ConfigIntegrityChecker {
                     GridSurfaceResolver.GridSurface surface = GridSurfaceResolver.resolveOrNull(config, form, el, entityTypes);
                     Class<?> rows = surface == null ? null : surface.entityClass();
                     checkParentReference(issues, where, el, rows, entity, config);
+                    checkFormRefOne(issues, where, el, rows);
                     for (TableColumn col : el.getTableColumns()) {
                         path(issues, col.getId(), where + ", column '" + col.getCode() + "': key", rows, col.getKey());
                         ref(issues, col.getId(), where + ", column '" + col.getCode() + "'", "entity renderer",
@@ -567,6 +570,30 @@ public class ConfigIntegrityChecker {
                         where + ": context binding '" + binding.getCode() + "' fills '" + ref
                                 + "', which the parent reference already sets; it can be deleted"));
             }
+        }
+    }
+
+    /**
+     * A FormRef with one child (phase 3-10, P135 A) needs a link that is
+     * unique on the child's entity (a one-to-one relation or a join column
+     * marked unique); otherwise a record may have several children and the
+     * form view would show only the first: {@code FORM_REF_ONE_NOT_UNIQUE}.
+     */
+    private void checkFormRefOne(List<ConfigIssue> issues, String where, DataFormElement el, Class<?> rows) {
+        sciens.cyrodracs.form.FormRef ref = el.embeddedForm();
+        if (ref == null || !ref.one() || rows == null || ref.getLink() == null || ref.getLink().contains(".")) return;
+        Attribute<?, ?> last = lastAttribute(rows, ref.getLink());
+        if (last == null) return;
+        boolean unique = last.getPersistentAttributeType() == Attribute.PersistentAttributeType.ONE_TO_ONE;
+        if (!unique && last.getJavaMember() instanceof java.lang.reflect.Field field) {
+            jakarta.persistence.JoinColumn join = field.getAnnotation(jakarta.persistence.JoinColumn.class);
+            unique = join != null && join.unique();
+        }
+        if (!unique) {
+            issues.add(ConfigIssue.warning("FORM_REF_ONE_NOT_UNIQUE", ref.getRepeatNodeId() != null
+                    ? ref.getRepeatNodeId() : el.getId(), where + ": one child needs a unique link, but '"
+                    + ref.getLink() + "' of " + rows.getSimpleName() + " allows several children per record"
+                    + " (make it a one-to-one relation, or choose many)"));
         }
     }
 

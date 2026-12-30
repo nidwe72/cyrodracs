@@ -55,6 +55,28 @@ public final class EntityForm {
     }
 
     /**
+     * Child {@code n} (from 0) of the FormRef {@code ref} (renderables.md
+     * RN15.16 "3-10 built", phase 3-10): opens the tab that holds the FormRef
+     * (as {@link #reveal}) and returns the child's fields as a form scoped
+     * {@code <form>.<ref>.<n>} (its fields are
+     * {@code field.<form>.<ref>.<n>.<element>}). Save stays on this form.
+     */
+    public EntityForm embedded(String ref, int n) {
+        reveal(page, form, TestIds.field(form, ref));
+        page.getByTestId(TestIds.formRefChild(form, ref, n))
+                .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        return new EntityForm(page, TestIds.formRefScope(form, ref, n));
+    }
+
+    /** Clicks "+ Add" of the FormRef {@code ref} (phase 3-10); returns this form. */
+    public EntityForm addEmbedded(String ref) {
+        reveal(page, form, TestIds.field(form, ref));
+        FlutterUi.click(page.getByTestId(TestIds.formRefAdd(form, ref)));
+        FlutterUi.nextFrames(page);
+        return this;
+    }
+
+    /**
      * Opens the tab that holds the element with test id {@code id} when the
      * form has tabs and the element is not on the page (renderables.md
      * RN15.16 "3-9 built": the fields of tabs that are not open are not on

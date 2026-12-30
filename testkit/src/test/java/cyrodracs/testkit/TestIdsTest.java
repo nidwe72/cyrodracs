@@ -31,6 +31,14 @@ class TestIdsTest {
         assertEquals("form.contactForm.tab.tabJobs", TestIds.formTab("contactForm", "tabJobs"));
         assertEquals("form.contactForm.tab.tabJobs.error", TestIds.formTabError("contactForm", "tabJobs"));
         assertEquals("form.contactForm.tab.tabJobs.content", TestIds.formTabContent("contactForm", "tabJobs"));
+        assertEquals("form.contactForm.formRef.phones", TestIds.formRef("contactForm", "phones"));
+        assertEquals("form.contactForm.formRef.phones.add", TestIds.formRefAdd("contactForm", "phones"));
+        assertEquals("form.contactForm.formRef.phones.message", TestIds.formRefMessage("contactForm", "phones"));
+        assertEquals("form.contactForm.formRef.phones.child.1", TestIds.formRefChild("contactForm", "phones", 1));
+        assertEquals("form.contactForm.formRef.phones.child.1.remove", TestIds.formRefRemove("contactForm", "phones", 1));
+        assertEquals("form.contactForm.formRef.phones.child.1.undo", TestIds.formRefUndo("contactForm", "phones", 1));
+        assertEquals("field.contactForm.phones.0.number",
+                TestIds.field(TestIds.formRefScope("contactForm", "phones", 0), "number"));
         assertEquals("grid.tTableSlots.tSlotsAddresses.action.tSlotsAddAnother",
                 TestIds.tableAction("tTableSlots.tSlotsAddresses", "tSlotsAddAnother"));
         assertEquals("grid.tTableSlots.tSlotsAddresses.row.7.action.tSlotsOpen",

@@ -220,7 +220,7 @@ public class DataForm implements Coded {
         @SuppressWarnings("unchecked") Map<String, Object> node = (Map<String, Object>) raw;
         String code = String.valueOf(node.get("code"));
         Object kind = node.get("kind");
-        if ("DataFormElement".equals(kind) || "Table".equals(kind)) {
+        if ("DataFormElement".equals(kind) || "Table".equals(kind) || "FormRef".equals(kind)) {
             DataFormElement element = elements.get(code);
             if (element != null && java.util.Objects.equals(element.getId(), node.get("id"))) {
                 if ("DataFormElement".equals(kind)) {

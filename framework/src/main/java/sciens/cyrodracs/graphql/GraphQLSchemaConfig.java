@@ -301,6 +301,10 @@ public class GraphQLSchemaConfig {
                 sourceElementCode: String!
                 values: JSON
                 pendingChildren: [PendingChildInput]
+                "A stored child of a FormRef (renderables.md phase 3-10): its values are written with the save"
+                entityId: Int
+                "With entityId: the stored child of a FormRef is deleted with the save (phase 3-10)"
+                remove: Boolean
             }
             input ChildValueInput {
                 typeCode: String!

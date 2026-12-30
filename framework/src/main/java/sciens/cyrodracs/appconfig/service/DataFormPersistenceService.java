@@ -52,6 +52,14 @@ public class DataFormPersistenceService {
     private final GridSurfaceResolver gridSurfaces;
     private final GridRowCounter gridRowCounter;
 
+    /** Refuses deleting a removed FormRef child that other rows still point at (phase 3-10); optional. */
+    private ReferenceGuard referenceGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReferenceGuard(ReferenceGuard referenceGuard) {
+        this.referenceGuard = referenceGuard;
+    }
+
     private final EntityTypeRegistry entityTypes;
     private final UniqueRules uniqueRules;
 
@@ -98,7 +106,17 @@ public class DataFormPersistenceService {
                 childData.setValues(new java.util.LinkedHashMap<>(child.getValues()));
                 // The table names the reference: the server sets it (G9)
                 ParentLink link = new ParentLink(data.getDataFormCode(), child.getSourceElementCode(), parentId);
-                requireParentReference(link);
+                String ref = requireParentReference(link);
+                if (child.getEntityId() != null) {
+                    // a stored child of a FormRef (phase 3-10): changed or removed with this save
+                    Object stored = requireStoredChild(link, ref, child);
+                    if (child.removes()) {
+                        if (referenceGuard != null) referenceGuard.checkNotReferenced(stored);
+                        entityManager.remove(stored);
+                        continue;
+                    }
+                    childData.setEntityId(child.getEntityId());
+                }
                 childData.setParent(link);
                 // Recursive: child may have its own pending children
                 childData.setPendingChildren(child.getPendingChildren());
@@ -316,21 +334,92 @@ public class DataFormPersistenceService {
         java.util.Set<String> hiddenGrids = hiddenGridsWithPendingRows(form, entityId, entity, values, children);
 
         List<CheckedRecord> checkedChildren = new ArrayList<>();
+        Map<String, Integer> perFormRef = new java.util.HashMap<>();
         if (children != null) {
             int row = 0;
             for (PendingChild child : children) {
                 row++;
                 String ref = requireParentReference(new ParentLink(formCode, child.getSourceElementCode(), null));
                 if (hiddenGrids.contains(child.getSourceElementCode())) {
+                    // a hidden table drops its new rows; a hidden FormRef keeps its children untouched (3-10)
                     checkedChildren.add(CheckedRecord.DROPPED);
                     continue;
                 }
-                checkedChildren.add(checkRecord(child.getDataFormCode(), null, child.getValues(),
-                        child.getPendingChildren(), ref, entity,
-                        problems.forRow(child.getSourceElementCode(), row)));
+                DataFormElement source = form.getElements().get(child.getSourceElementCode());
+                boolean embedded = source != null && source.embedsForm();
+                if (embedded) perFormRef.merge(child.getSourceElementCode(), 1, Integer::sum);
+                if (child.getEntityId() != null && !embedded) {
+                    throw new IllegalArgumentException("Table '" + child.getSourceElementCode() + "' of form '" + formCode
+                            + "' takes new rows only; stored rows are changed in their own form");
+                }
+                if (child.removes()) {
+                    checkedChildren.add(CheckedRecord.NONE);
+                    continue;
+                }
+                Problems rowProblems = embedded
+                        ? problems.forChild(child.getSourceElementCode(), perFormRef.get(child.getSourceElementCode()))
+                        : problems.forRow(child.getSourceElementCode(), row);
+                checkedChildren.add(checkRecord(child.getDataFormCode(), child.getEntityId(), child.getValues(),
+                        child.getPendingChildren(), ref, entity, rowProblems));
             }
         }
+        checkFormRefLimits(form, entityId, entity, values, children, hiddenGrids, problems);
         return new CheckedRecord(java.util.Set.copyOf(hidden), checkedChildren, false);
+    }
+
+    /**
+     * {@code min} and {@code max} of the FormRefs (renderables.md RN15.16
+     * "3-10 built"; phase 3-10, P135 A): the stored children, minus the ones
+     * removed, plus the new ones sent, must lie within the limits, like a
+     * mandatory field ("needs at least 1 entry (Phone number)"). A hidden or
+     * read-only FormRef is not checked (its children stay untouched).
+     */
+    private void checkFormRefLimits(DataForm form, Long entityId, Object entity, Map<String, Object> values,
+                                    List<PendingChild> children, java.util.Set<String> hiddenGrids, Problems problems) {
+        for (DataFormElement element : form.getElements().values()) {
+            sciens.cyrodracs.form.FormRef ref = element.embeddedForm();
+            if (ref == null || !element.isEditable() || hiddenGrids.contains(element.getCode())) continue;
+            int min = ref.minOrZero();
+            Integer max = ref.maxOrNull();
+            if (min == 0 && max == null) continue;
+            if (hasRules(element)) {
+                Boolean visible = visible(form, element, entity, gridRowCounter.visibilityContext(
+                        context(entity, values), form.getCode(), element, entityId));
+                if (Boolean.FALSE.equals(visible)) continue;
+            }
+            int count = entityId == null ? 0 : storedChildren(form.getCode(), element, entityId);
+            if (children != null) {
+                for (PendingChild child : children) {
+                    if (!element.getCode().equals(child.getSourceElementCode())) continue;
+                    if (child.removes()) count--;
+                    else if (child.getEntityId() == null) count++;
+                }
+            }
+            String what = childWord(element);
+            if (count < min) {
+                problems.report(element.getCode(), "needs at least " + min + (min == 1 ? " entry" : " entries") + " (" + what + ")");
+            } else if (max != null && count > max) {
+                problems.report(element.getCode(), "allows at most " + max + (max == 1 ? " entry" : " entries") + " (" + what + ")");
+            }
+        }
+    }
+
+    /** The embedded form's label, else its code: the word of a FormRef's children. */
+    private String childWord(DataFormElement element) {
+        DataForm embedded = appConfigStore.getAppConfig() == null ? null
+                : appConfigStore.getAppConfig().getDataForms().get(element.getDataFormRef());
+        if (embedded != null && embedded.getLabel() != null && !embedded.getLabel().isBlank()) return embedded.getLabel();
+        return element.getDataFormRef();
+    }
+
+    /** How many stored children record {@code parentId} has in the FormRef {@code element} of form {@code formCode} (by its link). */
+    private int storedChildren(String formCode, DataFormElement element, Long parentId) {
+        GridSurfaceResolver.GridSurface surface = gridSurfaces.resolve(formCode, element.getCode());
+        String entityName = entityManager.getMetamodel().entity(surface.entityClass()).getName();
+        Long n = entityManager.createQuery("SELECT COUNT(e) FROM " + entityName + " e WHERE e."
+                + element.getParentReference() + ".id = :pid", Long.class)
+                .setParameter("pid", parentId).getSingleResult();
+        return n.intValue();
     }
 
     /**
@@ -434,6 +523,8 @@ public class DataFormPersistenceService {
     private interface Problems {
         void report(String element, String message);
         Problems forRow(String table, int row);
+        /** The reporter of a FormRef's child {@code n} (phase 3-10). */
+        Problems forChild(String formRef, int n);
     }
 
     /** Before a save: "Field 'x': …", a row "Table 't' row 2: field 'x': …". */
@@ -448,6 +539,11 @@ public class DataFormPersistenceService {
         public Problems forRow(String table, int row) {
             return new ThrowingProblems(prefix + (prefix.isEmpty() ? "Table '" : "table '")
                     + table + "' row " + row + ": ");
+        }
+
+        @Override
+        public Problems forChild(String formRef, int n) {
+            return new ThrowingProblems(prefix + "'" + formRef + "' entry " + n + ": ");
         }
     }
 
@@ -464,6 +560,13 @@ public class DataFormPersistenceService {
             return table == null
                     ? new CollectingProblems(out, rowTable, "Row " + row + ": ")
                     : new CollectingProblems(out, table, prefix + "table '" + rowTable + "' row " + row + ": ");
+        }
+
+        @Override
+        public Problems forChild(String formRef, int n) {
+            return table == null
+                    ? new CollectingProblems(out, formRef, "Entry " + n + ": ")
+                    : new CollectingProblems(out, table, prefix + "'" + formRef + "' entry " + n + ": ");
         }
     }
 
@@ -799,6 +902,31 @@ public class DataFormPersistenceService {
                     + link.getDataFormCode() + "' has no parent reference: its new rows cannot be linked");
         }
         return ref;
+    }
+
+    /**
+     * A stored child named by a pending entry (phase 3-10): only a FormRef
+     * sends them, and only children of the edited record (its link points to
+     * {@code link}'s record). Returns the child; refuses anything else.
+     */
+    private Object requireStoredChild(ParentLink link, String ref, PendingChild child) {
+        DataFormElement element = gridSurfaces.resolve(link.getDataFormCode(), link.getElementCode()).element();
+        if (!element.embedsForm()) {
+            throw new IllegalArgumentException("Table '" + link.getElementCode() + "' of form '" + link.getDataFormCode()
+                    + "' takes new rows only; stored rows are changed in their own form");
+        }
+        if (link.getEntityId() == null) {
+            throw new IllegalArgumentException("FormRef '" + link.getElementCode() + "' of form '" + link.getDataFormCode()
+                    + "': a new record has no stored children (child id " + child.getEntityId() + ")");
+        }
+        Class<?> childClass = resolveEntityClass(resolveDataForm(child.getDataFormCode()));
+        Object stored = entityManager.find(childClass, child.getEntityId());
+        Object parentId = stored == null ? null : getProperty(stored, ref);
+        if (stored == null || parentId == null || !String.valueOf(parentId).equals(String.valueOf(link.getEntityId()))) {
+            throw new IllegalArgumentException("FormRef '" + link.getElementCode() + "' of form '" + link.getDataFormCode()
+                    + "': record " + child.getEntityId() + " is no child of record " + link.getEntityId());
+        }
+        return stored;
     }
 
     /** The edited record a table's new row belongs to; it must exist. */

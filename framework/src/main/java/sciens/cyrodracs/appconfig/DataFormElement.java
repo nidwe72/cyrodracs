@@ -189,6 +189,22 @@ public class DataFormElement implements Coded {
         return type == DataFormElementType.GRID && !editable;
     }
 
+    /**
+     * The FormRef this element is derived from (renderables.md RN15.16 "3-10
+     * built"; phase 3-10), or null: a FormRef reads as a GRID whose row form is
+     * the embedded form and whose parent reference is the FormRef's link, so
+     * the services treat its children as a table's rows. No getter on purpose
+     * (not in the GraphQL schema nor in the old builder's goldens).
+     */
+    private sciens.cyrodracs.form.FormRef formRef;
+
+    /** The FormRef this element is derived from, or null (phase 3-10). */
+    public sciens.cyrodracs.form.FormRef embeddedForm() { return formRef; }
+    /** Marks the element as derived from {@code ref} (phase 3-10). */
+    public void embedForm(sciens.cyrodracs.form.FormRef ref) { this.formRef = ref; }
+    /** True when the element is derived from a FormRef (phase 3-10). */
+    public boolean embedsForm() { return formRef != null; }
+
     public DisplayTone getTone() { return tone; }
     public void setTone(DisplayTone tone) { this.tone = tone; }
     public Long getToneNodeId() { return toneNodeId; }

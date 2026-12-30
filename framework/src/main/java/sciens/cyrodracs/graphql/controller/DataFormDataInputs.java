@@ -45,6 +45,9 @@ final class DataFormDataInputs {
         child.setDataFormCode((String) raw.get("dataFormCode"));
         child.setSourceElementCode((String) raw.get("sourceElementCode"));
         if (raw.get("values") != null) child.setValues(new LinkedHashMap<>((Map<String, Object>) raw.get("values")));
+        // a stored child of a FormRef (phase 3-10): changed or removed with the save
+        if (raw.get("entityId") != null) child.setEntityId(((Number) raw.get("entityId")).longValue());
+        if (raw.get("remove") != null) child.setRemove((Boolean) raw.get("remove"));
         var nested = (List<Map<String, Object>>) raw.get("pendingChildren");
         if (nested != null) child.setPendingChildren(nested.stream().map(DataFormDataInputs::toPendingChild).toList());
         return child;

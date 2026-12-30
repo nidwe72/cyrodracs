@@ -80,6 +80,7 @@ public final class FormLoader {
     static final String ELEMENT_TYPE = "DataFormElementType";
     static final String TABLE = "Table";
     static final String CONTENT = "FormContent";
+    static final String FORM_REF = "FormRef";
 
     private final ConfigTreeLoader loader;
 
@@ -99,7 +100,7 @@ public final class FormLoader {
 
     /** True when {@code row} (a child of a form row) is an Input or Table, which belongs into the content slot. */
     static boolean isField(String typeCode) {
-        return ELEMENT.equals(typeCode) || TABLE.equals(typeCode);
+        return ELEMENT.equals(typeCode) || TABLE.equals(typeCode) || FORM_REF.equals(typeCode);
     }
 
     private LoadedForm loadTree(AppConfigObjectEntity formRow, ConfigRows rows) {
@@ -225,6 +226,9 @@ public final class FormLoader {
             } else if (child instanceof Table table) {
                 element = fromTable(table, gridTypeRows.get(table.getId()));
                 slotPieces(table, pieces);
+            } else if (child instanceof FormRef ref) {
+                // one form inside another (phase 3-10): its children read as a table's rows
+                element = fromFormRef(ref);
             } else if (child instanceof IPiece piece) {
                 if (piece instanceof Tab && !inTabs) continue;
                 if (piece.getCode() != null) pieces.putIfAbsent(piece.getCode(), piece);
@@ -409,6 +413,34 @@ public final class FormLoader {
         e.setVisibilityRule(input.getVisibilityRule());
         e.setValidityRule(input.getValidityRule());
         e.setEditabilityRule(input.getEditabilityRule());
+        return e;
+    }
+
+    /**
+     * A FormRef as its derived element (renderables.md RN15.16 "3-10 built";
+     * phase 3-10): a GRID whose row form is the embedded form and whose parent
+     * reference is the link, editable as the FormRef (then "+ Add" and remove
+     * are allowed), with its rule and reload entries; no provider, no columns
+     * (its rows are the children by the link, sorted by id).
+     */
+    static DataFormElement fromFormRef(FormRef ref) {
+        DataFormElement e = new DataFormElement();
+        e.setId(ref.getId());
+        e.setCode(ref.getCode());
+        e.setType(DataFormElementType.GRID);
+        boolean editable = ref.editableOrDefault();
+        e.setEditable(editable);
+        e.setEditableNodeId(ref.getEditableNodeId());
+        e.setReloadOnChangeOf(new ArrayList<>(ref.getReloadOnChangeOf()));
+        e.setDataFormRef(ref.getForm());
+        e.setDataFormRefNodeId(ref.getFormNodeId());
+        e.setAllowAdd(editable);
+        e.setAllowEdit(editable);
+        e.setAllowDelete(editable);
+        e.setParentReference(ref.getLink());
+        e.setParentReferenceNodeId(ref.getLinkNodeId());
+        e.setVisibilityRule(ref.getVisibilityRule());
+        e.embedForm(ref);
         return e;
     }
 
