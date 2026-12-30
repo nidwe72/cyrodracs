@@ -90,6 +90,16 @@ public class Table implements IFormPiece {
     private TableEmpty empty;
     @ConfigChild(allowed = TableFooter.class)
     private TableFooter footer;
+    /**
+     * Hints for the parent's layout (renderables.md RN4, RN14.2; phase 3-9):
+     * the stretch factor shares the width in an HBoxLayout and, for a Table in
+     * a form set to fill the window, the free height (P12 A, P134 A).
+     */
+    @ConfigChild(allowed = sciens.cyrodracs.renderer.ILayoutHints.class)
+    private sciens.cyrodracs.renderer.ILayoutHints hints;
+
+    public sciens.cyrodracs.renderer.ILayoutHints getHints() { return hints; }
+    public void setHints(sciens.cyrodracs.renderer.ILayoutHints hints) { this.hints = hints; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

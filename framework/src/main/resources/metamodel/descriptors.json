@@ -62,7 +62,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -1943,7 +1943,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -2015,6 +2015,16 @@
           "required": false,
           "valueSet": null,
           "enumValues": null
+        },
+        {
+          "name": "keepInOneLine",
+          "typeCode": "HBoxLayoutKeepInOneLine",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
         }
       ],
       "relations": [],
@@ -2055,6 +2065,14 @@
           "code": "HBoxLayoutWrap",
           "parent": "HBoxLayout",
           "fieldName": "wrap",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "HBoxLayoutKeepInOneLine",
+          "parent": "HBoxLayout",
+          "fieldName": "keepInOneLine",
           "collection": false,
           "enum": false,
           "javaType": "java.lang.Boolean"
@@ -2654,7 +2672,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -2877,7 +2895,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -2915,7 +2933,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3026,7 +3044,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3064,7 +3082,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3096,6 +3114,16 @@
           "multiValued": false,
           "default": null,
           "required": true,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "columnsWhenCompact",
+          "typeCode": "GridLayoutColumnsWhenCompact",
+          "javaType": "java.lang.Integer",
+          "multiValued": false,
+          "default": "1",
+          "required": false,
           "valueSet": null,
           "enumValues": null
         },
@@ -3144,6 +3172,14 @@
           "code": "GridLayoutColumns",
           "parent": "GridLayout",
           "fieldName": "columns",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Integer"
+        },
+        {
+          "code": "GridLayoutColumnsWhenCompact",
+          "parent": "GridLayout",
+          "fieldName": "columnsWhenCompact",
           "collection": false,
           "enum": false,
           "javaType": "java.lang.Integer"
@@ -3577,6 +3613,16 @@
           "required": false,
           "valueSet": null,
           "enumValues": null
+        },
+        {
+          "name": "height",
+          "typeCode": "DataFormHeight",
+          "javaType": "sciens.cyrodracs.form.FormHeight",
+          "multiValued": false,
+          "default": "scroll",
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["scroll", "fillWindow"]
         }
       ],
       "relations": [
@@ -3653,6 +3699,14 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "DataFormHeight",
+          "parent": "DataForm",
+          "fieldName": "height",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.form.FormHeight"
         }
       ]
     },
@@ -3678,7 +3732,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3716,7 +3770,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["DataFormElement", "Table", "Action", "Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "allowedKinds": ["DataFormElement", "Table", "Action", "Tabs", "Tab", "Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3898,6 +3952,14 @@
           "multiple": false,
           "ordered": false,
           "allowedKinds": ["EditabilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4139,6 +4201,14 @@
           "multiple": false,
           "ordered": false,
           "allowedKinds": ["TableFooter"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4591,7 +4661,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4629,7 +4699,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4667,7 +4737,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4705,7 +4775,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4743,7 +4813,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4756,6 +4826,192 @@
           "collection": false,
           "enum": false,
           "javaType": "sciens.cyrodracs.form.TableFooter"
+        }
+      ]
+    },
+    {
+      "code": "Tabs",
+      "class": "sciens.cyrodracs.form.Tabs",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "reloadOnChangeOf",
+          "typeCode": "TabsReloadOnChangeOf",
+          "javaType": "java.lang.String",
+          "multiValued": true,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Tab"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Tabs",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.Tabs"
+        },
+        {
+          "code": "TabsReloadOnChangeOf",
+          "parent": "Tabs",
+          "fieldName": "reloadOnChangeOf",
+          "collection": true,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "Tab",
+      "class": "sciens.cyrodracs.form.Tab",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "label",
+          "typeCode": "TabLabel",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "reloadOnChangeOf",
+          "typeCode": "TabReloadOnChangeOf",
+          "javaType": "java.lang.String",
+          "multiValued": true,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        }
+      ],
+      "relations": [
+        {
+          "name": "visibilityRule",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["VisibilityRule"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "hints",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["LayoutHints"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "content",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["TabContent"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "Tab",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.Tab"
+        },
+        {
+          "code": "TabLabel",
+          "parent": "Tab",
+          "fieldName": "label",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "TabReloadOnChangeOf",
+          "parent": "Tab",
+          "fieldName": "reloadOnChangeOf",
+          "collection": true,
+          "enum": false,
+          "javaType": "java.lang.String"
+        }
+      ]
+    },
+    {
+      "code": "TabContent",
+      "class": "sciens.cyrodracs.form.TabContent",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "content",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "TabContent",
+          "parent": null,
+          "fieldName": "content",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.TabContent"
         }
       ]
     }

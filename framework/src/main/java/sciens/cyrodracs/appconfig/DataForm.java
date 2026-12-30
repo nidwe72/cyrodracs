@@ -69,6 +69,16 @@ public class DataForm implements Coded {
     @GraphQLInternal
     private Boolean delete;
     private Long deleteNodeId;
+    /**
+     * The height setting (renderables.md RN4, P12 A, P134 A; phase 3-9, V0079):
+     * scroll (the default, as before) or fill window
+     * ({@link sciens.cyrodracs.form.FormHeight}). Server-internal: the clients
+     * read it from the tree.
+     */
+    @ConfigProperty(defaultValue = "scroll")
+    @GraphQLInternal
+    private sciens.cyrodracs.form.FormHeight height;
+    private Long heightNodeId;
     /** The title slot (empty by default, P104 A); form trees only. */
     @ConfigChild
     @GraphQLInternal
@@ -105,6 +115,9 @@ public class DataForm implements Coded {
     public Boolean getDelete() { return delete; }
     public void setDelete(Boolean delete) { this.delete = delete; }
     public Long getDeleteNodeId() { return deleteNodeId; }
+    public sciens.cyrodracs.form.FormHeight getHeight() { return height; }
+    public void setHeight(sciens.cyrodracs.form.FormHeight height) { this.height = height; }
+    public Long getHeightNodeId() { return heightNodeId; }
 
     public String getLabel() { return label; }
     public void setLabel(String label) { this.label = label; }

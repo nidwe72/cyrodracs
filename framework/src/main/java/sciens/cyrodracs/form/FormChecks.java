@@ -66,6 +66,11 @@ import java.util.function.Function;
  *       ({@code DUPLICATE_CODE}), and so are the framework's table action
  *       codes ({@code <table>_add}, {@code _edit}, {@code _delete}) while
  *       their flags give them.</li>
+ *   <li>Tabs (phase 3-9, RN15.16 "3-9 built"): a Tabs and a Tab are form
+ *       pieces, drawn where fields are drawn; a Tab's content is such a place.
+ *       A Tab that does not stand directly in a Tabs is
+ *       {@code TAB_OUTSIDE_TABS} (neither it nor what it holds is drawn); the
+ *       codes of Tabs and Tab are unique in the form ({@code DUPLICATE_CODE}).</li>
  *   <li>{@code GRID_ON_INPUT} (RN15.2, phase 3-2): an Input whose editor is
  *       {@code GRID} in a tree form; a table is a {@link Table} since V0073,
  *       so such an Input would be drawn as a table without the Table's
@@ -101,10 +106,16 @@ public final class FormChecks {
     }
 
     private static void drawn(List<?> children, List<Object> out) {
+        drawn(children, false, out);
+    }
+
+    /** {@code inTabs}: the children of a Tabs, the only place a Tab is drawn (phase 3-9). */
+    private static void drawn(List<?> children, boolean inTabs, List<Object> out) {
         for (Object child : children) {
+            if (child instanceof Tab && !inTabs) continue;
             out.add(child);
             List<?> inner = FormLoader.containerChildren(child);
-            if (inner != null && !(child instanceof IFormPiece) && FormLoader.holdsField(child)) drawn(inner, out);
+            if (inner != null && FormLoader.drawnByForm(child)) drawn(inner, child instanceof Tabs, out);
         }
     }
 
@@ -122,10 +133,17 @@ public final class FormChecks {
         if (form.getTitle() != null) all.addAll(RendererChecks.nodesBelow(form.getTitle()));
         for (Object node : all) {
             if (!(node instanceof IFormPiece field) || drawn.contains(node)) continue;
+            if (node instanceof Tab) {
+                issues.add(ConfigIssue.warning("TAB_OUTSIDE_TABS", RendererChecks.idOfNode(node), "Form '"
+                        + form.getCode() + "', Tab '" + field.getCode() + "': a Tab stands only directly in a Tabs;"
+                        + " this one and what it holds are never shown"));
+                continue;
+            }
             issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", RendererChecks.idOfNode(node), "Form '"
                     + form.getCode() + "', " + kindOf(node) + " '" + field.getCode() + "': a form draws input"
-                    + " fields, tables and actions only in its content slot, in a Group's content and in a Box"
-                    + " there (and actions in a table's actions and rowActions); this one is never shown"));
+                    + " fields, tables, actions and tabs only in its content slot, in a Group's content, in a Box"
+                    + " and in a Tab's content there (and actions in a table's actions and rowActions); this one"
+                    + " is never shown"));
         }
     }
 

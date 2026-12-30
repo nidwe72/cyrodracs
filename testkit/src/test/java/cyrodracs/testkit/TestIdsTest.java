@@ -27,6 +27,10 @@ class TestIdsTest {
         assertEquals("form.contactForm.save", TestIds.formSave("contactForm"));
         assertEquals("form.contactForm.delete", TestIds.formDelete("contactForm"));
         assertEquals("form.tActions.action.tActionsSaveAgain", TestIds.formAction("tActions", "tActionsSaveAgain"));
+        assertEquals("form.contactForm.tabs.contactForm_tabs", TestIds.formTabs("contactForm", "contactForm_tabs"));
+        assertEquals("form.contactForm.tab.tabJobs", TestIds.formTab("contactForm", "tabJobs"));
+        assertEquals("form.contactForm.tab.tabJobs.error", TestIds.formTabError("contactForm", "tabJobs"));
+        assertEquals("form.contactForm.tab.tabJobs.content", TestIds.formTabContent("contactForm", "tabJobs"));
         assertEquals("grid.tTableSlots.tSlotsAddresses.action.tSlotsAddAnother",
                 TestIds.tableAction("tTableSlots.tSlotsAddresses", "tSlotsAddAnother"));
         assertEquals("grid.tTableSlots.tSlotsAddresses.row.7.action.tSlotsOpen",

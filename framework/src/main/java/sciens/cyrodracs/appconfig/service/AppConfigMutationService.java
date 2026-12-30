@@ -87,13 +87,17 @@ public class AppConfigMutationService {
     /** The fields of a form: Inputs (code DataFormElement) and Tables. */
     static final Set<String> FIELD_TYPES = Set.of("DataFormElement", "Table");
     /**
-     * The form pieces (phase 3-7): the fields and the Action. They follow the
-     * same place rules (inside the content slot, in FIELD_PLACES); only the
-     * fields have reload entries and editable defaults.
+     * The form pieces (phase 3-7): the fields and the Action, since phase 3-9
+     * Tabs and Tab. They follow the same place rules (inside the content
+     * slot, in FIELD_PLACES; a Tab only directly in a Tabs); only the fields
+     * have reload entries and editable defaults.
      */
-    static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action");
-    /** The parents an Input or a Table may stand under inside a form's content slot (phase 3-6). */
-    static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box");
+    static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action", "Tabs", "Tab");
+    /**
+     * The parents an Input or a Table may stand under inside a form's content
+     * slot (phase 3-6); since phase 3-9 a Tab's content too (a Tabs as well).
+     */
+    static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box", "TabContent");
     /** The places of a Table that hold Actions only (phase 3-8): its slots actions and rowActions. */
     static final Set<String> ACTION_PLACES = Set.of("TableActions", "TableRowActions");
 
@@ -791,6 +795,11 @@ public class AppConfigMutationService {
      * {@code moving} is the row being moved (it does not count as taken).
      */
     private void checkPlacement(AppConfigObjectEntity parent, String typeCode, String code, AppConfigObjectEntity moving) {
+        if (parent.getType() != null && "Tabs".equals(parent.getType().getCode()) && !"Tab".equals(typeCode)) {
+            throw structureRule("The Tabs '" + parent.getCode() + "' holds only Tabs, not "
+                    + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode) + " '" + code
+                    + "': put it into a Tab's content");
+        }
         var relation = relationFor(parent, typeCode);
         if (relation == null) {
             AppConfigObjectEntity owner = ownerOf(parent);
@@ -821,13 +830,20 @@ public class AppConfigMutationService {
             // Groups and Boxes inside it (phase 3-6), nowhere else (an Alert,
             // a Group's title, an Each)
             String parentType = parent.getType() == null ? null : parent.getType().getCode();
+            // a Tab stands only directly in a Tabs, a Tabs holds only Tabs (phase 3-9)
+            if ("Tab".equals(typeCode) != "Tabs".equals(parentType)) {
+                throw structureRule("Tab".equals(typeCode)
+                        ? "Tab '" + code + "' stands only directly in a Tabs, not under the " + parentType + " '" + parent.getCode() + "'"
+                        : "The Tabs '" + parent.getCode() + "' holds only Tabs, not " + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode)
+                        + " '" + code + "': put it into a Tab's content");
+            }
             // an Action also stands in a Table's actions or rowActions slot (phase 3-8)
             boolean actionPlace = "Action".equals(typeCode) && ACTION_PLACES.contains(parentType);
-            if (inContent && !FIELD_PLACES.contains(parentType) && !actionPlace) {
+            if (inContent && !FIELD_PLACES.contains(parentType) && !actionPlace && !"Tab".equals(typeCode)) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' cannot stand under the " + parentType + " '"
-                        + parent.getCode() + "': a form draws input fields, tables and actions in its content slot,"
-                        + " in a Group's content and in a Box (and actions in a table's actions and rowActions)");
+                        + parent.getCode() + "': a form draws input fields, tables, actions and tabs in its content slot,"
+                        + " in a Group's content, in a Box and in a Tab's content (and actions in a table's actions and rowActions)");
             }
             if (!inContent && (owner == null || !"DataForm".equals(owner.getType().getCode()))) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
@@ -842,6 +858,7 @@ public class AppConfigMutationService {
                         + "' (anywhere in its subtree)");
             }
         }
+        checkDrawnChain(parent, typeCode, code, moving);
         if (!relation.multiple()) {
             for (AppConfigObjectEntity c : objectRepo.findByParentObject(parent)) {
                 if (c != moving && c.getType() != null && relation.allowedKinds().contains(c.getType().getCode())) {
@@ -850,6 +867,69 @@ public class AppConfigMutationService {
                 }
             }
         }
+    }
+
+    /**
+     * BUG-place (decided A, phase 3-9): a form piece (Input, Table, Action,
+     * Tabs, Tab) is drawn only when <b>every</b> place up its chain of parents
+     * is one the form view draws fields in, up to the content slot: a Group's
+     * content, a Box, a Tab's content (a Tab only in a Tabs, an Action also in
+     * a table's actions slots), each container itself standing in such a
+     * place. Checked for the inserted or moved row and, when a container is
+     * moved, for every form piece inside it against its new chain; the first
+     * piece that would no longer be drawn refuses the step
+     * ({@code STRUCTURE_RULE}). Only inside a form.
+     */
+    private void checkDrawnChain(AppConfigObjectEntity parent, String typeCode, String code, AppConfigObjectEntity moving) {
+        AppConfigObjectEntity owner = ownerOf(parent);
+        if (owner == null || owner.getType() == null || !"DataForm".equals(owner.getType().getCode())) return;
+        List<AppConfigObjectEntity> above = new java.util.ArrayList<>();
+        for (AppConfigObjectEntity r = parent; r != null && r != owner; r = r.getParentObject()) above.add(r);
+        if (FORM_PIECE_TYPES.contains(typeCode)) refuseUndrawn(typeCode, code, above);
+        if (moving == null) return;
+        List<AppConfigObjectEntity> inside = new java.util.ArrayList<>();
+        descendants(moving, inside);
+        for (AppConfigObjectEntity d : inside) {
+            String type = d.getType() == null ? null : d.getType().getCode();
+            if (!FORM_PIECE_TYPES.contains(type)) continue;
+            List<AppConfigObjectEntity> chain = new java.util.ArrayList<>();
+            for (AppConfigObjectEntity r = d.getParentObject(); r != null && !Objects.equals(r.getId(), moving.getId());
+                 r = r.getParentObject()) chain.add(r);
+            chain.add(moving);
+            chain.addAll(above);
+            refuseUndrawn(type, d.getCode(), chain);
+        }
+    }
+
+    /** Refuses when a piece of {@code typeCode} with the parents {@code chain} (nearest first) is not drawn. */
+    private void refuseUndrawn(String typeCode, String code, List<AppConfigObjectEntity> chain) {
+        String child = typeCode;
+        for (int i = 0; i < chain.size(); i++) {
+            AppConfigObjectEntity place = chain.get(i);
+            String p = place.getType() == null ? "" : place.getType().getCode();
+            if ("FormContent".equals(p)) return;
+            boolean slot = Set.of("GroupContent", "TabContent", "TableActions", "TableRowActions").contains(p);
+            boolean ok = switch (p) {
+                case "GroupContent", "Box", "TabContent" -> !"Tab".equals(child);
+                case "Tabs" -> "Tab".equals(child);
+                case "TableActions", "TableRowActions" -> "Action".equals(child);
+                default -> false;
+            };
+            if (ok && slot) {
+                if (++i >= chain.size()) break;
+                child = chain.get(i).getType() == null ? "" : chain.get(i).getType().getCode();
+            } else if (ok) {
+                child = p;
+            } else {
+                String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
+                throw structureRule(what + " '" + code + "' would no longer be drawn here: the " + p + " '"
+                        + place.getCode() + "' is no place where a form draws fields (a form draws input fields,"
+                        + " tables, actions and tabs in its content slot, in a Group's content, in a Box and in a"
+                        + " Tab's content there)");
+            }
+        }
+        String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
+        throw structureRule(what + " '" + code + "' would no longer be drawn here: it must stay inside the form's content slot");
     }
 
     /** The pieces under {@code parent} in sibling order, without {@code except}. */

@@ -698,6 +698,81 @@ class FormLoadingTest {
         assertTrue(duplicates.contains(450L), duplicates.toString());
     }
 
+    /**
+     * Phase 3-9 (renderables.md RN2.8, RN15.16 "3-9 built"; P17 A, P134 A,
+     * FD40 A): a Tabs holds Tabs, each with a plain label and a content slot
+     * where fields are drawn; Tabs and Tab are containers the form view draws
+     * itself (always, also without fields), their rules carried by the fields
+     * inside; a Tab outside a Tabs is left out and reported; the form's height
+     * setting travels in the tree.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void tabsInATreeForm() {
+        flatContactForm();
+        convertToTree();
+        row(560, 2L, "DataFormHeight", "contactForm_height", "fillWindow", null);
+        row(500, 900L, "Tabs", "contactForm_tabs", null, 20);
+        row(510, 500L, "Tab", "tabDetails", null, 1);
+        row(511, 510L, "TabLabel", "Details");
+        row(512, 510L, "TabContent", "tabDetails_content");
+        byId(30).setParentObject(byId(512));
+        row(513, 510L, "VisibilityRule", "tabDetails_visibility");
+        row(514, 513L, "VisibilityRulePath", "kind");
+        row(520, 500L, "Tab", "tabAddresses", null, 2);
+        row(522, 520L, "TabContent", "tabAddresses_content");
+        byId(40).setParentObject(byId(522));
+        row(530, 500L, "Tab", "tabInfo", null, 3);
+        row(532, 530L, "TabContent", "tabInfo_content");
+        row(533, 532L, "Badge", "infoBadge", null, 1);
+        row(534, 533L, "BadgePath", "kind");
+        // a Tab outside a Tabs, holding an Input: never drawn
+        row(540, 900L, "Tab", "strayTab", null, 21);
+        row(541, 540L, "TabContent", "strayTab_content");
+        row(545, 541L, "DataFormElement", "strayInput", null, 1);
+        row(546, 545L, "DataFormElementType", "strayInput_type", "INPUT_STRING", null);
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactForm");
+        assertEquals(sciens.cyrodracs.form.FormHeight.fillWindow, form.getHeight());
+        assertEquals(List.of("kind", "nationality", "members", "email", "note", "addresses"),
+                List.copyOf(form.getElements().keySet()), "the fields of the tabs, in tree order; not the stray Input");
+        assertEquals(List.of("kind"), form.getElements().get("note").getContainerRules().stream()
+                .map(sciens.cyrodracs.appconfig.VisibilityRule::getPath).toList(), "the Tab's rule");
+        assertEquals(List.of("contactForm_tabs", "tabDetails", "tabAddresses", "tabInfo", "infoBadge"),
+                List.copyOf(form.getPieces().keySet()));
+        assertTrue(form.getPieces().get("contactForm_tabs").holdsFields());
+        assertTrue(form.getPieces().get("tabDetails").holdsFields());
+        assertTrue(form.getPieces().get("tabInfo").holdsFields(), "a Tab is drawn by the form view without fields too");
+        assertFalse(form.getPieces().get("infoBadge").holdsFields());
+        assertEquals(List.of("kind"), form.getPieces().get("tabDetails").reloadOnChangeOf());
+
+        Map<String, List<Long>> byCode = FormChecks.check(form).stream().collect(Collectors.groupingBy(
+                ConfigIssue::code, LinkedHashMap::new, Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
+        assertEquals(Map.of("TAB_OUTSIDE_TABS", List.of(540L), "FIELD_OUTSIDE_CONTENT", List.of(545L)), byCode);
+
+        Map<String, Object> tree = form.getTree();
+        assertEquals("fillWindow", tree.get("height"));
+        Map<String, Object> tabs = tableNode(tree, "contactForm_tabs");
+        assertEquals("Tabs", tabs.get("kind"));
+        assertEquals(true, tabs.get("holdsFields"));
+        List<Map<String, Object>> tabNodes = (List<Map<String, Object>>) tabs.get("children");
+        assertEquals(List.of("tabDetails", "tabAddresses", "tabInfo"), tabNodes.stream().map(t -> t.get("code")).toList());
+        assertEquals("Details", tabNodes.get(0).get("label"));
+        assertEquals(true, tabNodes.get(2).get("holdsFields"));
+        Map<String, Object> content = (Map<String, Object>) tabNodes.get(0).get("content");
+        assertEquals("TabContent", content.get("kind"));
+        assertEquals(List.of("note"), ((List<Map<String, Object>>) content.get("children")).stream()
+                .map(c -> c.get("code")).toList());
+
+        // the same code for a Tab and an Input
+        byId(520).setCode("note");
+        form = builder.build().config().getDataForms().get("contactForm");
+        assertTrue(FormChecks.check(form).stream().anyMatch(i -> i.code().equals("DUPLICATE_CODE")),
+                "a Tab's code is unique in the form (P92)");
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> tableNode(Map<String, Object> tree, String code) {
         for (Object c : (List<Object>) ((Map<String, Object>) tree.get("content")).get("children")) {

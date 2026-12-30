@@ -198,15 +198,20 @@ public final class FormLoader {
         Set<String> containers = new HashSet<>();
         FormContent content = form.getContent();
         if (content != null) {
-            walk(form, content.getChildren(), List.of(), gridTypeRows, elements, pieces, actions, containers, issues);
+            walk(form, content.getChildren(), false, List.of(), gridTypeRows, elements, pieces, actions, containers, issues);
         }
         form.setStoredActions(actions);
         autoReloads(form, elements, pieces, containers);
         return elements;
     }
 
-    /** The children of a place the form view draws pieces in, with the rules of the containers around it. */
-    private static void walk(DataForm form, List<?> children, List<VisibilityRule> rules, Map<Long, Long> gridTypeRows,
+    /**
+     * The children of a place the form view draws pieces in, with the rules of
+     * the containers around it; {@code inTabs}: the place is a Tabs (phase
+     * 3-9), the only place a Tab is drawn (elsewhere it is left out with what
+     * it holds: {@code TAB_OUTSIDE_TABS}).
+     */
+    private static void walk(DataForm form, List<?> children, boolean inTabs, List<VisibilityRule> rules, Map<Long, Long> gridTypeRows,
                              Map<String, DataFormElement> elements, Map<String, IPiece> pieces,
                              Map<String, Action> actions, Set<String> containers, List<ConfigIssue> issues) {
         for (Object child : children) {
@@ -221,16 +226,17 @@ public final class FormLoader {
                 element = fromTable(table, gridTypeRows.get(table.getId()));
                 slotPieces(table, pieces);
             } else if (child instanceof IPiece piece) {
+                if (piece instanceof Tab && !inTabs) continue;
                 if (piece.getCode() != null) pieces.putIfAbsent(piece.getCode(), piece);
                 List<?> inner = containerChildren(piece);
-                if (inner != null && holdsField(piece)) {
+                if (inner != null && drawnByForm(piece)) {
                     if (piece.getCode() != null) containers.add(piece.getCode());
                     List<VisibilityRule> innerRules = rules;
                     if (piece instanceof AbstractPiece a && a.getVisibilityRule() != null) {
                         innerRules = new ArrayList<>(rules);
                         innerRules.add(a.getVisibilityRule());
                     }
-                    walk(form, inner, innerRules, gridTypeRows, elements, pieces, actions, containers, issues);
+                    walk(form, inner, piece instanceof Tabs, innerRules, gridTypeRows, elements, pieces, actions, containers, issues);
                 }
                 continue;
             } else {
@@ -266,12 +272,25 @@ public final class FormLoader {
 
     /**
      * The children a container shows in a form, where fields may stand (phase
-     * 3-6): a Group's content, a Box's children; null for any other piece.
+     * 3-6): a Group's content, a Box's children; since phase 3-9 a Tabs' Tabs
+     * and a Tab's content; null for any other piece.
      */
     public static List<?> containerChildren(Object piece) {
         if (piece instanceof Group g) return g.getContent() == null ? List.of() : g.getContent().getChildren();
         if (piece instanceof Box b) return b.getChildren();
+        if (piece instanceof Tabs t) return t.getChildren();
+        if (piece instanceof Tab t) return t.getContent() == null ? List.of() : t.getContent().getChildren();
         return null;
+    }
+
+    /**
+     * True when the form view draws {@code piece} itself as a container (its
+     * frame or bar and its nodes): a Group or Box that holds a form piece
+     * ({@link #holdsField}) and, always, a Tabs and a Tab (phase 3-9: a tab
+     * without fields still holds the display pieces of its page).
+     */
+    public static boolean drawnByForm(Object piece) {
+        return piece instanceof Tabs || piece instanceof Tab || holdsField(piece);
     }
 
     /**

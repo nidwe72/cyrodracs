@@ -53,6 +53,18 @@ public final class TestIds {
     public static String formDelete(String form) { return "form." + form + ".delete"; }
     /** An Action stored in the form's content (phase 3-7), by its code. */
     public static String formAction(String form, String action) { return "form." + form + ".action." + action; }
+    /**
+     * A Tabs piece of the form (renderables.md RN2.8, phase 3-9), by its code:
+     * the tab row, or on a compact container (below 600 px) the dropdown that
+     * stands for it.
+     */
+    public static String formTabs(String form, String tabs) { return "form." + form + ".tabs." + tabs; }
+    /** One tab of the form by its code (phase 3-9): its button in the tab row, or its entry in the dropdown. */
+    public static String formTab(String form, String tab) { return "form." + form + ".tab." + tab; }
+    /** The red mark of a tab that holds an error (phase 3-9, P134 A). */
+    public static String formTabError(String form, String tab) { return "form." + form + ".tab." + tab + ".error"; }
+    /** The page of a tab while it is open (phase 3-9). */
+    public static String formTabContent(String form, String tab) { return "form." + form + ".tab." + tab + ".content"; }
     public static String field(String form, String element) { return "field." + form + "." + element; }
     /**
      * The form's marker while it checks (widgetLibrary.md WG10.5): a check,

@@ -31,6 +31,12 @@ public class GridLayout implements ILayout {
     /** The number of columns, at least 1. */
     @ConfigProperty(required = true)
     private Integer columns;
+    /**
+     * The columns on a compact container (below 600 px of its width;
+     * renderables.md RN4, P11 A; phase 3-9): 1 by default.
+     */
+    @ConfigProperty(defaultValue = "1")
+    private Integer columnsWhenCompact;
     /** One weight per column ({@code 1 : 2}); none: equal widths. */
     @ConfigProperty
     private List<Integer> columnWeights = new ArrayList<>();
@@ -50,6 +56,15 @@ public class GridLayout implements ILayout {
 
     public Integer getColumns() { return columns; }
     public void setColumns(Integer columns) { this.columns = columns; }
+
+    public Integer getColumnsWhenCompact() { return columnsWhenCompact; }
+    public void setColumnsWhenCompact(Integer columnsWhenCompact) { this.columnsWhenCompact = columnsWhenCompact; }
+
+    /** The columns on a compact container: at least 1, never more than {@link #columnsOrOne()}. */
+    public int columnsWhenCompactOrOne() {
+        int c = columnsWhenCompact == null || columnsWhenCompact < 1 ? 1 : columnsWhenCompact;
+        return Math.min(c, columnsOrOne());
+    }
 
     public List<Integer> getColumnWeights() { return columnWeights; }
     public void setColumnWeights(List<Integer> columnWeights) { this.columnWeights = columnWeights; }
@@ -77,6 +92,7 @@ public class GridLayout implements ILayout {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("kind", "GridLayout");
         out.put("columns", columnsOrOne());
+        if (columnsWhenCompact != null) out.put("columnsWhenCompact", columnsWhenCompactOrOne());
         List<Integer> weights = weightsOrEmpty();
         if (!weights.isEmpty()) out.put("columnWeights", weights);
         out.put("spacing", (spacing == null ? SpacingSize.none : spacing).name());

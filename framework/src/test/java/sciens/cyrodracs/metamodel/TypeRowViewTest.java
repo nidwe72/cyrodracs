@@ -51,7 +51,9 @@ class TypeRowViewTest {
      * change: V0075 adds the Input's label (formDesigner.md DS4.5, FD31 B;
      * phase D1a), V0076 the containers' reload entries (3-6), V0077 the
      * Action leaf and the form flags Save and Delete (3-7), V0078 the Table's
-     * slots and flags and the columns of an Each shown as a table (3-8). The scripts are the copies the databases get; a kind
+     * slots and flags and the columns of an Each shown as a table (3-8), V0079
+     * Tabs, Tab, its content slot, the form's height and the width classes'
+     * settings (3-9). The scripts are the copies the databases get; a kind
      * changed without a new script fails here.
      */
     @Test
@@ -113,6 +115,20 @@ class TypeRowViewTest {
                 v0078, "phase 3-8");
         for (String line : v0078) {
             assertNull(written.put(code(line), line), "V0078 writes an older row again: " + line);
+        }
+        List<String> v0079 = scriptRows(V0079);
+        assertEquals(List.of("Tabs|-|children|1|0|sciens.cyrodracs.form.Tabs",
+                "TabsReloadOnChangeOf|Tabs|reloadOnChangeOf|1|0|java.lang.String",
+                "Tab|-|children|1|0|sciens.cyrodracs.form.Tab",
+                "TabLabel|Tab|label|0|0|java.lang.String",
+                "TabReloadOnChangeOf|Tab|reloadOnChangeOf|1|0|java.lang.String",
+                "TabContent|-|content|0|0|sciens.cyrodracs.form.TabContent",
+                "DataFormHeight|DataForm|height|0|1|sciens.cyrodracs.form.FormHeight",
+                "HBoxLayoutKeepInOneLine|HBoxLayout|keepInOneLine|0|0|java.lang.Boolean",
+                "GridLayoutColumnsWhenCompact|GridLayout|columnsWhenCompact|0|0|java.lang.Integer"),
+                v0079, "phase 3-9");
+        for (String line : v0079) {
+            assertNull(written.put(code(line), line), "V0079 writes an older row again: " + line);
         }
         assertEquals(expected, written);
     }
@@ -183,6 +199,7 @@ class TypeRowViewTest {
     static final Path V0076 = Path.of("src/main/resources/db/migrations/V0076__display_elements_to_pieces.py");
     static final Path V0077 = Path.of("src/main/resources/db/migrations/V0077__action_and_form_flags.py");
     static final Path V0078 = Path.of("src/main/resources/db/migrations/V0078__table_slots_and_each_table.py");
+    static final Path V0079 = Path.of("src/main/resources/db/migrations/V0079__tabs_widths_fill_window.py");
 
     private static List<String> scriptRows(Path script) throws Exception {
         String text = Files.readString(script);

@@ -112,7 +112,8 @@ public class MetamodelConfiguration {
      * stored forms to trees (V0073, P112 A); V0072 wrote the type rows of the
      * new codes (the slots, {@code Table} and its three new properties).
      * Since phase 3-7 the {@link sciens.cyrodracs.form.Action} leaf (V0077);
-     * since phase 3-8 the Table's five slot kinds (V0078).
+     * since phase 3-8 the Table's five slot kinds (V0078); since phase 3-9
+     * Tabs, Tab and the Tab's content slot (V0079).
      */
     public static final List<Class<?>> STEP_3_KINDS = List.of(DataForm.class, FormTitle.class, FormContent.class,
             FormMessage.class, FormActions.class, Input.class, Table.class,
@@ -120,7 +121,9 @@ public class MetamodelConfiguration {
             sciens.cyrodracs.form.Action.class,
             sciens.cyrodracs.form.TableTitle.class, sciens.cyrodracs.form.TableActions.class,
             sciens.cyrodracs.form.TableRowActions.class, sciens.cyrodracs.form.TableEmpty.class,
-            sciens.cyrodracs.form.TableFooter.class);
+            sciens.cyrodracs.form.TableFooter.class,
+            sciens.cyrodracs.form.Tabs.class, sciens.cyrodracs.form.Tab.class,
+            sciens.cyrodracs.form.TabContent.class);
 
     /**
      * The configured kinds, listed by hand until scanning (MM11): the pilot

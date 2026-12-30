@@ -18,7 +18,17 @@ public class HBoxLayout extends BoxLayout {
     @ConfigProperty(defaultValue = "false")
     private Boolean wrap;
 
+    /**
+     * Keep the children side by side on a compact container too (renderables.md
+     * RN4, P11 A; phase 3-9): off by default, so the layout stacks its
+     * children (as a VBoxLayout) below 600 px of its container's width.
+     */
+    @ConfigProperty(defaultValue = "false")
+    private Boolean keepInOneLine;
+
     public Boolean getWrap() { return wrap; }
+    public Boolean getKeepInOneLine() { return keepInOneLine; }
+    public void setKeepInOneLine(Boolean keepInOneLine) { this.keepInOneLine = keepInOneLine; }
     public void setWrap(Boolean wrap) { this.wrap = wrap; }
 
     @Override
@@ -28,6 +38,7 @@ public class HBoxLayout extends BoxLayout {
     public Map<String, Object> toJson() {
         Map<String, Object> out = super.toJson();
         out.put("wrap", Boolean.TRUE.equals(wrap));
+        if (Boolean.TRUE.equals(keepInOneLine)) out.put("keepInOneLine", true);
         return out;
     }
 }
