@@ -14,7 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A named text representation of an entity (template, search and sort fields).
+ * A named text representation of an entity: its tree of pieces, search and
+ * sort fields (the Mustache template went with phase 1b-9, V0082).
  * The pilot kind of the metamodel (metamodel.md MM9): annotated with its
  * existing type codes, so no data moves. Its type row keeps its legacy place
  * (under {@code AppConfig}, field {@code entityRenderers}, a collection;
@@ -34,9 +35,6 @@ public class EntityRenderer implements Coded, IRenderer {
     @ConfigProperty(typeCode = "EntityRendererEntityType", valueSet = "entityType")
     private String entityType;
     private Long entityTypeNodeId;
-    @ConfigProperty(typeCode = "EntityRendererTemplate")
-    private String template;
-    private Long templateNodeId;
     @ConfigProperty(typeCode = "EntityRendererSearchField")
     private List<String> searchFields = new ArrayList<>();
     @ConfigChildren(typeCode = "EntityRendererSortField", propertyPrefix = "EntityRendererSortField")
@@ -62,12 +60,6 @@ public class EntityRenderer implements Coded, IRenderer {
     public Long getEntityTypeNodeId() { return entityTypeNodeId; }
     public void setEntityTypeNodeId(Long entityTypeNodeId) { this.entityTypeNodeId = entityTypeNodeId; }
 
-    public String getTemplate() { return template; }
-    public void setTemplate(String template) { this.template = template; }
-
-    public Long getTemplateNodeId() { return templateNodeId; }
-    public void setTemplateNodeId(Long templateNodeId) { this.templateNodeId = templateNodeId; }
-
     public List<String> getSearchFields() { return searchFields; }
     public void setSearchFields(List<String> searchFields) { this.searchFields = searchFields; }
 
@@ -90,10 +82,9 @@ public class EntityRenderer implements Coded, IRenderer {
     public void setChildren(List<IPiece> children) { this.children = children; }
 
     /**
-     * True when the renderer has a tree (converted, renderables.md RN11): the
-     * GraphQL field {@code hasTree} (phase 1a-8, parley P60 A, P113 A). The
-     * config editor then shows the template read-only, and the server refuses
-     * a change of it (P121 B, {@code AppConfigMutationService}).
+     * True when the renderer has a tree (renderables.md RN11): the GraphQL
+     * field {@code hasTree} (phase 1a-8). A renderer without one draws
+     * nothing (phase 1b-9).
      */
     public boolean isHasTree() { return children != null && !children.isEmpty(); }
 

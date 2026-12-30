@@ -22,8 +22,7 @@ import java.util.Locale;
  * its entity type, by the {@link RenderService} bean, in two phases (the
  * collect phase through {@link JpaRecordLoader}, then filling, RN6.4), so
  * Refs, Eaches, rules on reverse paths and Java pieces work as in a list.
- * The renderer's tree is drawn, also for a converted renderer that still
- * keeps its template. Used by the demo's renderer playground and the tree
+ * The renderer's tree is drawn. Used by the demo's renderer playground and the tree
  * editor's preview (1b-6, P131 A: with the trace, every part names its
  * pieces, so the preview can outline the selected one).
  *

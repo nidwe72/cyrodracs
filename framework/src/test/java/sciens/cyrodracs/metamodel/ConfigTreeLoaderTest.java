@@ -182,7 +182,6 @@ class ConfigTreeLoaderTest {
 
         var r = rows.add(300, null, "EntityRenderer", "addressCaption", null);
         rows.add(301, r, "EntityRendererEntityType", "addressCaption_entityType", "ADDRESS", true);
-        rows.add(302, r, "EntityRendererTemplate", "{{street}}, {{city}}", null);
         rows.add(303, r, "EntityRendererSearchField", "street", null);
         rows.add(304, r, "EntityRendererSearchField", "city", null);
         var s = rows.add(305, r, "EntityRendererSortField", "bycity", null);
@@ -197,8 +196,6 @@ class ConfigTreeLoaderTest {
         assertEquals("addressCaption", renderer.getCode());
         assertEquals("ADDRESS", renderer.getEntityType(), "from enum_value, not code");
         assertEquals(301L, renderer.getEntityTypeNodeId());
-        assertEquals("{{street}}, {{city}}", renderer.getTemplate());
-        assertEquals(302L, renderer.getTemplateNodeId());
         assertEquals(List.of("street", "city"), renderer.getSearchFields());
         SortField sort = renderer.getSortFields().get(0);
         assertEquals(305L, sort.getId());

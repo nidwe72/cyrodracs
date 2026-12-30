@@ -63,8 +63,7 @@ import java.util.Map;
  *       convention).</li>
  * </ol>
  *
- * <p>Typeahead matching, ordering, and Mustache rendering are unchanged from
- * earlier phases (CF3.4.2 / CF3.5.1).
+ * <p>Typeahead matching and ordering are unchanged from earlier phases (CF3.4.2 / CF3.5.1).
  */
 @Service
 public class PickerCandidatesService {

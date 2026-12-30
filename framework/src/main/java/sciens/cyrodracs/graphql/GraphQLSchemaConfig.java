@@ -182,7 +182,7 @@ public class GraphQLSchemaConfig {
                 size: Int
             }
             # widgetLibrary.md WG5.2: a list asked by name (provider and
-            # renderer codes, never template text), search over the whole
+            # renderer codes), search over the whole
             # table, page from 0, size capped by the server
             input ProviderListInput {
                 provider: String!
@@ -375,7 +375,6 @@ public class GraphQLSchemaConfig {
                 rendererId: Int!
                 code: String
                 entityType: String
-                template: String
             }
             input CompileCheckInput {
                 type: String!

@@ -170,14 +170,12 @@ public class AppConfigMutationController {
         Long rendererId = ((Number) input.get("rendererId")).longValue();
         String code = (String) input.get("code");
         String entityType = (String) input.get("entityType");
-        String template = (String) input.get("template");
 
         String rendererCode = code != null ? code : objectRepo.findById(rendererId).orElseThrow().getCode();
 
         return change(edit, "updateEntityRenderer", () -> {
             if (code != null) mutationService.updateNode(rendererId, new UpdateNodeRequest(code, null));
             if (entityType != null) upsertChild(rendererId, "EntityRendererEntityType", rendererCode + "_entityType", entityType);
-            if (template != null) upsertChild(rendererId, "EntityRendererTemplate", template, null);
         });
     }
 

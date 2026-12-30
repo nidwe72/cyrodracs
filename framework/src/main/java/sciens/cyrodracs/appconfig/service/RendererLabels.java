@@ -38,10 +38,8 @@ import java.util.Set;
  * select, picker and pending row asks here. A renderer with a tree is drawn
  * by its tree ({@link RenderService}, the bean with the live configuration's
  * renderers and expressions; many records in one call with the collect phase
- * through {@link JpaRecordLoader}, RN6.4); a renderer without a tree (a new
- * one made with only a template, RN11: "the gate lists renderers without a
- * tree") still by its template ({@link LabelRenderer}), so nothing a user
- * configured stops showing.
+ * through {@link JpaRecordLoader}, RN6.4). The templates and their engine
+ * are gone (phase 1b-9, V0082): a renderer without a tree draws nothing.
  *
  * <p>The trees are the loaded configuration snapshot's renderers: built once
  * per snapshot by the loader and renewed with it ({@code AppConfigChangeService},
@@ -56,7 +54,6 @@ import java.util.Set;
 public class RendererLabels {
 
     private final RenderService renderService;
-    private final LabelRenderer templates;
     private final EntityManager entityManager;
     private final AppConfigStore store;
     private final EntityTypeRegistry entityTypes;
@@ -65,25 +62,22 @@ public class RendererLabels {
     private Map<EntityRenderer, List<String>> treePaths = new IdentityHashMap<>();
     private AppConfig cachedFor;
 
-    public RendererLabels(RenderService renderService, LabelRenderer templates, EntityManager entityManager,
+    public RendererLabels(RenderService renderService, EntityManager entityManager,
                           AppConfigStore store, EntityTypeRegistry entityTypes) {
         this.entityTypes = entityTypes;
         this.renderService = renderService;
-        this.templates = templates;
         this.entityManager = entityManager;
         this.store = store;
     }
 
-    /** True when the renderer can draw a record: it has a tree or a template. */
+    /** True when the renderer can draw a record: it has a tree. */
     public static boolean canDraw(EntityRenderer renderer) {
-        return renderer != null && (renderer.isHasTree()
-                || (renderer.getTemplate() != null && !renderer.getTemplate().isEmpty()));
+        return renderer != null && renderer.isHasTree();
     }
 
     /**
-     * Draws every record with the renderer in {@code context}: by its tree
-     * when it has one, else by its template (the result then has no filled
-     * tree). A null record gives a null result; a renderer that cannot draw
+     * Draws every record with the renderer in {@code context} by its tree.
+     * A null record gives a null result; a renderer that cannot draw
      * ({@link #canDraw}) gives null results.
      *
      * @return one result per record, in the records' order
@@ -91,20 +85,13 @@ public class RendererLabels {
     public List<RenderResult> render(EntityRenderer renderer, List<?> records, RenderContext context) {
         List<RenderResult> out = new ArrayList<>(Collections.nCopies(records.size(), (RenderResult) null));
         if (!canDraw(renderer)) return out;
-        if (renderer.isHasTree()) {
-            List<Object> present = new ArrayList<>();
-            for (Object r : records) if (r != null) present.add(r);
-            if (present.isEmpty()) return out;
-            List<RenderResult> drawn = renderService.renderAll(renderer, present, context, locale(),
-                    new JpaRecordLoader(entityManager));
-            int k = 0;
-            for (int i = 0; i < records.size(); i++) if (records.get(i) != null) out.set(i, drawn.get(k++));
-            return out;
-        }
-        for (int i = 0; i < records.size(); i++) {
-            Object r = records.get(i);
-            if (r != null) out.set(i, new RenderResult(templates.render(renderer.getTemplate(), r), null, context));
-        }
+        List<Object> present = new ArrayList<>();
+        for (Object r : records) if (r != null) present.add(r);
+        if (present.isEmpty()) return out;
+        List<RenderResult> drawn = renderService.renderAll(renderer, present, context, locale(),
+                new JpaRecordLoader(entityManager));
+        int k = 0;
+        for (int i = 0; i < records.size(); i++) if (records.get(i) != null) out.set(i, drawn.get(k++));
         return out;
     }
 
@@ -136,8 +123,7 @@ public class RendererLabels {
      * renderables.md RN7.1; phase 1b-8): per column with a renderer that can
      * draw, the column's value of every row is drawn in context cell, all rows
      * of a column in one render call (the collect phase once per column). A
-     * value that is a record is drawn by the renderer, as before by its
-     * template; a value that is no record (a text, an enum, a number) draws
+     * value that is a record is drawn by the renderer's tree; a value that is no record (a text, an enum, a number) draws
      * <b>the row itself</b> when the renderer's entity type is the row's
      * (R13 C: the column keeps its key, so sorting and filtering go on using
      * the raw value), else stays as it is. The cell gets the plain string;

@@ -88,7 +88,7 @@ public class RecordPickerService {
             EntityRenderer named = config.getEntityRenderers().get(rendererCode);
             if (named == null) throw new ProviderListRefusedException("Unknown renderer '" + rendererCode + "'");
             if (!RendererLabels.canDraw(named)) {
-                throw new ProviderListRefusedException("Renderer '" + rendererCode + "' has no tree and no template");
+                throw new ProviderListRefusedException("Renderer '" + rendererCode + "' has no tree");
             }
             if (!Objects.equals(named.getEntityType(), entityType)) {
                 throw new ProviderListRefusedException("Renderer '" + rendererCode + "' draws "

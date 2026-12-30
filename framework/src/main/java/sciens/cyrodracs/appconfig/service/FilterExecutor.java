@@ -365,9 +365,9 @@ public class FilterExecutor {
      * {@code name}) becomes the renderer's sort fields under the column key
      * ({@code producer.name}). A descending user sort reverses the
      * renderer's directions. A renderer without sort fields orders by the
-     * attributes its template shows ({@link #shownTextSortFields}). Other
+     * attributes its tree shows ({@link #shownTextSortFields}). Other
      * sort fields stay as they are; only a renderer that names neither sort
-     * fields nor template attributes leaves the sort by the column key (the
+     * fields nor tree paths leaves the sort by the column key (the
      * related record's id).
      */
     public List<SortField> sortByShownText(List<SortField> userSort, List<TableColumn> columns,
@@ -411,19 +411,13 @@ public class FilterExecutor {
         return result;
     }
 
-    private static final java.util.regex.Pattern TEMPLATE_VARIABLE =
-            java.util.regex.Pattern.compile("\\{\\{\\s*([A-Za-z_][\\w.]*)\\s*}}");
-
     /**
      * The fields that order records by a renderer's shown text (RN7.1): its
      * sort fields, else the paths of its tree in tree order (Field and Range
      * pieces, the placeholders of Texts and display leaves; renderables.md
-     * RN7.1, phase 1b-8, {@link RendererLabels#treePaths}), for a renderer
-     * without a tree the attributes its template shows, in the order they
-     * appear ({@code {{name}} ({{producer.company.name}})} → name,
-     * producer.company.name; section tags such as {@code {{#x}}} are
-     * skipped); only paths that name attributes of the renderer's entity
-     * (no collection on the way), each once, ascending.
+     * RN7.1, phase 1b-8, {@link RendererLabels#treePaths}; none for a
+     * renderer without a tree); only paths that name attributes of the
+     * renderer's entity (no collection on the way), each once, ascending.
      */
     public List<SortField> shownTextSortFields(EntityRenderer renderer) {
         if (renderer.getSortFields() != null && !renderer.getSortFields().isEmpty()) {
@@ -433,12 +427,8 @@ public class FilterExecutor {
         // no fallback without a known entity class
         if (renderer.getEntityType() == null || !entityTypes.contains(renderer.getEntityType())) return fields;
         Class<?> entity = entityTypes.classOf(renderer.getEntityType());
-        List<String> paths;
-        if (renderer.isHasTree()) {
-            paths = rendererLabels != null ? rendererLabels.treePaths(renderer) : RendererLabels.pathsOf(renderer);
-        } else {
-            paths = templatePaths(renderer.getTemplate());
-        }
+        if (!renderer.isHasTree()) return fields;
+        List<String> paths = rendererLabels != null ? rendererLabels.treePaths(renderer) : RendererLabels.pathsOf(renderer);
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         for (String path : paths) {
             if (!seen.add(path) || !isAttributePath(entity, path)) continue;
@@ -448,15 +438,6 @@ public class FilterExecutor {
             fields.add(f);
         }
         return fields;
-    }
-
-    /** The variables of a template in the order they appear (section tags skipped). */
-    public static List<String> templatePaths(String template) {
-        List<String> out = new ArrayList<>();
-        if (template == null) return out;
-        java.util.regex.Matcher m = TEMPLATE_VARIABLE.matcher(template);
-        while (m.find()) out.add(m.group(1));
-        return out;
     }
 
     /** Does {@code path} end at a related record (a field whose type is an entity)? */

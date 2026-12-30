@@ -110,16 +110,6 @@ public class AppConfigMutationService {
     static final Map<String, String> FORM_SLOTS = Map.of(
             "FormTitle", "title", "FormContent", "content", "FormMessage", "message", "FormActions", "actions");
 
-    /** The type of a renderer's template row (renderables.md phase 1a-8, parley P121 B). */
-    static final String TEMPLATE_TYPE = "EntityRendererTemplate";
-
-    /**
-     * The hint of a refused template change, the same words as the config
-     * editor's lock (P60 A, P113 A); since the switch (phase 1b-8, P127 A)
-     * again "edit it in the tree": the tree is what the places draw.
-     */
-    public static final String CONVERTED_HINT = "converted; edit it in the tree";
-
     /**
      * An entity type name is text since S2c; a name the registry does not
      * know is refused here, before it is stored (an empty value is left to
@@ -167,7 +157,6 @@ public class AppConfigMutationService {
             entity.setParentObject(parent);
         }
         checkParentType(type, parent);
-        if (TEMPLATE_TYPE.equals(type.getCode())) refuseTemplateChange(parent, request.code());
         if (type.isCollection() && parent != null) entity.setPosition(nextPosition(parent));
 
         objectRepo.save(entity);
@@ -293,7 +282,6 @@ public class AppConfigMutationService {
         AppConfigObjectEntity node = objectRepo.findById(nodeId)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + nodeId));
         requireType(node);
-        dropTemplateOnTreeStep(node, false);
         if (newCode != null && !newCode.equals(node.getCode())) {
             updateNode(nodeId, new UpdateNodeRequest(newCode, null));
         }
@@ -339,7 +327,6 @@ public class AppConfigMutationService {
             return;
         }
         if (!value.isDelete()) checkEntityTypeValue(type, value.enumValue());
-        if (TEMPLATE_TYPE.equals(typeCode)) refuseTemplateChange(parent, value.isDelete() ? null : value.code());
         if (RENDERER_ENTITY_TYPE.equals(typeCode)) refuseEntityTypeChange(parent, value.isDelete() ? null : value.enumValue());
         List<AppConfigObjectEntity> existing = childrenOfType(parent, typeCode);
         if (value.isDelete() || (property.isPresent() && !ALWAYS_STORED.contains(typeCode)
@@ -391,27 +378,6 @@ public class AppConfigMutationService {
     }
 
     /**
-     * A renderer that has a tree (converted, renderables.md RN11) keeps its
-     * template as it is (phase 1a-8, parley P121 B): a write that would give
-     * it another template (set, change or remove) is refused with the
-     * editor's hint. Writing the same text again is no change; a renderer
-     * without a tree (a new one) is not affected. Migration scripts write
-     * SQL and do not come here.
-     */
-    private void refuseTemplateChange(AppConfigObjectEntity renderer, String newTemplate) {
-        if (renderer == null || renderer.getId() == null) return;
-        List<AppConfigObjectEntity> rows = objectRepo.findByParentObject(renderer);
-        if (!hasTree(metamodel, rows.stream().map(r -> r.getType() == null ? null : r.getType().getCode()).toList())) {
-            return;
-        }
-        AppConfigObjectEntity current = singleChild(renderer, TEMPLATE_TYPE);
-        String old = current == null ? null : current.getCode();
-        if (Objects.equals(blankToNull(old), blankToNull(newTemplate))) return;
-        throw new IllegalArgumentException("The template of renderer '" + renderer.getCode() + "' is "
-                + CONVERTED_HINT);
-    }
-
-    /**
      * True when one of a renderer's child rows (given by their type codes) is
      * a piece of its tree: a kind its relation {@code children} allows
      * (renderables.md RN5). The GraphQL field {@code EntityRenderer.hasTree}
@@ -449,13 +415,9 @@ public class AppConfigMutationService {
     public void deleteNode(Long id) {
         AppConfigObjectEntity entity = objectRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
-        if (entity.getType() != null && TEMPLATE_TYPE.equals(entity.getType().getCode())) {
-            refuseTemplateChange(entity.getParentObject(), null);
-        }
         if (entity.getType() != null && RENDERER_ENTITY_TYPE.equals(entity.getType().getCode())) {
             refuseEntityTypeChange(entity.getParentObject(), null);
         }
-        dropTemplateOnTreeStep(entity, false);
         if (entity.getType() != null && FIELD_TYPES.contains(entity.getType().getCode())
                 && entity.getParentObject() != null) {
             for (AppConfigObjectEntity entry : reloadEntriesNaming(entity, entity.getCode())) {
@@ -504,14 +466,10 @@ public class AppConfigMutationService {
         checkEntityTypeValue(entity.getType(), request.enumValue());
         String oldCode = entity.getCode();
         String newCode = request.code();
-        if (newCode != null && entity.getType() != null && TEMPLATE_TYPE.equals(entity.getType().getCode())) {
-            refuseTemplateChange(entity.getParentObject(), newCode);
-        }
         if (entity.getType() != null && RENDERER_ENTITY_TYPE.equals(entity.getType().getCode())) {
             String value = request.enumValue() != null ? request.enumValue() : entity.getEnumValue();
             refuseEntityTypeChange(entity.getParentObject(), value);
         }
-        dropTemplateOnTreeStep(entity, false);
         if (newCode != null && !newCode.equals(oldCode) && isPiece(entity)) {
             requireUniqueCode(ownerOf(entity), newCode, entity);
         }
@@ -714,41 +672,6 @@ public class AppConfigMutationService {
     public static class ConfigChangeRejected extends AppConfigChangeService.ConfigChangeRejectedException {
         public ConfigChangeRejected(String message) {
             super(List.of(sciens.cyrodracs.appconfig.ConfigIssue.warning("STRUCTURE_RULE", null, message)));
-        }
-    }
-
-    /** True for a converted renderer: it has a tree and still its template (renderables.md RN7.3, P123 A). */
-    private boolean isConverted(AppConfigObjectEntity renderer) {
-        AppConfigObjectEntity template = singleChild(renderer, TEMPLATE_TYPE);
-        if (template == null || blankToNull(template.getCode()) == null) return false;
-        return hasTree(metamodel, objectRepo.findByParentObject(renderer).stream()
-                .map(r -> r.getType() == null ? null : r.getType().getCode()).toList());
-    }
-
-    /**
-     * The first tree save of a converted renderer deletes its template
-     * (parley P123 A, renderables.md RN7.3; phase 1b-8, the switch; until
-     * then, from 1b-6, such a step was refused): when {@code row} lies in its
-     * tree (below a piece or its layout), or with {@code rendererCounts} when
-     * {@code row} is the renderer itself (a piece inserted into it), the
-     * template row goes in the same change, so the renderer is "changed" for
-     * the old = new gate (P116 A: it compares only renderers that still have
-     * a template) and the template can never again disagree with the tree.
-     * Its own values (template, entity type, search and sort fields) are not
-     * part of the tree. A refused step rolls the deletion back with it.
-     */
-    private void dropTemplateOnTreeStep(AppConfigObjectEntity row, boolean rendererCounts) {
-        AppConfigObjectEntity below = null;
-        for (AppConfigObjectEntity r = row; r != null; r = r.getParentObject()) {
-            if (r.getType() != null && "EntityRenderer".equals(r.getType().getCode())) {
-                boolean inTree = below == null ? rendererCounts
-                        : isPiece(below) || (isKindRow(below) && !"SortField".equals(below.getType().getCode()));
-                if (inTree && isConverted(r)) {
-                    for (AppConfigObjectEntity template : childrenOfType(r, TEMPLATE_TYPE)) objectRepo.delete(template);
-                }
-                return;
-            }
-            below = r;
         }
     }
 
@@ -1048,7 +971,6 @@ public class AppConfigMutationService {
                 .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
         requireType(parent);
         if (code == null || code.isBlank()) throw new IllegalArgumentException("A new node needs a code");
-        dropTemplateOnTreeStep(parent, true);
         if (slot != null && !slot.isBlank()) parent = slotRow(parent, slot);
         typeRepo.findByCode(typeCode).orElseThrow(() -> new IllegalArgumentException("Unknown type code: " + typeCode));
         checkPlacement(parent, typeCode, code, null);
@@ -1123,8 +1045,6 @@ public class AppConfigMutationService {
         AppConfigObjectEntity target = objectRepo.findById(newParentId)
                 .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + newParentId));
         requireType(target);
-        dropTemplateOnTreeStep(row, false);
-        dropTemplateOnTreeStep(target, true);
         if (relationFor(target, row.getType().getCode()) == null && isPiece(target)
                 && metamodel.kind(target.getType().getCode()).flatMap(k -> k.relation("content")).isPresent()) {
             target = slotRow(target, "content");
@@ -1155,7 +1075,6 @@ public class AppConfigMutationService {
      * smallest number that makes it new (P92: {@code series_organiser2}).
      */
     private Long copyPiece(AppConfigObjectEntity source, String newCode) {
-        dropTemplateOnTreeStep(source, false);
         AppConfigObjectEntity owner = ownerOf(source);
         String code = newCode != null ? newCode : source.getCode() + "_copy";
         requireUniqueCode(owner, code, null);

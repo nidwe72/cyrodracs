@@ -21,16 +21,6 @@
           "enumValues": null
         },
         {
-          "name": "template",
-          "typeCode": "EntityRendererTemplate",
-          "javaType": "java.lang.String",
-          "multiValued": false,
-          "default": null,
-          "required": false,
-          "valueSet": null,
-          "enumValues": null
-        },
-        {
           "name": "searchFields",
           "typeCode": "EntityRendererSearchField",
           "javaType": "java.lang.String",
@@ -82,14 +72,6 @@
           "fieldName": "entityType",
           "collection": false,
           "enum": true,
-          "javaType": "java.lang.String"
-        },
-        {
-          "code": "EntityRendererTemplate",
-          "parent": "EntityRenderer",
-          "fieldName": "template",
-          "collection": false,
-          "enum": false,
           "javaType": "java.lang.String"
         },
         {

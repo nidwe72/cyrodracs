@@ -13,8 +13,8 @@ public class ResolvedDotPathValue {
     private String columnKey;
     /** Resolved leaf entity id, or {@code null} when unreachable. */
     private Long leafId;
-    /** Rendered display string (via the column's EntityRenderer Mustache
-     *  template), or {@code null} when no rendererRef was supplied. */
+    /** Rendered display string (via the column's EntityRenderer tree), or
+     *  {@code null} when no rendererRef was supplied. */
     private String displayValue;
 
     public ResolvedDotPathValue() {}

@@ -166,7 +166,7 @@ public class PendingDotPathResolverService {
     /**
      * For a direct id on the first-segment target type, walks the dot-path
      * remainder to the leaf entity, returning its id and the entity itself
-     * (for Mustache rendering). Empty remainder = identity (returns the
+     * (for rendering). Empty remainder = identity (returns the
      * first-segment entity directly).
      */
     @SuppressWarnings("unchecked")

@@ -3,7 +3,6 @@ package sciens.cyrodracs.renderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import sciens.cyrodracs.appconfig.EntityRenderer;
-import sciens.cyrodracs.appconfig.service.LabelRenderer;
 import sciens.cyrodracs.metamodel.ConfigTreeLoader;
 import sciens.cyrodracs.metamodel.LoadedTree;
 import sciens.cyrodracs.metamodel.MetamodelConfiguration;
@@ -30,9 +29,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * of the demo dump and the photracs databases gives the expected tree
  * ({@code --convert}, no database), refusals name the construct, and on a
  * small temporary database (built with V0069 and V0070 first) the written rows
- * load with the generic loader into trees that render every record exactly as
- * the template does ({@link TreeTemplateCheck}); a refused template stays
- * without a tree, a dry run writes nothing, the script runs once.
+ * load with the generic loader into trees that render the records as the
+ * templates did (the comparison with the template engine itself went with
+ * it in phase 1b-9, V0082); a refused template stays without a tree, a dry
+ * run writes nothing, the script runs once.
  */
 class RendererTemplatesToTreesScriptTest {
 
@@ -186,7 +186,7 @@ class RendererTemplatesToTreesScriptTest {
         }
     }
 
-    /** The renderer's rows as the generic loader reads them, in sibling order. */
+    /** The renderer's rows as the generic loader reads them, in sibling order (its template left out). */
     private EntityRenderer load(long rendererId) throws SQLException {
         MemoryRows rows = new MemoryRows();
         try (Connection c = DriverManager.getConnection(url()); Statement s = c.createStatement()) {
@@ -198,6 +198,8 @@ class RendererTemplatesToTreesScriptTest {
                     try (ResultSet r = s.getConnection().createStatement().executeQuery(
                             "SELECT o.id, o.code, o.enum_value, t.code FROM app_config_object o JOIN app_config_type t"
                             + " ON t.id = o.type_id WHERE o.parent_object_id = " + parent
+                            // the template rows, as V0082 removes them (EntityRenderer has no template since 1b-9)
+                            + " AND t.code <> 'EntityRendererTemplate'"
                             + " ORDER BY o.position IS NULL, o.position, o.id")) {
                         while (r.next()) {
                             rows.add(r.getLong(1), parent, r.getString(4), r.getString(2), r.getString(3));
@@ -228,7 +230,7 @@ class RendererTemplatesToTreesScriptTest {
     }
 
     @Test
-    void theWrittenTreesRenderEveryRecordAsTheTemplate() throws Exception {
+    void theWrittenTreesLoadAndRender() throws Exception {
         create();
         Result r = run(SCRIPT.toString(), dir.resolve("t.db").toString());
         assertEquals(0, r.exit(), r.out());
@@ -244,9 +246,7 @@ class RendererTemplatesToTreesScriptTest {
                 + " AND code <> 'city' AND position IS NOT NULL"));
 
         EntityRenderer address = load(10);
-        address.setTemplate(FORMS.keySet().stream().filter(t -> t.startsWith("{{street}}")).findFirst().orElseThrow());
         EntityRenderer event = load(20);
-        event.setTemplate(FORMS.keySet().stream().filter(t -> t.contains("Now")).findFirst().orElseThrow());
 
         List<Object> addresses = List.of(
                 map("street", "Ring 1", "postalCode", "1010", "city", "Wien", "country", map("code", "AT")),
@@ -257,16 +257,9 @@ class RendererTemplatesToTreesScriptTest {
                 map("company", map("name", "Exakta", "foundedYear", 1912, "closedYear", 1990)),
                 map("company", map("name", "Nikon", "foundedYear", null, "closedYear", null)),
                 map("company", null));
-        TreeTemplateCheck check = new TreeTemplateCheck(new LabelRenderer());
-        TreeTemplateCheck.Report report = check.check(List.of(address, event),
-                type -> type.equals("ADDRESS") ? addresses : events);
-        // the one difference RN11 accepts: a section whose reference is set but whose values are all empty
-        // shows its Literals in the template (" ()"), the optional group disappears (RN2.3, P1 A); the gate
-        // (1a-7) lists such records, the data decides
-        assertEquals(List.of("addressCaption #2: template ',  Graz ()', tree ',  Graz'"),
-                report.differences().stream().map(Object::toString).toList(), report.summary());
-        assertEquals(2, report.renderers());
-        assertEquals(7, report.records());
+        // a section whose reference is set but whose values are all empty: the template showed its
+        // Literals (",  Graz ()"), the optional group disappears (RN2.3, P1 A; the gate of 1a-7 listed it)
+        assertEquals(",  Graz", new RenderService().render(address, addresses.get(2), RenderContext.PLAIN).plain());
         assertEquals("Leica (1950-Now)", new RenderService().render(event, events.get(0), RenderContext.PLAIN).plain());
         assertEquals("Exakta (1912-1990)", new RenderService().render(event, events.get(1), RenderContext.PLAIN).plain());
         assertEquals("Ring 1, 1010 Wien (no country)",
@@ -293,26 +286,5 @@ class RendererTemplatesToTreesScriptTest {
         Result r = run(SCRIPT.toString(), dir.resolve("t.db").toString());
         assertEquals(2, r.exit(), r.out());
         assertTrue(r.out().contains("needs 0070"), r.out());
-    }
-
-    @Test
-    void theCheckReportsADifferenceAndARendererWithoutTree() {
-        EntityRenderer tree = new EntityRenderer();
-        tree.setCode("caption");
-        tree.setEntityType("EVENT");
-        tree.setTemplate("{{name}} ({{year}})");
-        Field name = new Field();
-        name.setCode("name");
-        name.setPath("name");
-        tree.setChildren(List.of(name));
-        EntityRenderer bare = new EntityRenderer();
-        bare.setCode("bare");
-        bare.setEntityType("EVENT");
-        bare.setTemplate("{{name}}");
-        TreeTemplateCheck.Report report = new TreeTemplateCheck(new LabelRenderer())
-                .check(List.of(tree, bare), type -> List.of(map("id", 7, "name", "Jazz", "year", 2026)));
-        assertEquals(List.of("bare"), report.withoutTree());
-        assertEquals(1, report.differences().size());
-        assertEquals("caption id 7: template 'Jazz (2026)', tree 'Jazz'", report.differences().get(0).toString());
     }
 }

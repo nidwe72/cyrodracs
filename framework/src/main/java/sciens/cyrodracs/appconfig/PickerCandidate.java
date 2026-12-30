@@ -2,8 +2,7 @@ package sciens.cyrodracs.appconfig;
 
 /**
  * One candidate row returned by the entity-ref column picker. The label is
- * rendered server-side via the column's EntityRenderer Mustache template,
- * keeping a single source of truth for display strings.
+ * rendered server-side via the column's EntityRenderer tree, keeping a single source of truth for display strings.
  */
 public class PickerCandidate {
 

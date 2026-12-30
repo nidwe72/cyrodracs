@@ -195,7 +195,6 @@ class AppConfigTreeBuilderTest {
         r.add(1, null, "AppConfig", "default", null);
         r.add(10, 1L, "EntityRenderer", "contactCaption", null);
         r.add(11, 10L, "EntityRendererEntityType", "contactCaption_entityType", "contact");
-        r.add(12, 10L, "EntityRendererTemplate", "{{name}}", null);
         r.add(13, 10L, "EntityRendererSearchField", "name", null);
         r.add(14, 10L, "EntityRendererSearchField", "city", null);
         r.add(15, 10L, "EntityRendererSortField", "byName", null);
@@ -210,8 +209,6 @@ class AppConfigTreeBuilderTest {
         assertEquals(10L, renderer.getId());
         assertEquals("contact", renderer.getEntityType());
         assertEquals(11L, renderer.getEntityTypeNodeId());
-        assertEquals("{{name}}", renderer.getTemplate());
-        assertEquals(12L, renderer.getTemplateNodeId());
         assertEquals(List.of("name", "city"), renderer.getSearchFields());
         assertEquals(1, renderer.getSortFields().size());
         var sort = renderer.getSortFields().get(0);
@@ -232,6 +229,7 @@ class AppConfigTreeBuilderTest {
     @Test
     void reportsBrokenRendererRows() {
         when(entityTypes.contains("contact")).thenReturn(true);
+        when(entityTypes.contains("person")).thenReturn(true);
         when(entityTypes.contains("NO_SUCH")).thenReturn(false);
         when(entityTypes.modelPackage()).thenReturn("demo.model");
         Rows r = new Rows();
@@ -239,17 +237,16 @@ class AppConfigTreeBuilderTest {
 
         r.add(10, 1L, "EntityRenderer", "unknownType", null);
         r.add(11, 10L, "EntityRendererEntityType", "unknownType_entityType", "NO_SUCH");
-        r.add(12, 10L, "EntityRendererTemplate", "{{name}}", null);
+        r.add(12, 10L, "EntityRendererSearchField", "name", null);
 
         r.add(20, 1L, "EntityRenderer", "nullEnum", null);
         r.add(21, 20L, "EntityRendererEntityType", "nullEnum_entityType", null);
         r.add(22, 20L, "EntityRendererSortField", "s", null);
         r.add(23, 22L, "EntityRendererSortFieldDirection", "s_dir", null);
 
-        r.add(30, 1L, "EntityRenderer", "twoTemplates", null);
-        r.add(31, 30L, "EntityRendererEntityType", "twoTemplates_entityType", "contact");
-        r.add(32, 30L, "EntityRendererTemplate", "{{first}}", null);
-        r.add(33, 30L, "EntityRendererTemplate", "{{second}}", null);
+        r.add(30, 1L, "EntityRenderer", "twoTypes", null);
+        r.add(32, 30L, "EntityRendererEntityType", "twoTypes_first", "contact");
+        r.add(33, 30L, "EntityRendererEntityType", "twoTypes_second", "person");
 
         r.add(40, 1L, "EntityRenderer", "stray", null);
         r.add(41, 40L, "Nonsense", "n", null);
@@ -270,7 +267,7 @@ class AppConfigTreeBuilderTest {
         r.add(65, 63L, "EntityRendererSortFieldDirection", "d", "DESC");
 
         r.add(70, 1L, "EntityRenderer", "nullEnum", null);
-        r.add(71, 70L, "EntityRendererTemplate", "{{later}}", null);
+        r.add(71, 70L, "EntityRendererSearchField", "later", null);
         when(objectRepo.findAll(any(Sort.class))).thenReturn(r.rows);
 
         AppConfigTreeBuilder.BuildResult result = builder.build();
@@ -290,17 +287,17 @@ class AppConfigTreeBuilderTest {
                 result.issues());
 
         Map<String, EntityRenderer> renderers = result.config().getEntityRenderers();
-        assertEquals(List.of("unknownType", "nullEnum", "twoTemplates", "stray", "typeless", "duplicateSortCodes"),
+        assertEquals(List.of("unknownType", "nullEnum", "twoTypes", "stray", "typeless", "duplicateSortCodes"),
                 new ArrayList<>(renderers.keySet()));
 
         EntityRenderer unknownType = renderers.get("unknownType");
         assertNull(unknownType.getEntityType());
         assertEquals(11L, unknownType.getEntityTypeNodeId(), "the bad row stays reachable");
 
-        assertEquals("{{later}}", renderers.get("nullEnum").getTemplate(), "a duplicate code: the later one wins");
+        assertEquals(List.of("later"), renderers.get("nullEnum").getSearchFields(), "a duplicate code: the later one wins");
 
-        assertEquals("{{second}}", renderers.get("twoTemplates").getTemplate(), "the last row wins");
-        assertEquals(33L, renderers.get("twoTemplates").getTemplateNodeId());
+        assertEquals("person", renderers.get("twoTypes").getEntityType(), "the last row wins");
+        assertEquals(33L, renderers.get("twoTypes").getEntityTypeNodeId());
 
         EntityRenderer stray = renderers.get("stray");
         assertEquals(1, stray.getSortFields().size());

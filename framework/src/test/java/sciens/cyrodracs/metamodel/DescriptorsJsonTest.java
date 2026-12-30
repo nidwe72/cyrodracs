@@ -59,14 +59,14 @@ class DescriptorsJsonTest {
         assertEquals(Map.of("parent", "AppConfig", "fieldName", "entityRenderers", "collection", true),
                 renderer.get("legacyPlace"));
         List<Map<String, Object>> properties = (List<Map<String, Object>>) renderer.get("properties");
-        assertEquals(List.of("entityType", "template", "searchFields"),
+        assertEquals(List.of("entityType", "searchFields"),
                 properties.stream().map(p -> p.get("name")).toList());
         Map<String, Object> entityType = properties.get(0);
         assertEquals("EntityRendererEntityType", entityType.get("typeCode"));
         assertEquals("java.lang.String", entityType.get("javaType"));
         assertEquals("entityType", entityType.get("valueSet"));
         assertNull(entityType.get("enumValues"));
-        assertEquals(true, properties.get(2).get("multiValued"));
+        assertEquals(true, properties.get(1).get("multiValued"));
         List<Map<String, Object>> relations = (List<Map<String, Object>>) renderer.get("relations");
         assertEquals("sortFields", relations.get(0).get("name"));
         assertEquals(List.of("SortField"), relations.get(0).get("allowedKinds"));

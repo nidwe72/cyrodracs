@@ -26,7 +26,6 @@ class TypeRowViewTest {
     static final List<String> PILOT_ROWS = List.of(
             "EntityRenderer|AppConfig|entityRenderers|1|0|sciens.cyrodracs.appconfig.EntityRenderer",
             "EntityRendererEntityType|EntityRenderer|entityType|0|1|java.lang.String",
-            "EntityRendererTemplate|EntityRenderer|template|0|0|java.lang.String",
             "EntityRendererSearchField|EntityRenderer|searchFields|1|0|java.lang.String",
             "EntityRendererSortField|EntityRenderer|sortFields|1|0|sciens.cyrodracs.appconfig.SortField",
             "EntityRendererSortFieldField|EntityRendererSortField|field|0|0|java.lang.String",
@@ -54,7 +53,8 @@ class TypeRowViewTest {
      * slots and flags and the columns of an Each shown as a table (3-8), V0079
      * Tabs, Tab, its content slot, the form's height and the width classes'
      * settings (3-9), V0080 the FormRef (3-10), V0081 Wizard, Step and its content slot (3-11; its
-     * row for the view's add form is a legacy row outside ROWS). The scripts are the copies the databases get; a kind
+     * row for the view's add form is a legacy row outside ROWS); V0082 deletes the pilot's
+     * row EntityRendererTemplate (1b-9, no longer in {@link #PILOT_ROWS}). The scripts are the copies the databases get; a kind
      * changed without a new script fails here.
      */
     @Test

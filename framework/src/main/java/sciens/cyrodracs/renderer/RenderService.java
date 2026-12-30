@@ -34,8 +34,7 @@ import java.util.regex.Pattern;
  *
  * <ul>
  *   <li>Values are read by path through {@link PathValues} (a NULL on the
- *       way gives NULL; a name the record does not have throws, as
- *       {@code LabelRenderer} does for a typo) and formatted by
+ *       way gives NULL; a name the record does not have throws) and formatted by
  *       {@link ValueFormatter} (RN2.7) in the reader's locale.</li>
  *   <li>Inline pieces (Text, Field, Range, Literal, OptionalGroup) join into
  *       one text run (RN2.1, RN2.9), also across an optional group. A block
@@ -121,8 +120,8 @@ import java.util.regex.Pattern;
  *
  * <p>Used by the render query ({@code RenderQueryService}, GraphQL
  * {@code render} and {@code renderList}, phase 1b-7: the demo's renderer
- * playground, the editor's preview); the places keep their templates until
- * the switch (RN11, 1b-8). The Spring bean ({@code RenderServiceConfig}) has
+ * playground, the editor's preview) and, since the switch (RN11, 1b-8), by every
+ * place that draws records ({@code RendererLabels}). The Spring bean ({@code RenderServiceConfig}) has
  * the live configuration's renderers and expressions and the renderer pool.
  */
 public final class RenderService {

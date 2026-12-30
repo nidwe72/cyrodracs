@@ -78,10 +78,10 @@ class WriteByDescriptorTest {
     @Test
     void aRendererHasATreeWhenOneOfItsRowsIsAPiece() {
         assertTrue(AppConfigMutationService.hasTree(registry,
-                java.util.List.of("EntityRendererTemplate", "Field")));
+                java.util.List.of("EntityRendererEntityType", "Field")));
         assertTrue(AppConfigMutationService.hasTree(registry, java.util.List.of("OptionalGroup")));
         assertFalse(AppConfigMutationService.hasTree(registry,
-                java.util.List.of("EntityRendererTemplate", "EntityRendererEntityType", "EntityRendererSearchField",
+                java.util.List.of("EntityRendererEntityType", "EntityRendererSearchField",
                         "EntityRendererSortField")), "a new renderer: only properties");
         assertFalse(AppConfigMutationService.hasTree(registry, java.util.List.of()));
         assertFalse(AppConfigMutationService.hasTree(null, java.util.List.of("Field")), "no registry: no tree");

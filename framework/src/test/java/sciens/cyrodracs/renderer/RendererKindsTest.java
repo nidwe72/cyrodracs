@@ -130,7 +130,6 @@ class RendererKindsTest {
     void loadsTheAddressCaptionInSiblingOrder() {
         var r = rows.add(300, null, "EntityRenderer", "addressCaption");
         rows.add(301, r, "EntityRendererEntityType", "ADDRESS", "ADDRESS");
-        rows.add(302, r, "EntityRendererTemplate", "{{street}}, …");
         var street = rows.add(310, r, "Field", "street");
         rows.add(311, street, "FieldPath", "street");
         var lit1 = rows.add(312, r, "Literal", "lit1");
@@ -148,7 +147,6 @@ class RendererKindsTest {
         LoadedTree<EntityRenderer> loaded = loader.load(EntityRenderer.class, rows.get(r), rows);
         assertEquals(List.of(), loaded.issues());
         EntityRenderer renderer = loaded.root();
-        assertEquals("{{street}}, …", renderer.getTemplate(), "the template stays beside the tree (RN11)");
         assertEquals(List.of("street", "lit1", "postalCode", "country"),
                 renderer.getChildren().stream().map(IPiece::getCode).toList());
         Field f = (Field) renderer.getChildren().get(0);

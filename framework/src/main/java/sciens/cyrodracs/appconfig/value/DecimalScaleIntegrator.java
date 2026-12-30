@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code BigDecimal} attribute gets its column's scale back
  * ({@code @Column(scale)}, else Hibernate's default 2, the scale of the
  * column Hibernate's DDL writes)
- * (12.5 → 12.50, 9 → 9.00), so forms, lists and label templates all show
+ * (12.5 → 12.50, 9 → 9.00), so forms, lists and renderers all show
  * 12.50. Only padded, never rounded: a value with more digits than its
  * column (written past the framework) stays as it is. The record does not
  * become dirty: Hibernate compares decimals with {@code compareTo}.

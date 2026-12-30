@@ -91,7 +91,7 @@ public class EntitySelectService {
             throw new IllegalArgumentException("EntityRenderer not found: " + rendererCode);
         }
         if (!RendererLabels.canDraw(renderer)) {
-            throw new IllegalStateException("EntityRenderer '" + rendererCode + "' has no tree and no template");
+            throw new IllegalStateException("EntityRenderer '" + rendererCode + "' has no tree");
         }
 
         Class<?> entityClass = resolveClass(provider.getEntityType());
@@ -191,7 +191,7 @@ public class EntitySelectService {
         }
         EntityRenderer renderer = config.getEntityRenderers().get(rendererCode);
         if (!RendererLabels.canDraw(renderer)) {
-            throw new IllegalArgumentException("EntityRenderer not found or without tree and template: " + rendererCode);
+            throw new IllegalArgumentException("EntityRenderer not found or without tree: " + rendererCode);
         }
         Class<?> entityClass = resolveClass(provider.getEntityType());
         Object entity = entityManager.find(entityClass, id);

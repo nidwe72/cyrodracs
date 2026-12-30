@@ -28,9 +28,9 @@ import java.util.Locale;
  * never formats. A NULL value gives an empty text with every format.
  *
  * <ul>
- *   <li>{@code asIs}: {@code String.valueOf(value)}, the text today's
- *       template engine ({@code LabelRenderer}, jmustache) prints, so the
- *       old = new gate compares like with like;</li>
+ *   <li>{@code asIs}: {@code String.valueOf(value)}, the text the
+ *       former template engine (jmustache, removed in phase 1b-9) printed,
+ *       so the converted renderers kept their texts;</li>
  *   <li>{@code number}: grouped, the fraction digits the value has
  *       ({@code 1,200}); {@code decimal}: grouped with {@code digits} fraction
  *       digits (default 2, {@code 12.50}); {@code money}: the locale's

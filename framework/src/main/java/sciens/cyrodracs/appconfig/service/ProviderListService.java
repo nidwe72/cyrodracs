@@ -25,8 +25,8 @@ import java.util.Objects;
  * ({@code entitySelectCandidates}, the evaluation), so the server adds the
  * field's filter there.
  *
- * <p>The caller names a provider and a renderer by code, never template
- * text; the renderer must fit the provider (same entity type). Search and
+ * <p>The caller names a provider and a renderer by code; the renderer must
+ * fit the provider (same entity type). Search and
  * filter run over the whole table, the page only limits how many matches
  * come back; the page size is capped at {@link #MAX_PAGE_SIZE}. Without a
  * form the provider's filter follows the list-view rule (bug-fix plan B4,
@@ -110,7 +110,7 @@ public class ProviderListService {
 
     /**
      * Resolves an entity provider's list: refuses an unknown provider or
-     * renderer, a renderer without tree and template and a renderer of another
+     * renderer, a renderer without tree and a renderer of another
      * entity type; the rows follow the list-view rule (B4).
      */
     static EntityPlan plan(AppConfig config, String providerCode, String rendererCode, String search) {
@@ -122,7 +122,7 @@ public class ProviderListService {
         EntityRenderer renderer = config.getEntityRenderers().get(rendererCode);
         if (renderer == null) throw new ProviderListRefusedException("Unknown renderer '" + rendererCode + "'");
         if (!RendererLabels.canDraw(renderer)) {
-            throw new ProviderListRefusedException("Renderer '" + rendererCode + "' has no tree and no template");
+            throw new ProviderListRefusedException("Renderer '" + rendererCode + "' has no tree");
         }
         if (!Objects.equals(provider.getEntityType(), renderer.getEntityType())) {
             throw new ProviderListRefusedException("Renderer '" + rendererCode + "' does not fit provider '"

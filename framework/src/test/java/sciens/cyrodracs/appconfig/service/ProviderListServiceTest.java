@@ -50,12 +50,12 @@ class ProviderListServiceTest {
     }
 
     @Test
-    void unknownNamesAndARendererWithoutTreeOrTemplateAreRefused() {
+    void unknownNamesAndARendererWithoutTreeAreRefused() {
         assertEquals("Unknown provider 'nobody'", assertThrows(ProviderListRefusedException.class,
                 () -> ProviderListService.plan(config(), "nobody", "personName", null)).getMessage());
         assertEquals("Unknown renderer 'nothing'", assertThrows(ProviderListRefusedException.class,
                 () -> ProviderListService.plan(config(), "persons", "nothing", null)).getMessage());
-        assertEquals("Renderer 'empty' has no tree and no template", assertThrows(ProviderListRefusedException.class,
+        assertEquals("Renderer 'empty' has no tree", assertThrows(ProviderListRefusedException.class,
                 () -> ProviderListService.plan(config(), "persons", "empty", null)).getMessage());
         assertThrows(ProviderListRefusedException.class, () -> service.list("", "personName", null, null, null));
         assertThrows(ProviderListRefusedException.class, () -> service.list("persons", " ", null, null, null));
@@ -191,9 +191,9 @@ class ProviderListServiceTest {
                         "onlyMine"),
                 "injected", provider("injected", "Person", null, "onlyMine")));
         config.setEntityRenderers(Map.of(
-                "personName", renderer("personName", "Person", "{{lastName}}, {{firstName}}", "lastName", "firstName"),
-                "countryName", renderer("countryName", "Country", "{{name}}", "name"),
-                "empty", renderer("empty", "Person", "")));
+                "personName", renderer("personName", "Person", "lastName", "lastName", "firstName"),
+                "countryName", renderer("countryName", "Country", "name", "name"),
+                "empty", renderer("empty", "Person", null)));
         return config;
     }
 
@@ -209,11 +209,17 @@ class ProviderListServiceTest {
         return p;
     }
 
-    private static EntityRenderer renderer(String code, String type, String template, String... searchFields) {
+    /** A renderer whose tree is one Field on {@code path}; none (no tree) for a null path. */
+    private static EntityRenderer renderer(String code, String type, String path, String... searchFields) {
         EntityRenderer r = new EntityRenderer();
         r.setCode(code);
         r.setEntityType(type);
-        r.setTemplate(template);
+        if (path != null) {
+            sciens.cyrodracs.renderer.Field field = new sciens.cyrodracs.renderer.Field();
+            field.setCode(path);
+            field.setPath(path);
+            r.setChildren(List.of(field));
+        }
         r.getSearchFields().addAll(List.of(searchFields));
         return r;
     }
