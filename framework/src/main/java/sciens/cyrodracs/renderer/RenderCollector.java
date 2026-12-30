@@ -49,10 +49,10 @@ import java.util.function.Function;
  * list path (an entity that maps a collection) is followed in memory; an
  * unloaded collection is handed to the loader like an unloaded reference.
  *
- * <p>Not called by any place yet (RN11: the places switch to trees after
- * step 1b); {@link RenderService#renderAll} runs it before filling, and a
- * list service can call {@link #collect} after its page query, inside the
- * same transaction.
+ * <p>{@link RenderService#renderAll} runs it before filling; every place
+ * that draws renderers reaches it that way since phase 1b-8 (through
+ * {@code RendererLabels} and {@code RenderQueryService}), inside the same
+ * transaction as the page query.
  */
 public final class RenderCollector {
 

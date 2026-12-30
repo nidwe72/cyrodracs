@@ -76,9 +76,10 @@ public class MetamodelConfiguration {
      * LayoutHints, Stretch and Spacing (phase 1b-2); Ref (phase 1b-3); Each
      * with its slot EachEmpty (phase 1b-4); Injectable (phase 1b-5). In
      * {@link #FRAMEWORK_KINDS} since phase 3-0 (renderables.md RN15.6, P107 B),
-     * together with the V script of their type rows (V0072). They can be
-     * stored and checked, but no place draws them yet: the checker warns
-     * {@code NOT_DRAWN_YET} ({@link #NOT_DRAWN_IN_CELL}, {@link #NOT_DRAWN_IN_SELECT}).
+     * together with the V script of their type rows (V0072). Every place draws
+     * them since phase 1b-8: {@link #NOT_DRAWN_IN_CELL} and
+     * {@link #NOT_DRAWN_IN_SELECT} are empty, so the checker's
+     * {@code NOT_DRAWN_YET} no longer fires for them.
      */
     public static final List<Class<?>> STEP_1B_KINDS = List.of(Badge.class, Chip.class, StatusDot.class,
             Box.class, HBoxLayout.class, VBoxLayout.class, LayoutHints.class, Stretch.class, Spacing.class,

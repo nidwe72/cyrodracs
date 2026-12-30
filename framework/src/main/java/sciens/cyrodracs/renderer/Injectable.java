@@ -28,7 +28,7 @@ import sciens.cyrodracs.metamodel.ConfigProperty;
  *       page budget and the exhausted pool (RN6.4).</li>
  * </ul>
  *
- * Not in the production registry yet ({@code MetamodelConfiguration.STEP_1B_KINDS}).
+ * In the production registry since phase 3-0 ({@code MetamodelConfiguration.STEP_1B_KINDS}).
  */
 @ConfigKind(value = "Injectable", fieldName = "children", collection = true)
 public class Injectable extends AbstractPiece implements ISplicedPiece {
