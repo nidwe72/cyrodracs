@@ -95,6 +95,8 @@ public class AppConfigTreeBuilder {
      */
     @Transactional(readOnly = true)
     public BuildResult build() {
+        // taken before the rows are read: a build that reads later never gets a lower number (BUG-swap)
+        long sequence = BuildResult.nextSequence();
         List<AppConfigObjectEntity> all = new ArrayList<>(objectRepo.findAll(Sort.by("id")));
         all.sort(AppConfigObjectEntity.SIBLING_ORDER);
         BuildContext ctx = new BuildContext(entityTypes, all.stream()
@@ -105,7 +107,7 @@ public class AppConfigTreeBuilder {
         List<AppConfigObjectEntity> roots = all.stream()
                 .filter(o -> o.getParentObjectId() == null)
                 .toList();
-        if (roots.isEmpty()) return new BuildResult(null, ctx.issues);
+        if (roots.isEmpty()) return new BuildResult(null, ctx.issues, List.of(), ConfigReferenceIndex.EMPTY, sequence);
         ConfigReferenceIndex references = references(all);
         AppConfigObjectEntity root = roots.get(0);
         for (AppConfigObjectEntity other : roots.subList(1, roots.size())) {
@@ -113,7 +115,7 @@ public class AppConfigTreeBuilder {
                     "Row " + other.getId() + " ('" + other.getCode() + "', " + ctx.typeOf(other)
                     + ") has no parent; only row " + root.getId() + " is the root, it is ignored"));
         }
-        return new BuildResult(buildAppConfig(root, ctx), List.copyOf(ctx.issues), List.of(), references);
+        return new BuildResult(buildAppConfig(root, ctx), List.copyOf(ctx.issues), List.of(), references, sequence);
     }
 
     /** Who points at which code (formDesigner.md DS6.3; phase D1a), from the same rows. */
@@ -132,9 +134,28 @@ public class AppConfigTreeBuilder {
      * A built configuration, the problems found while building it (a change
      * may not add new ones) and the integrity check warnings
      * ({@link ConfigIntegrityChecker}; never blocking).
+     *
+     * <p>{@code sequence} orders the builds (BUG-swap, decided A, phase 3-7):
+     * a number that grows with every build, taken when the build starts
+     * reading rows ({@link #nextSequence()}). Configuration changes are
+     * written one after the other (SQLite has one writer: a change's flush
+     * waits until the change before it has committed), so a change built
+     * later saw the rows of every change committed before it and has the
+     * higher number. The store swaps a result in only when its number is
+     * higher than the live one's ({@link sciens.cyrodracs.appconfig.AppConfigStore#swap}),
+     * so two {@code afterCommit} swaps that arrive in the wrong order never
+     * put an older tree live over a newer one.
      */
     public record BuildResult(AppConfig config, List<ConfigIssue> issues, List<ConfigIssue> checks,
-                              ConfigReferenceIndex references) {
+                              ConfigReferenceIndex references, long sequence) {
+
+        private static final java.util.concurrent.atomic.AtomicLong SEQUENCE = new java.util.concurrent.atomic.AtomicLong();
+
+        /** The next build number (higher than every one given before, in this backend). */
+        public static long nextSequence() {
+            return SEQUENCE.incrementAndGet();
+        }
+
         public BuildResult(AppConfig config, List<ConfigIssue> issues) {
             this(config, issues, List.of(), ConfigReferenceIndex.EMPTY);
         }
@@ -143,12 +164,19 @@ public class AppConfigTreeBuilder {
             this(config, issues, checks, ConfigReferenceIndex.EMPTY);
         }
 
+        /** A result numbered now (built by hand, as in tests). */
+        public BuildResult(AppConfig config, List<ConfigIssue> issues, List<ConfigIssue> checks,
+                           ConfigReferenceIndex references) {
+            this(config, issues, checks, references, nextSequence());
+        }
+
         public BuildResult {
             if (references == null) references = ConfigReferenceIndex.EMPTY;
         }
 
+        /** The same build with the checker's warnings; it keeps its number. */
         public BuildResult withChecks(List<ConfigIssue> checks) {
-            return new BuildResult(config, issues, List.copyOf(checks), references);
+            return new BuildResult(config, issues, List.copyOf(checks), references, sequence);
         }
 
         /** Problems and warnings together. */

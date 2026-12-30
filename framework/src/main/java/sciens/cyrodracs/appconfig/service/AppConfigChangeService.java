@@ -23,7 +23,11 @@ import java.util.stream.Collectors;
  * build shows a problem that was not there before. Only after the commit
  * is the new tree swapped into {@link AppConfigStore}. So the database
  * and the live configuration never diverge, and a change can never leave
- * a configuration the backend cannot load.
+ * a configuration the backend cannot load. Two changes may reach their
+ * {@code afterCommit} in either order; the store swaps in only a tree built
+ * after the live one (BUG-swap, decided A, phase 3-7:
+ * {@link AppConfigTreeBuilder.BuildResult#sequence()}), so the later change's
+ * tree stays live.
  *
  * <p>Problems that already existed (e.g. an old duplicate row) never
  * block a change: only new ones count.
