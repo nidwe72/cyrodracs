@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * RN3.4, RN10; phase 3-6)? Taken out of {@link DataFormPersistenceService}
  * in phase D2a (formDesigner.md DS4.19, DS4.20; behaviour unchanged), so the
  * save, the question "stored records a step would hurt"
- * ({@code StepHurtService}) and the writer of two pieces on one value read
+ * ({@link StepHurtService}) and the writer of two pieces on one value read
  * one rule.
  */
 @Component

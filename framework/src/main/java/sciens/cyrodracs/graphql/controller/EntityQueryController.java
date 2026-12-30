@@ -21,11 +21,14 @@ public class EntityQueryController {
     private final DataBindingService dataBindingService;
     private final RecordPickerService recordPicker;
     private final AppConfigStore store;
+    private final sciens.cyrodracs.appconfig.service.StepHurtService stepHurt;
 
     public EntityQueryController(ProviderListService providerLists,
                                   DataBindingService dataBindingService,
                                   RecordPickerService recordPicker,
-                                  AppConfigStore store) {
+                                  AppConfigStore store,
+                                  sciens.cyrodracs.appconfig.service.StepHurtService stepHurt) {
+        this.stepHurt = stepHurt;
         this.providerLists = providerLists;
         this.dataBindingService = dataBindingService;
         this.recordPicker = recordPicker;
@@ -75,5 +78,26 @@ public class EntityQueryController {
     @QueryMapping
     public List<ConfigReferenceIndex.ConfigUse> configUses(@Argument String code, @Argument Long formId) {
         return store.getReferences().uses(code, formId);
+    }
+
+    /**
+     * The stored records a designer step would empty (formDesigner.md DS4.19,
+     * FD48 A, FD49 A, FD66 A; phase D2a, item a6); see StepHurtService.
+     */
+    @QueryMapping
+    @SuppressWarnings("unchecked")
+    public sciens.cyrodracs.appconfig.StepHurt recordsAStepWouldHurt(@Argument Map<String, Object> input) {
+        return stepHurt.recordsAStepWouldHurt(new sciens.cyrodracs.appconfig.service.StepHurtService.Input(
+                (String) input.get("formCode"), ids(input.get("nodeIds")), (List<String>) input.get("bindings"),
+                id(input.get("parentId")), (String) input.get("slot"), id(input.get("containerId")),
+                (String) input.get("expressionRef"), (String) input.get("path"), (Boolean) input.get("not")));
+    }
+
+    private static Long id(Object o) {
+        return o == null ? null : ((Number) o).longValue();
+    }
+
+    private static List<Long> ids(Object o) {
+        return o == null ? null : ((List<?>) o).stream().map(EntityQueryController::id).toList();
     }
 }

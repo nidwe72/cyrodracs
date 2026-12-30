@@ -64,6 +64,8 @@ public class GraphQLSchemaConfig {
         gen.addType(sciens.cyrodracs.appconfig.service.ConfigEditLog.ConfigEditSession.class);
         // formDesigner.md DS5.4, phase D2a (a1): a step with its target
         gen.addType(sciens.cyrodracs.appconfig.service.ConfigEditLog.ConfigEditStep.class);
+        // formDesigner.md DS4.19, phase D2a (a6)
+        gen.addType(sciens.cyrodracs.appconfig.StepHurt.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -115,6 +117,9 @@ public class GraphQLSchemaConfig {
                 # formDesigner.md DS6.3, phase D1a: who uses a code (formId:
                 # a piece of that form)
                 configUses(code: String!, formId: Int): [ConfigUse!]!
+                # formDesigner.md DS4.19, phase D2a (a6): the stored records a
+                # step (a move, an add, a container's new rule) would empty
+                recordsAStepWouldHurt(input: StepHurtInput!): StepHurt!
                 providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
@@ -172,6 +177,20 @@ public class GraphQLSchemaConfig {
             """;
 
     private static final String INPUT_AND_HELPER_TYPES_SDL = """
+            # formDesigner.md DS4.19, phase D2a (a6): the fields (nodeIds of
+            # pieces moved, or bindings of a piece being added) and the target
+            # (parentId, slot), or a container (containerId) with its new rule
+            input StepHurtInput {
+                formCode: String!
+                nodeIds: [Int!]
+                bindings: [String!]
+                parentId: Int
+                slot: String
+                containerId: Int
+                expressionRef: String
+                path: String
+                not: Boolean
+            }
             input EvaluateInput {
                 dataFormCode: String!
                 entityId: Int
