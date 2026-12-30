@@ -1027,6 +1027,37 @@ public class AppConfigMutationService {
      */
     @Transactional
     public void moveNode(Long id, Long newParentId, Integer position) {
+        moveNodes(List.of(id), newParentId, null, position);
+    }
+
+    /**
+     * Moves pieces {@code ids} under {@code newParentId}, into its slot
+     * {@code slot} when given (created when missing, as an insert does:
+     * {@code addresses_footer}), at {@code position} among the pieces there
+     * (null: the end), keeping their order: the first at {@code position},
+     * the next at {@code position + 1} … (formDesigner.md DS4.2; phase D2a,
+     * item a3; D2 sends one id, D3's selection several). One change: one
+     * step of the undo log. Without a slot, a Group or Alert as the new
+     * parent means its content slot ({@link #moveNode}).
+     */
+    @Transactional
+    public void moveNodes(List<Long> ids, Long newParentId, String slot, Integer position) {
+        if (ids == null || ids.isEmpty()) throw new IllegalArgumentException("Nothing to move");
+        Long parentId = newParentId;
+        if (slot != null && !slot.isBlank()) {
+            AppConfigObjectEntity owner = objectRepo.findById(newParentId)
+                    .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + newParentId));
+            requireType(owner);
+            parentId = slotRow(owner, slot).getId();
+        }
+        Integer at = position;
+        for (Long id : ids) {
+            moveOne(id, parentId, at);
+            if (at != null) at = at + 1;
+        }
+    }
+
+    private void moveOne(Long id, Long newParentId, Integer position) {
         AppConfigObjectEntity row = objectRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
         requireType(row);

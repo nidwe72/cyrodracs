@@ -153,6 +153,10 @@ public class GraphQLSchemaConfig {
                 # the safety net (formDesigner.md DS5.3-DS5.5)
                 insertConfigNode(input: InsertNodeInput!, edit: ConfigEditInput): AppConfig
                 moveConfigNode(id: Int!, parentId: Int!, position: Int, edit: ConfigEditInput): AppConfig
+                # formDesigner.md DS4.2, phase D2a (a3): pieces into a named
+                # slot of the parent (created when missing), order kept, one step
+                moveConfigNodes(ids: [Int!]!, parentId: Int!, slot: String, position: Int,
+                                edit: ConfigEditInput): AppConfig
                 undoConfigEdit(edit: ConfigEditInput!): AppConfig
                 redoConfigEdit(edit: ConfigEditInput!): AppConfig
                 restoreConfigEditSession(edit: ConfigEditInput!): AppConfig

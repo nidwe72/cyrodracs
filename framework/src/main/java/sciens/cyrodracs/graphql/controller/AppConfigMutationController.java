@@ -218,6 +218,17 @@ public class AppConfigMutationController {
         return change(edit, "move", () -> mutationService.moveNode(id, parentId, position));
     }
 
+    /**
+     * Moves pieces into a parent's named slot (created when missing) at a
+     * position, order kept, one step (formDesigner.md DS4.2; phase D2a, item
+     * a3); see AppConfigMutationService.moveNodes.
+     */
+    @MutationMapping
+    public AppConfig moveConfigNodes(@Argument List<Long> ids, @Argument Long parentId, @Argument String slot,
+                                     @Argument Integer position, @Argument Map<String, Object> edit) {
+        return change(edit, "move", () -> mutationService.moveNodes(ids, parentId, slot, position));
+    }
+
     /** Undoes the session's newest step (formDesigner.md DS5.4, FD24 A). */
     @MutationMapping
     public AppConfig undoConfigEdit(@Argument Map<String, Object> edit) {
