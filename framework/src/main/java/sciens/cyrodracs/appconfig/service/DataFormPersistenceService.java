@@ -454,29 +454,27 @@ public class DataFormPersistenceService {
 
     /**
      * Is the element shown for the record as it would be saved (VR5;
-     * renderables.md RN3.4, RN10; phase 3-6)? Its own rule, in the expression
+     * renderables.md RN3.4, RN10; phase 3-6; since phase D2a read by the
+     * shared {@link VisibilityEvaluator})? Its own rule, in the expression
      * or the path form, and the rules of the containers around it (a hidden
      * container hides everything inside it): false when one says hidden, null
      * when one cannot decide (the save is blocked), else true. A rule with no
      * way or both ways is not evaluated (the checker reports it).
      */
     private Boolean visible(DataForm form, DataFormElement element, Object entity, ExpressionContext ctx) {
-        List<sciens.cyrodracs.appconfig.VisibilityRule> rules = new ArrayList<>(element.getContainerRules());
-        if (element.getVisibilityRule() != null) rules.add(element.getVisibilityRule());
-        boolean undecided = false;
-        for (sciens.cyrodracs.appconfig.VisibilityRule rule : rules) {
-            Boolean holds;
-            if (rule.getExpressionRef() != null && rule.getPath() == null) {
-                holds = runRule(form, element, "visibility", () -> expressionResolver.resolveBoolean(rule.getExpressionRef(), ctx));
-            } else if (rule.getPath() != null && rule.getExpressionRef() == null) {
-                holds = runRule(form, element, "visibility", () -> rule.pathHolds(entity));
-            } else {
-                continue;
-            }
-            if (Boolean.FALSE.equals(holds)) return false;
-            if (holds == null) undecided = true;
-        }
-        return undecided ? null : true;
+        return visibility().visible(form, element, entity, ctx);
+    }
+
+    /** The shared visibility rule (phase D2a): the injected evaluator, else one on this service's resolver. */
+    private VisibilityEvaluator visibility() {
+        return visibilityEvaluator != null ? visibilityEvaluator : new VisibilityEvaluator(expressionResolver);
+    }
+
+    private VisibilityEvaluator visibilityEvaluator;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setVisibilityEvaluator(VisibilityEvaluator visibilityEvaluator) {
+        this.visibilityEvaluator = visibilityEvaluator;
     }
 
     /**
