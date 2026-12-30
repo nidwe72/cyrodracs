@@ -177,6 +177,8 @@ public class ConfigIntegrityChecker {
             issues.addAll(FormChecks.checkFormRefs(form, config.getDataForms()));
             // Wizards (phase 3-11): the form after Finish
             issues.addAll(FormChecks.checkWizards(form, config.getDataForms()));
+            // Two pieces on one value (phase D2a, FD61 B): the first shown one writes
+            issues.addAll(Twins.issues(form, config));
             // A form whose fields are all read-only cannot change anything (F1)
             boolean anyEditable = form.getElements().values().stream()
                     .anyMatch(DataFormElement::canWrite);

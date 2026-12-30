@@ -40,6 +40,17 @@ public class ElementState {
      * ({@code entitySelectCandidates}), and {@link #getTotalCount} says how
      * many there are. {@link #getLabel} carries the current value's text.
      */
+    /**
+     * The code of the piece that writes this element's value for the record
+     * (formDesigner.md DS4.20; FD61 B, FD65 A; phase D2a): set on a further
+     * piece on the same value while another one is shown first; the form view
+     * locks it ("edited in another place"). Null: the element writes itself.
+     */
+    private String writtenBy;
+
+    public String getWrittenBy() { return writtenBy; }
+    public void setWrittenBy(String writtenBy) { this.writtenBy = writtenBy; }
+
     private boolean searchable;
     private Long totalCount;
 

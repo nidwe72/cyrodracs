@@ -37,6 +37,18 @@ public class DataFormEvaluationService {
     private final EntityTypeRegistry entityTypes;
     private final RenderService renderService;
 
+    private VisibilityEvaluator visibilityEvaluator;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setVisibilityEvaluator(VisibilityEvaluator visibilityEvaluator) {
+        this.visibilityEvaluator = visibilityEvaluator;
+    }
+
+    /** The shared visibility rule (phase D2a): the injected evaluator, else one on this service's resolver. */
+    private VisibilityEvaluator visibility() {
+        return visibilityEvaluator != null ? visibilityEvaluator : new VisibilityEvaluator(expressionResolver);
+    }
+
     public DataFormEvaluationService(AppConfigStore appConfigStore,
                                      ExpressionResolver expressionResolver,
                                      EntitySelectService entitySelectService,
@@ -101,6 +113,15 @@ public class DataFormEvaluationService {
         } else {
             toEvaluate = resolveAffectedElements(form, changedElement);
             piecesToEvaluate = affectedPieces(form, changedElement, toEvaluate);
+        }
+
+        // One field, one writer (formDesigner.md DS4.20; phase D2a): every
+        // piece on a shared value is answered, so the view knows which writes
+        List<List<DataFormElement>> twins = Twins.of(form, config);
+        if (!twins.isEmpty()) {
+            java.util.LinkedHashSet<DataFormElement> all = new java.util.LinkedHashSet<>(toEvaluate);
+            for (List<DataFormElement> g : twins) all.addAll(g);
+            toEvaluate = List.copyOf(all);
         }
 
         // Build editor entity from formState (same as EntitySelectService)
@@ -199,6 +220,20 @@ public class DataFormEvaluationService {
             }
 
             result.put(el.getCode(), state);
+        }
+
+        // The writer of each shared value: the first piece shown for this
+        // record, by its own and its containers' rules (VisibilityEvaluator);
+        // the others are written by it. All hidden: nobody writes.
+        for (List<DataFormElement> g : twins) {
+            DataFormElement writer = null;
+            for (DataFormElement t : g) {
+                if (!Boolean.FALSE.equals(visibility().visible(form, t, shownRecord, ctx))) { writer = t; break; }
+            }
+            if (writer == null) continue;
+            for (DataFormElement t : g) {
+                if (t != writer && result.get(t.getCode()) != null) result.get(t.getCode()).setWrittenBy(writer.getCode());
+            }
         }
 
         // The pieces (renderables.md RN10, RN15.4; phase 3-6): visibility by

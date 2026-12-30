@@ -283,6 +283,15 @@ public class DataFormPersistenceService {
         if (boundField != null) effective.put(boundField, boundParent);
         // A value of the wrong kind is not set; it is reported below (VR4)
         Map<String, String> wrongValues = new java.util.LinkedHashMap<>();
+        // the shared values as before the form values (phase D2a): a value only a non-writer sent is taken back
+        List<List<DataFormElement>> twinGroups = Twins.of(form, appConfigStore.getAppConfig());
+        Map<String, Object> sharedBefore = new java.util.LinkedHashMap<>();
+        for (List<DataFormElement> g : twinGroups) {
+            DataFormElement first = g.get(0);
+            if (first.getType() != DataFormElementType.GRID) {
+                sharedBefore.put(first.getCode(), getProperty(entity, resolveBindingPath(form, first.getCode())));
+            }
+        }
         applyValues(entity, form, effective, wrongValues);
 
         // Visibility on the record as it would be saved (VR5, K12 A): a
@@ -297,11 +306,56 @@ public class DataFormPersistenceService {
             if (visible == null) undecided.add(element.getCode());
             else if (!visible) hidden.add(element.getCode());
         }
+        // One field, one writer (formDesigner.md DS4.20; FD61 B, FD65 A; phase
+        // D2a): of two pieces on one value the first shown one writes; the
+        // others' values are ignored (not applied, not checked, their pending
+        // children dropped), and the value is emptied only when every one of
+        // them is hidden
+        java.util.Set<String> ignored = new java.util.LinkedHashSet<>();
+        Map<String, String> writers = new java.util.LinkedHashMap<>();
+        for (List<DataFormElement> twins : twinGroups) {
+            DataFormElement writer = null;
+            for (DataFormElement t : twins) {
+                if (locked.contains(t.getCode())) continue;
+                if (!Boolean.FALSE.equals(hasRules(t) ? visible(form, t, entity, visibilityContext) : Boolean.TRUE)) {
+                    writer = t;
+                    break;
+                }
+            }
+            if (writer == null) continue; // all hidden (or locked): each as before
+            writers.put(writer.getCode(), null);
+            for (DataFormElement t : twins) {
+                if (t == writer) continue;
+                ignored.add(t.getCode());
+                hidden.remove(t.getCode());
+                undecided.remove(t.getCode());
+                wrongValues.remove(t.getCode());
+                if (values.containsKey(t.getCode())) {
+                    log.debug("Form '{}': '{}' is not the writer of its value for this record ('{}' is), its value"
+                            + " is ignored", form.getCode(), t.getCode(), writer.getCode());
+                    values.remove(t.getCode());
+                }
+            }
+        }
         for (String code : hidden) {
             log.debug("Form '{}': element '{}' is hidden for this record, saved empty", form.getCode(), code);
             values.put(code, null);
             setProperty(entity, resolveBindingPath(form, code), null);
             wrongValues.remove(code);
+        }
+        // the writer's value again (a further piece's value was put on the
+        // record before the decision), else the value as it was
+        for (List<DataFormElement> g : twinGroups) {
+            DataFormElement first = g.get(0);
+            String writer = g.stream().map(DataFormElement::getCode).filter(writers::containsKey).findFirst().orElse(null);
+            if (writer == null || first.getType() == DataFormElementType.GRID) continue;
+            if (values.containsKey(writer)) {
+                Map<String, Object> one = new java.util.LinkedHashMap<>();
+                one.put(writer, values.get(writer));
+                applyValues(entity, form, one, wrongValues);
+            } else {
+                setProperty(entity, resolveBindingPath(form, first.getCode()), sharedBefore.get(first.getCode()));
+            }
         }
 
         // Every rule of an element that applies, on the final record (VR3)
@@ -312,7 +366,7 @@ public class DataFormPersistenceService {
                 problems.report(code, wrongValues.get(code));
             } else if (undecided.contains(code)) {
                 problems.report(code, NOT_CHECKED);
-            } else if (writable(element, locked) && appliesTo(element, hidden)
+            } else if (writable(element, locked) && appliesTo(element, hidden) && !ignored.contains(code)
                     && element.getValidityRule() != null && element.getValidityRule().getExpressionRef() != null) {
                 ValidityOutcome outcome = runRule(form, element, "validity",
                         () -> expressionResolver.resolveValidity(element.getValidityRule().getExpressionRef(),
@@ -340,7 +394,8 @@ public class DataFormPersistenceService {
             for (PendingChild child : children) {
                 row++;
                 String ref = requireParentReference(new ParentLink(formCode, child.getSourceElementCode(), null));
-                if (hiddenGrids.contains(child.getSourceElementCode())) {
+                if (hiddenGrids.contains(child.getSourceElementCode()) || ignored.contains(child.getSourceElementCode())) {
+                    // (or a table / inline form that is not the writer of its link, phase D2a)
                     // a hidden table drops its new rows; a hidden FormRef keeps its children untouched (3-10)
                     checkedChildren.add(CheckedRecord.DROPPED);
                     continue;
@@ -363,8 +418,13 @@ public class DataFormPersistenceService {
                         child.getPendingChildren(), ref, entity, rowProblems));
             }
         }
-        checkFormRefLimits(form, entityId, entity, values, children, hiddenGrids, problems);
-        return new CheckedRecord(java.util.Set.copyOf(hidden), checkedChildren, false);
+        java.util.Set<String> unchecked = new java.util.LinkedHashSet<>(hiddenGrids);
+        unchecked.addAll(ignored);
+        checkFormRefLimits(form, entityId, entity, values, children, unchecked, problems);
+        // the pieces that are not the writer are not mandatory either (their value is the writer's)
+        java.util.Set<String> notApplying = new java.util.LinkedHashSet<>(hidden);
+        notApplying.addAll(ignored);
+        return new CheckedRecord(java.util.Set.copyOf(notApplying), checkedChildren, false);
     }
 
     /**
