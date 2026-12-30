@@ -4,7 +4,8 @@ import sciens.cyrodracs.renderer.IPiece;
 
 /**
  * A piece that only a form draws (renderables.md RN15.3): an {@link Input}
- * or a {@link Table}. Since phase 3-6 it is an {@link IPiece}, so a form's
+ * or a {@link Table}, and since phase 3-7 an {@link Action} (a button; it
+ * follows the same place rules but is no field: not in the derived index). Since phase 3-6 it is an {@link IPiece}, so a form's
  * containers hold it too: the content of a Group and a Box inside a form's
  * content slot (RN10, "a hidden container hides and saves empty everything
  * inside it"; formDesigner.md DS4.3). Where a form does not draw it (a

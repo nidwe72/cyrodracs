@@ -549,4 +549,74 @@ class FormLoadingTest {
         flatContactForm();
         assertEquals(List.of(), FormChecks.check(builder.build().config().getDataForms().get("contactForm")));
     }
+
+    /**
+     * Phase 3-7 (renderables.md RN10, RN15.16 "3-7 built"; P97 A, P141 A):
+     * the actions slot is filled from the flags (Save on, Delete off by
+     * default; nothing stored), a stored Action stands where fields may
+     * stand and is kept beside the derived index, not in it; the checker
+     * reports an Action where the form view draws none, an Action coded like
+     * an Input, and a code of the form's own actions.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void actionsFromTheFlagsAndStoredActions() {
+        flatContactForm();
+        convertToTree();
+        DataForm before = builder.build().config().getDataForms().get("contactForm");
+        assertEquals(true, before.getSave(), "Save is on by default");
+        assertEquals(false, before.getDelete(), "Delete is off by default");
+        Map<String, Object> slot = (Map<String, Object>) before.getTree().get("actions");
+        assertEquals("FormActions", slot.get("kind"));
+        assertEquals("contactForm_actions", slot.get("code"));
+        assertEquals(List.of(Map.of("kind", "Action", "code", "contactForm_save", "type", "SAVE", "style", "PRIMARY")),
+                slot.get("children"));
+
+        // the flags: Save off, Delete on
+        row(300, 2L, "DataFormSave", "false");
+        row(301, 2L, "DataFormDelete", "true");
+        // a stored Action in a Box in the content slot, one in an Alert, one coded like an Input, one like the Delete
+        row(310, 900L, "Box", "buttons", null, 20);
+        row(311, 310L, "Action", "saveAgain", null, 1);
+        row(312, 311L, "ActionType", "saveAgain_type", "SAVE", null);
+        row(313, 311L, "ActionLabel", "Save and stay");
+        row(320, 900L, "Alert", "warn", null, 21);
+        row(321, 320L, "AlertContent", "warn_content");
+        row(322, 321L, "Action", "strayAction", null, 1);
+        row(323, 322L, "ActionType", "strayAction_type", "DELETE", null);
+        row(330, 900L, "Action", "kind", null, 22);
+        row(331, 330L, "ActionType", "kind_type", "SAVE", null);
+        row(340, 900L, "Action", "contactForm_delete", null, 23);
+        row(341, 340L, "ActionType", "x_type", "DELETE", null);
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactForm");
+        assertEquals(false, form.getSave());
+        assertEquals(301L, form.getDeleteNodeId());
+        assertEquals(List.of("contactForm_delete"), sciens.cyrodracs.form.FrameworkActions.of(form).stream()
+                .map(sciens.cyrodracs.form.Action::getCode).toList());
+        assertEquals(List.of("saveAgain", "kind", "contactForm_delete"), List.copyOf(form.getStoredActions().keySet()));
+        sciens.cyrodracs.form.Action saveAgain = form.getStoredActions().get("saveAgain");
+        assertEquals(sciens.cyrodracs.form.ActionType.SAVE, saveAgain.getType());
+        assertEquals("Save and stay", saveAgain.getLabel());
+        assertEquals(sciens.cyrodracs.form.ActionStyle.PRIMARY, saveAgain.styleOrDefault());
+        assertEquals(312L, saveAgain.getTypeNodeId());
+        assertFalse(form.getElements().containsKey("saveAgain"), "an Action is no field");
+        assertEquals("kind", form.getElements().get("kind").getCode(), "the Input keeps its code");
+        assertTrue(form.getPieces().get("buttons").holdsFields(), "a Box with an Action is drawn by the form view");
+        assertFalse(form.getPieces().containsKey("saveAgain"), "the evaluation does not answer an Action");
+
+        Map<String, List<Long>> byCode = FormChecks.check(form).stream().collect(Collectors.groupingBy(
+                ConfigIssue::code, LinkedHashMap::new, Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
+        assertEquals(Map.of("DUPLICATE_CODE", List.of(330L, 340L), "FIELD_OUTSIDE_CONTENT", List.of(322L)), byCode);
+
+        Map<String, Object> tree = form.getTree();
+        assertEquals(false, tree.get("save"));
+        assertEquals(true, tree.get("delete"));
+        Map<String, Object> filled = (Map<String, Object>) tree.get("actions");
+        assertEquals(List.of(Map.of("kind", "Action", "code", "contactForm_delete", "type", "DELETE",
+                "style", "DESTRUCTIVE")), filled.get("children"));
+        String json = tree.toString();
+        assertTrue(json.contains("label=Save and stay"), json);
+    }
 }

@@ -29,7 +29,7 @@ import java.util.function.Function;
  *   <li>{@code DUPLICATE_CODE} (P92 A): unique in the whole form are Inputs,
  *       Tables, pieces with a rule and (phase 3-6, RN15.4) the pieces the
  *       evaluation answers for by their code: every piece the form view draws
- *       one by one (FormRefs and Actions come later); two
+ *       one by one, and (phase 3-7) the stored Actions (FormRefs come later); two
  *       Inputs or Tables with one code are already the build's
  *       {@code DUPLICATE_CODE} (as before 3-1), so this rule names a pair only
  *       when a piece with a rule is one of them. Columns are unique in their
@@ -49,6 +49,9 @@ import java.util.function.Function;
  *       Table where the form view does not draw fields (the title slot, an
  *       Alert, a Group's title, an Each); the form view draws fields in the
  *       content slot and in the Groups and Boxes there.</li>
+ *   <li>{@code DUPLICATE_CODE} for the framework's actions (phase 3-7): a
+ *       drawn node coded {@code <form>_save} or {@code <form>_delete} while
+ *       that flag is on ({@link FrameworkActions}).</li>
  *   <li>{@code GRID_ON_INPUT} (RN15.2, phase 3-2): an Input whose editor is
  *       {@code GRID} in a tree form; a table is a {@link Table} since V0073,
  *       so such an Input would be drawn as a table without the Table's
@@ -67,6 +70,7 @@ public final class FormChecks {
         notDrawnYet(form, issues);
         gridOnInput(form, issues);
         fieldsNotDrawn(form, issues);
+        frameworkActionCodes(form, issues);
         return issues;
     }
 
@@ -104,8 +108,8 @@ public final class FormChecks {
             if (!(node instanceof IFormPiece field) || drawn.contains(node)) continue;
             issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", RendererChecks.idOfNode(node), "Form '"
                     + form.getCode() + "', " + kindOf(node) + " '" + field.getCode() + "': a form draws input"
-                    + " fields and tables only in its content slot, in a Group's content and in a Box there;"
-                    + " this one is never shown"));
+                    + " fields, tables and actions only in its content slot, in a Group's content and in a Box"
+                    + " there; this one is never shown"));
         }
     }
 
@@ -166,11 +170,32 @@ public final class FormChecks {
         Object other = formWide.putIfAbsent(code, node);
         if (other == null) return;
         // two Inputs or Tables: the build's DUPLICATE_CODE already (FormLoader.derive)
-        if (other instanceof IFormPiece && node instanceof IFormPiece) return;
+        if (isField(other) && isField(node)) return;
         if (other == node) return;
         issues.add(ConfigIssue.warning("DUPLICATE_CODE", RendererChecks.idOfNode(node), where + ", "
                 + kindOf(node) + " '" + code + "': the code is taken in the form (" + kindOf(other)
                 + "); Inputs, Tables and pieces with a rule need a code unique in the whole form (P92)"));
+    }
+
+    private static boolean isField(Object node) {
+        return node instanceof Input || node instanceof Table;
+    }
+
+    /**
+     * The framework's actions (phase 3-7) keep their codes {@code <form>_save}
+     * and {@code <form>_delete}: a drawn node with such a code while the flag
+     * is on is a {@code DUPLICATE_CODE} (the form view keys buttons by code).
+     */
+    private static void frameworkActionCodes(DataForm form, List<ConfigIssue> issues) {
+        Set<String> reserved = new HashSet<>();
+        for (Action a : FrameworkActions.of(form)) reserved.add(a.getCode());
+        for (Object node : drawnNodes(form)) {
+            String code = codeOf(node);
+            if (!reserved.contains(code)) continue;
+            issues.add(ConfigIssue.warning("DUPLICATE_CODE", RendererChecks.idOfNode(node), "Form '" + form.getCode()
+                    + "', " + kindOf(node) + " '" + code + "': the code belongs to the form's own "
+                    + code.substring(code.lastIndexOf('_') + 1) + " action (its flag is on); choose another code"));
+        }
     }
 
     private static void columns(String where, Table table, List<ConfigIssue> issues) {
@@ -243,6 +268,7 @@ public final class FormChecks {
 
     private static String codeOf(Object node) {
         if (node instanceof AbstractPiece p) return p.getCode();
+        if (node instanceof IFormPiece p) return p.getCode();
         try {
             return String.valueOf(node.getClass().getMethod("getCode").invoke(node));
         } catch (ReflectiveOperationException e) {

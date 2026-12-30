@@ -62,7 +62,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -1943,7 +1943,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -2606,7 +2606,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -2829,7 +2829,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -2867,7 +2867,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -2978,7 +2978,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3016,7 +3016,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3509,6 +3509,26 @@
           "required": false,
           "valueSet": null,
           "enumValues": null
+        },
+        {
+          "name": "save",
+          "typeCode": "DataFormSave",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "true",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "delete",
+          "typeCode": "DataFormDelete",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "false",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
         }
       ],
       "relations": [
@@ -3569,6 +3589,22 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.String"
+        },
+        {
+          "code": "DataFormSave",
+          "parent": "DataForm",
+          "fieldName": "save",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "DataFormDelete",
+          "parent": "DataForm",
+          "fieldName": "delete",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
         }
       ]
     },
@@ -3594,7 +3630,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table"],
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -3632,7 +3668,7 @@
           "name": "children",
           "multiple": true,
           "ordered": true,
-          "allowedKinds": ["DataFormElement", "Table", "Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
+          "allowedKinds": ["DataFormElement", "Table", "Action", "Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4330,6 +4366,82 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.Boolean"
+        }
+      ]
+    },
+    {
+      "code": "Action",
+      "class": "sciens.cyrodracs.form.Action",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "children",
+        "collection": true
+      },
+      "properties": [
+        {
+          "name": "type",
+          "typeCode": "ActionType",
+          "javaType": "sciens.cyrodracs.form.ActionType",
+          "multiValued": false,
+          "default": null,
+          "required": true,
+          "valueSet": null,
+          "enumValues": ["SAVE", "DELETE"]
+        },
+        {
+          "name": "label",
+          "typeCode": "ActionLabel",
+          "javaType": "java.lang.String",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "style",
+          "typeCode": "ActionStyle",
+          "javaType": "sciens.cyrodracs.form.ActionStyle",
+          "multiValued": false,
+          "default": null,
+          "required": false,
+          "valueSet": null,
+          "enumValues": ["NORMAL", "PRIMARY", "DESTRUCTIVE"]
+        }
+      ],
+      "relations": [],
+      "typeRows": [
+        {
+          "code": "Action",
+          "parent": null,
+          "fieldName": "children",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.Action"
+        },
+        {
+          "code": "ActionType",
+          "parent": "Action",
+          "fieldName": "type",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.form.ActionType"
+        },
+        {
+          "code": "ActionLabel",
+          "parent": "Action",
+          "fieldName": "label",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "ActionStyle",
+          "parent": "Action",
+          "fieldName": "style",
+          "collection": false,
+          "enum": true,
+          "javaType": "sciens.cyrodracs.form.ActionStyle"
         }
       ]
     }

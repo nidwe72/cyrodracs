@@ -86,6 +86,12 @@ public class AppConfigMutationService {
 
     /** The fields of a form: Inputs (code DataFormElement) and Tables. */
     static final Set<String> FIELD_TYPES = Set.of("DataFormElement", "Table");
+    /**
+     * The form pieces (phase 3-7): the fields and the Action. They follow the
+     * same place rules (inside the content slot, in FIELD_PLACES); only the
+     * fields have reload entries and editable defaults.
+     */
+    static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action");
     /** The parents an Input or a Table may stand under inside a form's content slot (phase 3-6). */
     static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box");
 
@@ -126,7 +132,7 @@ public class AppConfigMutationService {
         if (request.parentObjectId() != null) {
             AppConfigObjectEntity p = objectRepo.findById(request.parentObjectId()).orElse(null);
             typeCode = onTable(p, typeCode);
-            AppConfigObjectEntity slot = FIELD_TYPES.contains(typeCode) ? contentSlotFor(p) : null;
+            AppConfigObjectEntity slot = FORM_PIECE_TYPES.contains(typeCode) ? contentSlotFor(p) : null;
             if (slot != null) {
                 request = new AddNodeRequest(slot.getId(), typeCode, request.code(), request.enumValue());
             }
@@ -787,13 +793,13 @@ public class AppConfigMutationService {
         if (relation == null) {
             AppConfigObjectEntity owner = ownerOf(parent);
             String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
-            if (FIELD_TYPES.contains(typeCode)) {
+            if (FORM_PIECE_TYPES.contains(typeCode)) {
                 if (owner != null && "DataForm".equals(owner.getType().getCode())) {
                     AppConfigObjectEntity content = singleChild(owner, "FormContent");
                     throw structureRule(what + " '" + code + "' must stay inside the content slot '"
                             + (content == null ? owner.getCode() + "_content" : content.getCode()) + "' (anywhere in its subtree)");
                 }
-                throw structureRule("A" + ("Input".equals(what) ? "n " : " ") + what + " belongs in a form's content slot,"
+                throw structureRule("A" + ("Input".equals(what) || "Action".equals(what) ? "n " : " ") + what + " belongs in a form's content slot,"
                         + " not in " + (owner == null ? "'" + parent.getCode() + "'" : ownerWord(owner) + " '" + owner.getCode() + "'"));
             }
             throw structureRule("A " + typeCode + " cannot stand under " + (parent.getType() == null ? "a row without type"
@@ -801,8 +807,9 @@ public class AppConfigMutationService {
         }
         // an Input or a Table stands anywhere inside its form's content slot's
         // subtree (a Group, a tab, a step there from 3-6, 3-9, 3-11), never
-        // in another slot of the form (its title, message, actions)
-        if (FIELD_TYPES.contains(typeCode)) {
+        // in another slot of the form (its title, message, actions); an
+        // Action follows the same rule (phase 3-7)
+        if (FORM_PIECE_TYPES.contains(typeCode)) {
             AppConfigObjectEntity owner = ownerOf(parent);
             boolean inContent = false;
             for (AppConfigObjectEntity r = parent; r != null && r != owner; r = r.getParentObject()) {
@@ -815,12 +822,12 @@ public class AppConfigMutationService {
             if (inContent && !FIELD_PLACES.contains(parentType)) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' cannot stand under the " + parentType + " '"
-                        + parent.getCode() + "': a form draws input fields and tables in its content slot, in a"
-                        + " Group's content and in a Box");
+                        + parent.getCode() + "': a form draws input fields, tables and actions in its content slot,"
+                        + " in a Group's content and in a Box");
             }
             if (!inContent && (owner == null || !"DataForm".equals(owner.getType().getCode()))) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
-                throw structureRule("A" + ("Input".equals(what) ? "n " : " ") + what + " belongs in a form's content slot,"
+                throw structureRule("A" + ("Input".equals(what) || "Action".equals(what) ? "n " : " ") + what + " belongs in a form's content slot,"
                         + " not in " + (owner == null ? "'" + parent.getCode() + "'" : ownerWord(owner) + " '" + owner.getCode() + "'"));
             }
             if (!inContent) {

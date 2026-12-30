@@ -876,10 +876,11 @@ public final class RendererChecks {
         List<ConfigIssue> issues = new ArrayList<>();
         for (Object node : nodesBelow(renderer)) {
             if (!(node instanceof sciens.cyrodracs.form.IFormPiece field)) continue;
-            String kind = node instanceof sciens.cyrodracs.form.Table ? "Table" : "Input";
+            String kind = node instanceof sciens.cyrodracs.form.Table ? "Table"
+                    : node instanceof sciens.cyrodracs.form.Action ? "Action" : "Input";
             issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", nodeId(node), "Renderer '" + renderer.getCode()
-                    + "', " + kind + " '" + field.getCode() + "': an input field or a table belongs in a form's"
-                    + " content slot; a renderer never draws it"));
+                    + "', " + kind + " '" + field.getCode() + "': an input field, a table or an action belongs in"
+                    + " a form's content slot; a renderer never draws it"));
         }
         return issues;
     }

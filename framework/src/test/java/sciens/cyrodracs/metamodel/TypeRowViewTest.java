@@ -49,7 +49,8 @@ class TypeRowViewTest {
      * after its moves, the 8 new ones of V0072 included (equal there); the
      * rows it moves are the old rows before. Later rows come one script per
      * change: V0075 adds the Input's label (formDesigner.md DS4.5, FD31 B;
-     * phase D1a). The scripts are the copies the databases get; a kind
+     * phase D1a), V0076 the containers' reload entries (3-6), V0077 the
+     * Action leaf and the form flags Save and Delete (3-7). The scripts are the copies the databases get; a kind
      * changed without a new script fails here.
      */
     @Test
@@ -84,6 +85,16 @@ class TypeRowViewTest {
                 "BoxReloadOnChangeOf|Box|reloadOnChangeOf|1|0|java.lang.String"), v0076, "phase 3-6");
         for (String line : v0076) {
             assertNull(written.put(code(line), line), "V0076 writes an older row again: " + line);
+        }
+        List<String> v0077 = scriptRows(V0077);
+        assertEquals(List.of("Action|-|children|1|0|sciens.cyrodracs.form.Action",
+                "ActionType|Action|type|0|1|sciens.cyrodracs.form.ActionType",
+                "ActionLabel|Action|label|0|0|java.lang.String",
+                "ActionStyle|Action|style|0|1|sciens.cyrodracs.form.ActionStyle",
+                "DataFormSave|DataForm|save|0|0|java.lang.Boolean",
+                "DataFormDelete|DataForm|delete|0|0|java.lang.Boolean"), v0077, "phase 3-7");
+        for (String line : v0077) {
+            assertNull(written.put(code(line), line), "V0077 writes an older row again: " + line);
         }
         assertEquals(expected, written);
     }
@@ -152,6 +163,7 @@ class TypeRowViewTest {
     static final Path V0072 = Path.of("src/main/resources/db/migrations/V0072__renderer_and_form_type_rows.py");
     static final Path V0073 = Path.of("src/main/resources/db/migrations/V0073__forms_to_trees.py");
     static final Path V0076 = Path.of("src/main/resources/db/migrations/V0076__display_elements_to_pieces.py");
+    static final Path V0077 = Path.of("src/main/resources/db/migrations/V0077__action_and_form_flags.py");
 
     private static List<String> scriptRows(Path script) throws Exception {
         String text = Files.readString(script);

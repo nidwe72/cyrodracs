@@ -188,16 +188,19 @@ public final class FormLoader {
      * taken twice is reported as the old builder did ({@code DUPLICATE_CODE};
      * the later one wins). Also fills {@link DataForm#getPieces()}, the pieces
      * the evaluation answers for ({@link FormPiece}), and the reload entries
-     * computed from paths (RN3.4, {@link #autoReloads}).
+     * computed from paths (RN3.4, {@link #autoReloads}) and (phase 3-7)
+     * {@link DataForm#getStoredActions()}, the stored Actions.
      */
     static Map<String, DataFormElement> derive(DataForm form, Map<Long, Long> gridTypeRows, List<ConfigIssue> issues) {
         Map<String, DataFormElement> elements = new LinkedHashMap<>();
         Map<String, IPiece> pieces = new LinkedHashMap<>();
+        Map<String, Action> actions = new LinkedHashMap<>();
         Set<String> containers = new HashSet<>();
         FormContent content = form.getContent();
         if (content != null) {
-            walk(form, content.getChildren(), List.of(), gridTypeRows, elements, pieces, containers, issues);
+            walk(form, content.getChildren(), List.of(), gridTypeRows, elements, pieces, actions, containers, issues);
         }
+        form.setStoredActions(actions);
         autoReloads(form, elements, pieces, containers);
         return elements;
     }
@@ -205,10 +208,14 @@ public final class FormLoader {
     /** The children of a place the form view draws pieces in, with the rules of the containers around it. */
     private static void walk(DataForm form, List<?> children, List<VisibilityRule> rules, Map<Long, Long> gridTypeRows,
                              Map<String, DataFormElement> elements, Map<String, IPiece> pieces,
-                             Set<String> containers, List<ConfigIssue> issues) {
+                             Map<String, Action> actions, Set<String> containers, List<ConfigIssue> issues) {
         for (Object child : children) {
             DataFormElement element;
-            if (child instanceof Input input) {
+            if (child instanceof Action action) {
+                // a stored Action (phase 3-7): drawn by the form view as a button, not answered by the evaluation
+                if (action.getCode() != null) actions.putIfAbsent(action.getCode(), action);
+                continue;
+            } else if (child instanceof Input input) {
                 element = fromInput(input);
             } else if (child instanceof Table table) {
                 element = fromTable(table, gridTypeRows.get(table.getId()));
@@ -222,7 +229,7 @@ public final class FormLoader {
                         innerRules = new ArrayList<>(rules);
                         innerRules.add(a.getVisibilityRule());
                     }
-                    walk(form, inner, innerRules, gridTypeRows, elements, pieces, containers, issues);
+                    walk(form, inner, innerRules, gridTypeRows, elements, pieces, actions, containers, issues);
                 }
                 continue;
             } else {
@@ -248,7 +255,11 @@ public final class FormLoader {
         return null;
     }
 
-    /** True when an Input or a Table stands somewhere below {@code piece}. */
+    /**
+     * True when a form piece ({@link IFormPiece}: an Input, a Table or, since
+     * phase 3-7, an Action) stands somewhere below {@code piece}: the form
+     * view draws such a container itself.
+     */
     public static boolean holdsField(Object piece) {
         return RendererChecks.nodesBelow(piece).stream().anyMatch(n -> n instanceof IFormPiece);
     }

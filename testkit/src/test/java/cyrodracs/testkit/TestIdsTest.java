@@ -25,6 +25,8 @@ class TestIdsTest {
     void formAndAdminIds() {
         assertEquals("form.contactForm", TestIds.form("contactForm"));
         assertEquals("form.contactForm.save", TestIds.formSave("contactForm"));
+        assertEquals("form.contactForm.delete", TestIds.formDelete("contactForm"));
+        assertEquals("form.tActions.action.tActionsSaveAgain", TestIds.formAction("tActions", "tActionsSaveAgain"));
         assertEquals("field.contactForm.name", TestIds.field("contactForm", "name"));
         assertEquals("field.contactForm.name.brokenBinding", TestIds.brokenBinding("contactForm", "name"));
         assertEquals("configIssues.item.0", TestIds.configIssue(0));

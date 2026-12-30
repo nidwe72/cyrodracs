@@ -50,6 +50,25 @@ public class DataForm implements Coded {
     @ConfigProperty
     private String label;
     private Long labelNodeId;
+    /**
+     * The flag Save (renderables.md RN10, P97 A; phase 3-7, V0077): the
+     * framework puts a Save action into the actions slot; on by default, so
+     * every form keeps its Save ({@link sciens.cyrodracs.form.FrameworkActions}).
+     * Server-internal: the clients read it from the tree.
+     */
+    @ConfigProperty(defaultValue = "true")
+    @GraphQLInternal
+    private Boolean save;
+    private Long saveNodeId;
+    /**
+     * The flag Delete (P97 A; phase 3-7, V0077): a Delete action in the
+     * actions slot, which asks first and uses the list's delete; off by
+     * default. Server-internal, as {@link #save}.
+     */
+    @ConfigProperty(defaultValue = "false")
+    @GraphQLInternal
+    private Boolean delete;
+    private Long deleteNodeId;
     /** The title slot (empty by default, P104 A); form trees only. */
     @ConfigChild
     @GraphQLInternal
@@ -62,7 +81,11 @@ public class DataForm implements Coded {
     @ConfigChild
     @GraphQLInternal
     private FormMessage message;
-    /** The actions slot, filled by the framework; form trees only. */
+    /**
+     * The actions slot, filled by the framework from the flags
+     * ({@link sciens.cyrodracs.form.FrameworkActions}, phase 3-7); never
+     * stored (P141 A); the tree carries the filled slot.
+     */
     @ConfigChild
     @GraphQLInternal
     private FormActions actions;
@@ -75,6 +98,13 @@ public class DataForm implements Coded {
     public void setMessage(FormMessage message) { this.message = message; }
     public FormActions getActions() { return actions; }
     public void setActions(FormActions actions) { this.actions = actions; }
+
+    public Boolean getSave() { return save; }
+    public void setSave(Boolean save) { this.save = save; }
+    public Long getSaveNodeId() { return saveNodeId; }
+    public Boolean getDelete() { return delete; }
+    public void setDelete(Boolean delete) { this.delete = delete; }
+    public Long getDeleteNodeId() { return deleteNodeId; }
 
     public String getLabel() { return label; }
     public void setLabel(String label) { this.label = label; }
@@ -95,6 +125,14 @@ public class DataForm implements Coded {
      */
     @GraphQLInternal
     private Map<String, sciens.cyrodracs.form.FormPiece> pieces = new LinkedHashMap<>();
+    /**
+     * The Actions stored in the form (phase 3-7): where the form view draws
+     * fields, by code, in tree order; filled by the form loader beside the
+     * derived index (an Action is neither an element nor an answered piece).
+     * Server-internal.
+     */
+    @GraphQLInternal
+    private Map<String, sciens.cyrodracs.form.Action> storedActions = new LinkedHashMap<>();
     /**
      * A flat form only: the generic loader's issues that the old builder did
      * not know ({@code FormLoader.FLAT_NOTES}); the checker lists them as
@@ -124,6 +162,8 @@ public class DataForm implements Coded {
     public Map<String, sciens.cyrodracs.form.FormPiece> getPieces() { return pieces; }
     public void setPieces(Map<String, sciens.cyrodracs.form.FormPiece> pieces) { this.pieces = pieces; }
     public void setElements(Map<String, DataFormElement> elements) { this.elements = elements; }
+    public Map<String, sciens.cyrodracs.form.Action> getStoredActions() { return storedActions; }
+    public void setStoredActions(Map<String, sciens.cyrodracs.form.Action> storedActions) { this.storedActions = storedActions; }
 
     /** The registry of the form kinds, read once (the form kinds are framework kinds). */
     private static final class Kinds {
@@ -138,11 +178,16 @@ public class DataForm implements Coded {
      * is named by its code ({@code dataFormRef}), never inlined. An Input
      * also carries what the checker computes on the derived index: {@code options} (the enum options, left out when empty) and
      * {@code bindingProblem} (a broken binding, left out when none). A flat
-     * form gives the content slot it is read with (no {@code id}).
+     * form gives the content slot it is read with (no {@code id}). Since
+     * phase 3-7 the tree also carries the flags {@code save} and
+     * {@code delete} and the actions slot the framework fills from them
+     * ({@code actions}: kind {@code FormActions}, its Actions without ids).
      */
     public Map<String, Object> getTree() {
         Map<String, Object> tree = ConfigTreeJson.of(Kinds.REGISTRY, this);
         if (tree.get("content") instanceof Map<?, ?> content) annotate(content);
+        // the actions slot as the framework fills it from the flags (phase 3-7, P97 A; never stored, P141 A)
+        tree.put("actions", sciens.cyrodracs.form.FrameworkActions.slotJson(this));
         return tree;
     }
 
