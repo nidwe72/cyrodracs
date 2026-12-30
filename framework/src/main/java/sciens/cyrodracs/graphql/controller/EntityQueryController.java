@@ -93,6 +93,12 @@ public class EntityQueryController {
                 (String) input.get("expressionRef"), (String) input.get("path"), (Boolean) input.get("not")));
     }
 
+    /** The codes a property naming a form, provider, renderer or expression may take (D2-19; phase D2a). */
+    @QueryMapping
+    public List<String> configChoices(@Argument String refersTo, @Argument Long ownerId) {
+        return sciens.cyrodracs.appconfig.ConfigChoices.of(store.getAppConfig(), refersTo, ownerId);
+    }
+
     private static Long id(Object o) {
         return o == null ? null : ((Number) o).longValue();
     }

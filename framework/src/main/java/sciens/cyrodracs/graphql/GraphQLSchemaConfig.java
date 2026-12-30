@@ -120,6 +120,9 @@ public class GraphQLSchemaConfig {
                 # formDesigner.md DS4.19, phase D2a (a6): the stored records a
                 # step (a move, an add, a container's new rule) would empty
                 recordsAStepWouldHurt(input: StepHurtInput!): StepHurt!
+                # formDesigner.md DS3.6, D2-19, phase D2a: the codes a property
+                # naming a form / provider / renderer / expression may take
+                configChoices(refersTo: String!, ownerId: Int): [String!]!
                 providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,

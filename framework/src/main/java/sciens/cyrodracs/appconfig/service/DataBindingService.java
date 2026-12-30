@@ -22,6 +22,7 @@ import java.time.LocalTime;
 import java.time.YearMonth;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -112,6 +113,7 @@ public class DataBindingService {
         Class<?> targetClass = walkPrefix(rootClass, prefix);
         String path = prefix == null || prefix.isBlank() ? "" : prefix.replaceAll("\\.+$", "") + ".";
         Set<String> boundPaths = form == null ? Set.of() : boundPaths(form);
+        Set<String> editedPaths = form == null ? Set.of() : editedPaths(form);
 
         EntityType<?> metamodel = entityManager.getMetamodel().entity(targetClass);
         List<BindingCompletion> completions = new ArrayList<>();
@@ -143,6 +145,7 @@ public class DataBindingService {
             }
             if (completion != null) {
                 completion.setBound(boundPaths.contains(path + attr.getName()));
+                completion.setEdited(editedPaths.contains(path + attr.getName()));
                 completion.setSuggestedLabel(FieldLabels.fromFieldName(attr.getName()));
                 completions.add(completion);
             }
@@ -184,11 +187,41 @@ public class DataBindingService {
         return editor.display() ? DataFormElementType.INPUT_STRING.name() : editor.name();
     }
 
-    /** The bindings of the form's Inputs (not its Tables). */
+    /**
+     * What the form shows already (the ✓ of the Fields tab): the bindings of
+     * its Inputs (not its Tables) and, since phase D2a (formDesigner.md DS3.6,
+     * item a5), the paths of its display pieces (a Field's, Badge's, Chip's,
+     * StatusDot's path, a Range's second path, an Image's source), each by its
+     * whole path ({@code nationality.name} marks {@code name} below the link
+     * {@code nationality}, not the link itself, as in D1a).
+     */
     private static Set<String> boundPaths(DataForm form) {
         Set<String> out = new HashSet<>();
         for (DataFormElement e : form.getElements().values()) {
             if (e.getType() != DataFormElementType.GRID && e.getDataBinding() != null) out.add(e.getDataBinding());
+        }
+        List<Object> nodes = new ArrayList<>();
+        if (form.getContent() != null) nodes.addAll(sciens.cyrodracs.renderer.RendererChecks.nodesBelow(form.getContent()));
+        if (form.getTitle() != null) nodes.addAll(sciens.cyrodracs.renderer.RendererChecks.nodesBelow(form.getTitle()));
+        for (Object node : nodes) {
+            List<String> paths = new ArrayList<>();
+            if (node instanceof sciens.cyrodracs.renderer.DisplayPiece d) paths.add(d.getPath());
+            if (node instanceof sciens.cyrodracs.renderer.FormattedPiece f) paths.add(f.getPath());
+            if (node instanceof sciens.cyrodracs.renderer.Range r) paths.add(r.getToPath());
+            if (node instanceof sciens.cyrodracs.renderer.Image i) paths.add(i.getSource());
+            for (String p : paths) if (p != null && !p.isBlank()) out.add(p);
+        }
+        return out;
+    }
+
+    /**
+     * The values an Input of the form writes (phase D2a, item a5): there a
+     * second piece on the value is read-only for users (DS4.20, X17).
+     */
+    private static Set<String> editedPaths(DataForm form) {
+        Set<String> out = new HashSet<>();
+        for (DataFormElement e : form.getElements().values()) {
+            if (e.getType() != DataFormElementType.GRID && e.getDataBinding() != null && e.canWrite()) out.add(e.getDataBinding());
         }
         return out;
     }
@@ -230,11 +263,36 @@ public class DataBindingService {
                 String code = plural(lowerFirst(source.getSimpleName()))
                         + (links.size() > 1 ? "By" + Character.toUpperCase(link.charAt(0)) + link.substring(1) : "");
                 out.add(new ReverseLinkProposal(code, name, source.getSimpleName(), link, List.copyOf(forms),
-                        forms.size() == 1 ? forms.get(0) : null, suggestedColumns(source, link),
-                        form != null && hasTable(config, form, name, link)));
+                        suggestedForm(config, forms), suggestedColumns(source, link),
+                        form != null && hasTable(config, form, name, link), forms.size() >= 2));
             }
         }
         return out;
+    }
+
+    /**
+     * The row form by the fixed rule (formDesigner.md DS4.1, FD45 A; phase
+     * D2a, item a7): the only form; else the one used most as row form by
+     * Tables and FormRefs over all forms; ties and no use: the first by code.
+     * Null without a form.
+     */
+    static String suggestedForm(AppConfig config, List<String> forms) {
+        if (forms.isEmpty()) return null;
+        if (forms.size() == 1) return forms.get(0);
+        Map<String, Integer> uses = new HashMap<>();
+        if (config != null) {
+            for (DataForm f : config.getDataForms().values()) {
+                for (DataFormElement e : f.getElements().values()) {
+                    String rowForm = e.embedsForm() ? e.embeddedForm().getForm()
+                            : e.getType() == DataFormElementType.GRID ? e.getDataFormRef() : null;
+                    if (rowForm != null && forms.contains(rowForm)) uses.merge(rowForm, 1, Integer::sum);
+                }
+            }
+        }
+        List<String> sorted = new ArrayList<>(forms);
+        sorted.sort(java.util.Comparator.<String>comparingInt(c -> -uses.getOrDefault(c, 0))
+                .thenComparing(java.util.Comparator.naturalOrder()));
+        return sorted.get(0);
     }
 
     /** True when a Table of {@code form} has the link {@code link} and rows of entity type {@code entityType}. */

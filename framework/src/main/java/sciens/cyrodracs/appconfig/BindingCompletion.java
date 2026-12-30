@@ -17,6 +17,7 @@ public class BindingCompletion {
     private String referencedEntityType;
     private boolean bound;
     private String suggestedLabel;
+    private boolean edited;
 
     public BindingCompletion() {}
 
@@ -46,6 +47,14 @@ public class BindingCompletion {
 
     public String getSuggestedLabel() { return suggestedLabel; }
     public void setSuggestedLabel(String suggestedLabel) { this.suggestedLabel = suggestedLabel; }
+
+    /**
+     * An Input of the asked form writes this value (phase D2a, formDesigner.md
+     * DS4.20, X17): a second piece on it is read-only for users. {@link #isBound()}
+     * is true for display pieces too.
+     */
+    public boolean isEdited() { return edited; }
+    public void setEdited(boolean edited) { this.edited = edited; }
 
     public String getReferencedEntityType() { return referencedEntityType; }
     public void setReferencedEntityType(String referencedEntityType) { this.referencedEntityType = referencedEntityType; }
