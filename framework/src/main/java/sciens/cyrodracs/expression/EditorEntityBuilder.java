@@ -72,6 +72,45 @@ public class EditorEntityBuilder {
         }
     }
 
+    /**
+     * The record as the form shows it (renderables.md RN10, RN3.4; phase
+     * 3-6): a transient copy of the stored record [entityId] whose
+     * attributes named in [formState] carry the form's values (an empty
+     * value: empty) and whose other attributes, collections included, keep
+     * the stored ones. Display pieces and path rules read it: they may read
+     * attributes the form does not edit. Without a stored record (a new
+     * one): {@link #buildFromFormState}. The copy is never persisted.
+     */
+    public <T> T buildOverStored(Class<T> entityClass, Long entityId, Map<String, String> formState) {
+        T fromForm = buildFromFormState(entityClass, entityId, formState);
+        if (entityId == null) return fromForm;
+        T stored = entityManager.find(entityClass, entityId);
+        if (stored == null) return fromForm;
+        EntityType<?> entityType = entityManager.getMetamodel().entity(entityClass);
+        for (Attribute<?, ?> attr : entityType.getAttributes()) {
+            String name = attr.getName();
+            if ("id".equals(name) || formState.containsKey(name)) continue;
+            Object value = getProperty(stored, name);
+            if (value != null) setProperty(fromForm, name, value);
+        }
+        return fromForm;
+    }
+
+    private static Object getProperty(Object entity, String name) {
+        String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        for (String getter : new String[] {"get" + suffix, "is" + suffix}) {
+            try {
+                Method m = entity.getClass().getMethod(getter);
+                if (m.getParameterCount() == 0) return m.invoke(entity);
+            } catch (NoSuchMethodException e) {
+                // next form
+            } catch (ReflectiveOperationException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     private void setProperty(Object entity, String name, Object value) {
         try {
             String setter = "set" + Character.toUpperCase(name.charAt(0)) + name.substring(1);

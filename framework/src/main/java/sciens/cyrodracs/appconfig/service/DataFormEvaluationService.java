@@ -115,6 +115,14 @@ public class DataFormEvaluationService {
             }
         }
 
+        // What path rules and display pieces read (phase 3-6): the stored
+        // record with the form's values over it, since they may read
+        // attributes the form does not edit (expression rules keep the editor)
+        Object shownRecord = editorEntity;
+        if (form.getEntity() != null && entityId != null && formState != null && !formState.isEmpty()) {
+            shownRecord = editorEntityBuilder.buildOverStored(resolveClass(form.getEntity()), entityId, formState);
+        }
+
         ExpressionContext ctx = new ExpressionContext();
         ctx.put("editor", editorEntity);
         ctx.put("formState", formState != null ? formState : Map.of());
@@ -134,7 +142,7 @@ public class DataFormEvaluationService {
                         el.getVisibilityRule().getExpressionRef(), visibilityContext(ctx, dataFormCode, el, entityId));
                 state.setVisible(visible != null && visible);
             } else if (el.getVisibilityRule() != null && el.getVisibilityRule().getPath() != null) {
-                state.setVisible(pathHolds(el.getVisibilityRule(), editorEntity));
+                state.setVisible(pathHolds(el.getVisibilityRule(), shownRecord));
             }
 
             // Editability decided per record (F1), as the check before a
@@ -205,9 +213,9 @@ public class DataFormEvaluationService {
                 Boolean visible = expressionResolver.resolveBoolean(rule.getExpressionRef(), ctx);
                 state.setVisible(visible != null && visible);
             } else if (rule != null && rule.getPath() != null && rule.getExpressionRef() == null) {
-                state.setVisible(pathHolds(rule, editorEntity));
+                state.setVisible(pathHolds(rule, shownRecord));
             }
-            if (state.isVisible() && editorEntity != null) state.setFilled(fill(form, piece, editorEntity));
+            if (state.isVisible() && shownRecord != null) state.setFilled(fill(form, piece, shownRecord));
             result.put(piece.code(), state);
         }
         return result;
