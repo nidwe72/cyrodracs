@@ -135,6 +135,11 @@ public class GridDataService {
             throw new IllegalArgumentException("Table '" + elementCode + "' of form '" + dataFormCode
                     + "' is read-only");
         }
+        // A table without its flag Delete offers no delete (phase 3-8, renderables.md RN15.16)
+        if (!surface.element().allowsDelete()) {
+            throw new IllegalArgumentException("Table '" + elementCode + "' of form '" + dataFormCode
+                    + "' does not allow deleting rows (its flag allowDelete is off)");
+        }
         Class<?> gridEntityClass = surface.entityClass();
         Object entity = entityManager.find(gridEntityClass, entityId);
         if (entity == null) {

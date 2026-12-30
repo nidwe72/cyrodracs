@@ -29,6 +29,17 @@ import java.util.List;
  * (P119 B). The form loader ({@link FormLoader}) turns a Table into the
  * derived {@code DataFormElement} of type {@code GRID}.
  *
+ * <p><b>Slots and flags</b> (renderables.md RN2.8, RN15.16 "3-8 built"; parley
+ * P18 A, P32 A; phase 3-8, V0078): {@code title}, {@code actions},
+ * {@code rowActions}, {@code empty} and {@code footer}, none stored by
+ * default. The framework's actions stay flags: {@code allowAdd} (Add in the
+ * actions slot), {@code allowEdit} (Edit at the row's start) and
+ * {@code allowDelete} (Delete at the row's end), all on by default and only
+ * for an editable table ({@link FrameworkActions#ofTable}); the slots
+ * {@code actions} and {@code rowActions} hold only extra Actions. A Table in a
+ * long form gets a collapsible frame from a Group around it (I3), not from a
+ * setting of its own.
+ *
  * <p>A production kind since V0073 (phase 3-2,
  * {@code MetamodelConfiguration.STEP_3_KINDS}), which turned every stored
  * GRID element into a Table.
@@ -52,6 +63,14 @@ public class Table implements IFormPiece {
     @ConfigProperty(typeCode = "GridAllowAdd", defaultValue = "true")
     private Boolean allowAdd;
     private Long allowAddNodeId;
+    /** Edit at the row's start (phase 3-8): on by default, for an editable table with a row form. */
+    @ConfigProperty(defaultValue = "true")
+    private Boolean allowEdit;
+    private Long allowEditNodeId;
+    /** Delete at the row's end (phase 3-8): on by default, for an editable table. */
+    @ConfigProperty(defaultValue = "true")
+    private Boolean allowDelete;
+    private Long allowDeleteNodeId;
     @ConfigProperty(typeCode = "ParentReference")
     private String parentReference;
     private Long parentReferenceNodeId;
@@ -61,6 +80,16 @@ public class Table implements IFormPiece {
     private List<TableColumn> tableColumns = new ArrayList<>();
     @ConfigChildren
     private List<ContextBinding> contextBindings = new ArrayList<>();
+    @ConfigChild(allowed = TableTitle.class)
+    private TableTitle title;
+    @ConfigChild(allowed = TableActions.class)
+    private TableActions actions;
+    @ConfigChild(allowed = TableRowActions.class)
+    private TableRowActions rowActions;
+    @ConfigChild(allowed = TableEmpty.class)
+    private TableEmpty empty;
+    @ConfigChild(allowed = TableFooter.class)
+    private TableFooter footer;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -88,6 +117,14 @@ public class Table implements IFormPiece {
     public void setAllowAdd(Boolean allowAdd) { this.allowAdd = allowAdd; }
     public Long getAllowAddNodeId() { return allowAddNodeId; }
 
+    public Boolean getAllowEdit() { return allowEdit; }
+    public void setAllowEdit(Boolean allowEdit) { this.allowEdit = allowEdit; }
+    public Long getAllowEditNodeId() { return allowEditNodeId; }
+
+    public Boolean getAllowDelete() { return allowDelete; }
+    public void setAllowDelete(Boolean allowDelete) { this.allowDelete = allowDelete; }
+    public Long getAllowDeleteNodeId() { return allowDeleteNodeId; }
+
     public String getParentReference() { return parentReference; }
     public void setParentReference(String parentReference) { this.parentReference = parentReference; }
     public Long getParentReferenceNodeId() { return parentReferenceNodeId; }
@@ -100,4 +137,33 @@ public class Table implements IFormPiece {
 
     public List<ContextBinding> getContextBindings() { return contextBindings; }
     public void setContextBindings(List<ContextBinding> contextBindings) { this.contextBindings = contextBindings; }
+
+    public TableTitle getTitle() { return title; }
+    public void setTitle(TableTitle title) { this.title = title; }
+
+    public TableActions getActions() { return actions; }
+    public void setActions(TableActions actions) { this.actions = actions; }
+
+    public TableRowActions getRowActions() { return rowActions; }
+    public void setRowActions(TableRowActions rowActions) { this.rowActions = rowActions; }
+
+    public TableEmpty getEmpty() { return empty; }
+    public void setEmpty(TableEmpty empty) { this.empty = empty; }
+
+    public TableFooter getFooter() { return footer; }
+    public void setFooter(TableFooter footer) { this.footer = footer; }
+
+    /** The stored slots that the form's evaluation renders (title, empty, footer), in this order; absent ones left out. */
+    public List<sciens.cyrodracs.renderer.Slot> renderedSlots() {
+        List<sciens.cyrodracs.renderer.Slot> out = new ArrayList<>();
+        if (title != null) out.add(title);
+        if (empty != null) out.add(empty);
+        if (footer != null) out.add(footer);
+        return out;
+    }
+
+    /** The code of the slot {@code suffix}: the stored one, else {@code <table>_<suffix>}. */
+    public String slotCode(sciens.cyrodracs.renderer.Slot slot, String suffix) {
+        return slot != null && slot.getCode() != null ? slot.getCode() : code + "_" + suffix;
+    }
 }

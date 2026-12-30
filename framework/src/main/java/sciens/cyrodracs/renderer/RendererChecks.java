@@ -366,6 +366,18 @@ public final class RendererChecks {
             issues.add(ConfigIssue.warning("EACH_UNKNOWN_RENDERER", each.getId(), where + ": the item renderer '"
                     + each.getRenderer() + "' does not exist"));
         }
+        // the columns of a table (phase 3-8): their renderers exist; columns without show as table are unused
+        for (sciens.cyrodracs.appconfig.TableColumn col : each.getColumns()) {
+            if (col.getEntityRendererRef() != null && !byCode.containsKey(col.getEntityRendererRef())) {
+                issues.add(ConfigIssue.warning("EACH_UNKNOWN_RENDERER", col.getId(), where + ", column '"
+                        + col.getCode() + "': the renderer '" + col.getEntityRendererRef() + "' does not exist"));
+            }
+        }
+        if (!each.getColumns().isEmpty() && each.showAsOrDefault() != EachShowAs.table) {
+            issues.add(ConfigIssue.warning("EACH_COLUMNS_UNUSED", each.getId(), where + ": it has "
+                    + each.getColumns().size() + " column(s), but shows its items as " + each.showAsOrDefault()
+                    + "; columns are drawn only with show as table"));
+        }
         Class<?> itemType = null;
         if (own != null && each.getPath() != null) {
             ReversePath reverse = ReversePath.parse(each.getPath());

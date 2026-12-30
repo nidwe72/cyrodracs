@@ -27,6 +27,10 @@ class TestIdsTest {
         assertEquals("form.contactForm.save", TestIds.formSave("contactForm"));
         assertEquals("form.contactForm.delete", TestIds.formDelete("contactForm"));
         assertEquals("form.tActions.action.tActionsSaveAgain", TestIds.formAction("tActions", "tActionsSaveAgain"));
+        assertEquals("grid.tTableSlots.tSlotsAddresses.action.tSlotsAddAnother",
+                TestIds.tableAction("tTableSlots.tSlotsAddresses", "tSlotsAddAnother"));
+        assertEquals("grid.tTableSlots.tSlotsAddresses.row.7.action.tSlotsOpen",
+                TestIds.tableRowAction("tTableSlots.tSlotsAddresses", 7, "tSlotsOpen"));
         assertEquals("field.contactForm.name", TestIds.field("contactForm", "name"));
         assertEquals("field.contactForm.name.brokenBinding", TestIds.brokenBinding("contactForm", "name"));
         assertEquals("configIssues.item.0", TestIds.configIssue(0));

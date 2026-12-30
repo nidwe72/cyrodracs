@@ -24,6 +24,17 @@ public final class TestIds {
     public static String gridButton(String gridScope, String button) {
         return "grid." + gridScope + "." + button;
     }
+    /**
+     * An Action stored in a form table's actions slot (phase 3-8, renderables.md
+     * RN15.16 "3-8 built"), by its code; the scope is {@code <form>.<table>}.
+     */
+    public static String tableAction(String gridScope, String action) {
+        return "grid." + gridScope + ".action." + action;
+    }
+    /** An Action stored in a form table's rowActions slot (phase 3-8), in the row {@code pk}. */
+    public static String tableRowAction(String gridScope, Object pk, String action) {
+        return "grid." + gridScope + ".row." + pk + ".action." + action;
+    }
     /** The clickable column label that cycles the sort order. */
     public static String sort(String gridScope, String column) {
         return "sort." + gridScope + "." + column;

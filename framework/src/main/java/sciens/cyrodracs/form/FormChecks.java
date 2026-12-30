@@ -52,6 +52,20 @@ import java.util.function.Function;
  *   <li>{@code DUPLICATE_CODE} for the framework's actions (phase 3-7): a
  *       drawn node coded {@code <form>_save} or {@code <form>_delete} while
  *       that flag is on ({@link FrameworkActions}).</li>
+ *   <li>A Table's slots (phase 3-8, RN15.16 "3-8 built"): an Action in its
+ *       {@code actions} or {@code rowActions} slot is drawn (no
+ *       {@code FIELD_OUTSIDE_CONTENT}); an Input or Table in any of its slots
+ *       is not ({@code FIELD_OUTSIDE_CONTENT}); another piece in
+ *       {@code actions} or {@code rowActions} is {@code NOT_DRAWN_YET} (those
+ *       slots draw Actions only); {@code ACTION_NOT_HERE} for an Action whose
+ *       type the place does not run (the actions slot runs {@code ADD}, the
+ *       row actions {@code EDIT} and {@code DELETE}, the form's content
+ *       {@code SAVE} and {@code DELETE}); the stored Actions of the slots and
+ *       the codes of the stored slots {@code title}, {@code empty} and
+ *       {@code footer} (answered by the evaluation) are unique in the form
+ *       ({@code DUPLICATE_CODE}), and so are the framework's table action
+ *       codes ({@code <table>_add}, {@code _edit}, {@code _delete}) while
+ *       their flags give them.</li>
  *   <li>{@code GRID_ON_INPUT} (RN15.2, phase 3-2): an Input whose editor is
  *       {@code GRID} in a tree form; a table is a {@link Table} since V0073,
  *       so such an Input would be drawn as a table without the Table's
@@ -71,6 +85,7 @@ public final class FormChecks {
         gridOnInput(form, issues);
         fieldsNotDrawn(form, issues);
         frameworkActionCodes(form, issues);
+        tableSlots(form, issues);
         return issues;
     }
 
@@ -101,6 +116,7 @@ public final class FormChecks {
     private static void fieldsNotDrawn(DataForm form, List<ConfigIssue> issues) {
         Set<Object> drawn = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         drawn.addAll(drawnNodes(form));
+        for (Table table : tables(form)) drawn.addAll(slotActions(table));
         List<Object> all = new ArrayList<>();
         if (form.getContent() != null) all.addAll(RendererChecks.nodesBelow(form.getContent()));
         if (form.getTitle() != null) all.addAll(RendererChecks.nodesBelow(form.getTitle()));
@@ -109,7 +125,7 @@ public final class FormChecks {
             issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", RendererChecks.idOfNode(node), "Form '"
                     + form.getCode() + "', " + kindOf(node) + " '" + field.getCode() + "': a form draws input"
                     + " fields, tables and actions only in its content slot, in a Group's content and in a Box"
-                    + " there; this one is never shown"));
+                    + " there (and actions in a table's actions and rowActions); this one is never shown"));
         }
     }
 
@@ -151,7 +167,13 @@ public final class FormChecks {
                 formWide(where, p, p.getCode(), formWide, issues);
                 seen.add(p);
             }
-            if (child instanceof Table table) columns(where, table, issues);
+            if (child instanceof Table table) {
+                columns(where, table, issues);
+                for (sciens.cyrodracs.renderer.Slot slot : table.renderedSlots()) {
+                    formWide(where, slot, table.slotCode(slot, slot.suffix()), formWide, issues);
+                }
+                for (Action a : slotActions(table)) formWide(where, a, a.getCode(), formWide, issues);
+            }
         }
         for (Object child : drawnNodes(form)) {
             if (child instanceof IFormPiece) continue;
@@ -189,13 +211,81 @@ public final class FormChecks {
     private static void frameworkActionCodes(DataForm form, List<ConfigIssue> issues) {
         Set<String> reserved = new HashSet<>();
         for (Action a : FrameworkActions.of(form)) reserved.add(a.getCode());
-        for (Object node : drawnNodes(form)) {
+        List<Object> nodes = new ArrayList<>(drawnNodes(form));
+        for (Table table : tables(form)) {
+            for (Action a : FrameworkActions.ofTable(table, true)) reserved.add(a.getCode());
+            for (Action a : FrameworkActions.ofTable(table, false)) reserved.add(a.getCode());
+            nodes.addAll(slotActions(table));
+        }
+        for (Object node : nodes) {
             String code = codeOf(node);
             if (!reserved.contains(code)) continue;
             issues.add(ConfigIssue.warning("DUPLICATE_CODE", RendererChecks.idOfNode(node), "Form '" + form.getCode()
                     + "', " + kindOf(node) + " '" + code + "': the code belongs to the form's own "
-                    + code.substring(code.lastIndexOf('_') + 1) + " action (its flag is on); choose another code"));
+                    + code.substring(code.lastIndexOf('_') + 1) + " action of the form or a table (its flag is on);"
+                    + " choose another code"));
         }
+    }
+
+    /** The Tables the form view draws (content slot, Groups and Boxes there), in tree order. */
+    static List<Table> tables(DataForm form) {
+        List<Table> out = new ArrayList<>();
+        for (Object node : drawnNodes(form)) if (node instanceof Table t) out.add(t);
+        return out;
+    }
+
+    /** The stored Actions of a Table's slots {@code actions} and {@code rowActions} (phase 3-8). */
+    static List<Action> slotActions(Table table) {
+        List<Action> out = new ArrayList<>();
+        for (sciens.cyrodracs.renderer.Slot slot : java.util.Arrays.asList(table.getActions(), table.getRowActions())) {
+            if (slot == null) continue;
+            for (Object child : slot.getChildren()) if (child instanceof Action a) out.add(a);
+        }
+        return out;
+    }
+
+    /**
+     * A Table's slots (phase 3-8): what its {@code actions} and
+     * {@code rowActions} slots hold (Actions only, of the types the place
+     * runs) and the Actions of the content (Save and Delete).
+     */
+    private static void tableSlots(DataForm form, List<ConfigIssue> issues) {
+        String where = "Form '" + form.getCode() + "'";
+        for (Table table : tables(form)) {
+            actionSlot(where, table, table.getActions(), "actions", java.util.EnumSet.of(ActionType.ADD), issues);
+            actionSlot(where, table, table.getRowActions(), "rowActions",
+                    java.util.EnumSet.of(ActionType.EDIT, ActionType.DELETE), issues);
+        }
+        for (Object node : drawnNodes(form)) {
+            if (node instanceof Action a && a.getType() != null
+                    && a.getType() != ActionType.SAVE && a.getType() != ActionType.DELETE) {
+                issues.add(actionNotHere(where, a, "the form's content runs SAVE and DELETE"));
+            }
+        }
+    }
+
+    private static void actionSlot(String where, Table table, sciens.cyrodracs.renderer.Slot slot, String name,
+                                   Set<ActionType> runs, List<ConfigIssue> issues) {
+        if (slot == null) return;
+        for (Object child : slot.getChildren()) {
+            if (child instanceof Action a) {
+                if (a.getType() != null && !runs.contains(a.getType())) {
+                    issues.add(actionNotHere(where, a, "the " + name + " of table '" + table.getCode() + "' run "
+                            + String.join(" and ", runs.stream().map(Enum::name).toList())));
+                }
+            } else if (!(child instanceof IFormPiece)) {
+                String kind = kindOf(child);
+                issues.add(ConfigIssue.warning("NOT_DRAWN_YET", RendererChecks.idOfNode(child), where + ", table '"
+                        + table.getCode() + "', " + kind + " '" + codeOf(child) + "': the slot " + name
+                        + " draws Actions only; the " + kind + " is stored and checked, but left out"));
+            }
+        }
+    }
+
+    private static ConfigIssue actionNotHere(String where, Action a, String reason) {
+        return ConfigIssue.warning("ACTION_NOT_HERE", a.getTypeNodeId() != null ? a.getTypeNodeId() : a.getId(),
+                where + ", Action '" + a.getCode() + "' of type " + a.getType() + ": " + reason
+                + "; it is not drawn here");
     }
 
     private static void columns(String where, Table table, List<ConfigIssue> issues) {

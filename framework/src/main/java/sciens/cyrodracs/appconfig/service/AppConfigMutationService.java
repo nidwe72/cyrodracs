@@ -94,6 +94,8 @@ public class AppConfigMutationService {
     static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action");
     /** The parents an Input or a Table may stand under inside a form's content slot (phase 3-6). */
     static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box");
+    /** The places of a Table that hold Actions only (phase 3-8): its slots actions and rowActions. */
+    static final Set<String> ACTION_PLACES = Set.of("TableActions", "TableRowActions");
 
     /** The slot kinds of a form, coded {@code <form>_<suffix>} (RN15.4). */
     static final Map<String, String> FORM_SLOTS = Map.of(
@@ -819,11 +821,13 @@ public class AppConfigMutationService {
             // Groups and Boxes inside it (phase 3-6), nowhere else (an Alert,
             // a Group's title, an Each)
             String parentType = parent.getType() == null ? null : parent.getType().getCode();
-            if (inContent && !FIELD_PLACES.contains(parentType)) {
+            // an Action also stands in a Table's actions or rowActions slot (phase 3-8)
+            boolean actionPlace = "Action".equals(typeCode) && ACTION_PLACES.contains(parentType);
+            if (inContent && !FIELD_PLACES.contains(parentType) && !actionPlace) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' cannot stand under the " + parentType + " '"
                         + parent.getCode() + "': a form draws input fields, tables and actions in its content slot,"
-                        + " in a Group's content and in a Box");
+                        + " in a Group's content and in a Box (and actions in a table's actions and rowActions)");
             }
             if (!inContent && (owner == null || !"DataForm".equals(owner.getType().getCode()))) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;

@@ -50,7 +50,8 @@ class TypeRowViewTest {
      * rows it moves are the old rows before. Later rows come one script per
      * change: V0075 adds the Input's label (formDesigner.md DS4.5, FD31 B;
      * phase D1a), V0076 the containers' reload entries (3-6), V0077 the
-     * Action leaf and the form flags Save and Delete (3-7). The scripts are the copies the databases get; a kind
+     * Action leaf and the form flags Save and Delete (3-7), V0078 the Table's
+     * slots and flags and the columns of an Each shown as a table (3-8). The scripts are the copies the databases get; a kind
      * changed without a new script fails here.
      */
     @Test
@@ -95,6 +96,23 @@ class TypeRowViewTest {
                 "DataFormDelete|DataForm|delete|0|0|java.lang.Boolean"), v0077, "phase 3-7");
         for (String line : v0077) {
             assertNull(written.put(code(line), line), "V0077 writes an older row again: " + line);
+        }
+        List<String> v0078 = scriptRows(V0078);
+        assertEquals(List.of("TableTitle|-|title|0|0|sciens.cyrodracs.form.TableTitle",
+                "TableActions|-|actions|0|0|sciens.cyrodracs.form.TableActions",
+                "TableRowActions|-|rowActions|0|0|sciens.cyrodracs.form.TableRowActions",
+                "TableEmpty|-|empty|0|0|sciens.cyrodracs.form.TableEmpty",
+                "TableFooter|-|footer|0|0|sciens.cyrodracs.form.TableFooter",
+                "TableAllowEdit|Table|allowEdit|0|0|java.lang.Boolean",
+                "TableAllowDelete|Table|allowDelete|0|0|java.lang.Boolean",
+                "EachColumn|Each|columns|1|0|sciens.cyrodracs.appconfig.TableColumn",
+                "EachColumnKey|EachColumn|key|0|0|java.lang.String",
+                "EachColumnHeader|EachColumn|header|0|0|java.lang.String",
+                "EachColumnRendererRef|EachColumn|entityRendererRef|0|0|java.lang.String",
+                "EachColumnRestrictByVisibleRows|EachColumn|restrictByVisibleRows|0|0|java.lang.Boolean"),
+                v0078, "phase 3-8");
+        for (String line : v0078) {
+            assertNull(written.put(code(line), line), "V0078 writes an older row again: " + line);
         }
         assertEquals(expected, written);
     }
@@ -164,6 +182,7 @@ class TypeRowViewTest {
     static final Path V0073 = Path.of("src/main/resources/db/migrations/V0073__forms_to_trees.py");
     static final Path V0076 = Path.of("src/main/resources/db/migrations/V0076__display_elements_to_pieces.py");
     static final Path V0077 = Path.of("src/main/resources/db/migrations/V0077__action_and_form_flags.py");
+    static final Path V0078 = Path.of("src/main/resources/db/migrations/V0078__table_slots_and_each_table.py");
 
     private static List<String> scriptRows(Path script) throws Exception {
         String text = Files.readString(script);

@@ -38,9 +38,10 @@ class RendererKindsTest {
                 "Stretch", "Spacing", "Ref", "Each", "EachEmpty", "Injectable", "Group", "GroupTitle", "GroupContent",
                 "Alert", "AlertTitle", "AlertContent", "GridLayout", "Separator", "Icon", "Image", "FormLayout",
                 "DataForm", "FormTitle", "FormContent", "FormMessage", "FormActions", "DataFormElement", "Table",
-                "ValidityRule", "EditabilityRule", "ContextBinding", "TableColumn", "Action"),
+                "ValidityRule", "EditabilityRule", "ContextBinding", "TableColumn", "Action",
+                "TableTitle", "TableActions", "TableRowActions", "TableEmpty", "TableFooter"),
                 production.kinds().stream().map(KindDescriptor::code).toList(),
-                "the pilot, 1a, the 24 kinds (RN15.6, phase 3-0), the form kinds (phase 3-2) and the Action (3-7)");
+                "the pilot, 1a, the 24 kinds (RN15.6, phase 3-0), the form kinds (phase 3-2), the Action (3-7) and the Table's slots (3-8)");
         assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().ordered());
         assertTrue(production.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().ordered());
         assertFalse(production.kind("EntityRenderer").orElseThrow().relation("sortFields").orElseThrow().ordered(),

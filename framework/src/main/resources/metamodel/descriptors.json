@@ -2458,7 +2458,7 @@
           "default": "chips",
           "required": false,
           "valueSet": null,
-          "enumValues": ["chips", "text"]
+          "enumValues": ["chips", "text", "table"]
         },
         {
           "name": "max",
@@ -2523,6 +2523,14 @@
           "allowedKinds": ["EachEmpty"],
           "typeCode": null,
           "propertyPrefix": null
+        },
+        {
+          "name": "columns",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["TableColumn"],
+          "typeCode": "EachColumn",
+          "propertyPrefix": "EachColumn"
         }
       ],
       "typeRows": [
@@ -2581,6 +2589,46 @@
           "collection": false,
           "enum": false,
           "javaType": "java.lang.String"
+        },
+        {
+          "code": "EachColumn",
+          "parent": "Each",
+          "fieldName": "columns",
+          "collection": true,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.appconfig.TableColumn"
+        },
+        {
+          "code": "EachColumnKey",
+          "parent": "EachColumn",
+          "fieldName": "key",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EachColumnHeader",
+          "parent": "EachColumn",
+          "fieldName": "header",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EachColumnRendererRef",
+          "parent": "EachColumn",
+          "fieldName": "entityRendererRef",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.String"
+        },
+        {
+          "code": "EachColumnRestrictByVisibleRows",
+          "parent": "EachColumn",
+          "fieldName": "restrictByVisibleRows",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
         }
       ]
     },
@@ -3999,6 +4047,26 @@
           "enumValues": null
         },
         {
+          "name": "allowEdit",
+          "typeCode": "TableAllowEdit",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "true",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
+          "name": "allowDelete",
+          "typeCode": "TableAllowDelete",
+          "javaType": "java.lang.Boolean",
+          "multiValued": false,
+          "default": "true",
+          "required": false,
+          "valueSet": null,
+          "enumValues": null
+        },
+        {
           "name": "parentReference",
           "typeCode": "ParentReference",
           "javaType": "java.lang.String",
@@ -4031,6 +4099,46 @@
           "multiple": true,
           "ordered": false,
           "allowedKinds": ["ContextBinding"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "title",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["TableTitle"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "actions",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["TableActions"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "rowActions",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["TableRowActions"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "empty",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["TableEmpty"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "footer",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["TableFooter"],
           "typeCode": null,
           "propertyPrefix": null
         }
@@ -4080,6 +4188,22 @@
           "code": "GridAllowAdd",
           "parent": "Table",
           "fieldName": "allowAdd",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "TableAllowEdit",
+          "parent": "Table",
+          "fieldName": "allowEdit",
+          "collection": false,
+          "enum": false,
+          "javaType": "java.lang.Boolean"
+        },
+        {
+          "code": "TableAllowDelete",
+          "parent": "Table",
+          "fieldName": "allowDelete",
           "collection": false,
           "enum": false,
           "javaType": "java.lang.Boolean"
@@ -4386,7 +4510,7 @@
           "default": null,
           "required": true,
           "valueSet": null,
-          "enumValues": ["SAVE", "DELETE"]
+          "enumValues": ["SAVE", "DELETE", "ADD", "EDIT"]
         },
         {
           "name": "label",
@@ -4442,6 +4566,196 @@
           "collection": false,
           "enum": true,
           "javaType": "sciens.cyrodracs.form.ActionStyle"
+        }
+      ]
+    },
+    {
+      "code": "TableTitle",
+      "class": "sciens.cyrodracs.form.TableTitle",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "title",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "TableTitle",
+          "parent": null,
+          "fieldName": "title",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.TableTitle"
+        }
+      ]
+    },
+    {
+      "code": "TableActions",
+      "class": "sciens.cyrodracs.form.TableActions",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "actions",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "TableActions",
+          "parent": null,
+          "fieldName": "actions",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.TableActions"
+        }
+      ]
+    },
+    {
+      "code": "TableRowActions",
+      "class": "sciens.cyrodracs.form.TableRowActions",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "rowActions",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "TableRowActions",
+          "parent": null,
+          "fieldName": "rowActions",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.TableRowActions"
+        }
+      ]
+    },
+    {
+      "code": "TableEmpty",
+      "class": "sciens.cyrodracs.form.TableEmpty",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "empty",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "TableEmpty",
+          "parent": null,
+          "fieldName": "empty",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.TableEmpty"
+        }
+      ]
+    },
+    {
+      "code": "TableFooter",
+      "class": "sciens.cyrodracs.form.TableFooter",
+      "legacyPlace": {
+        "parent": null,
+        "fieldName": "footer",
+        "collection": false
+      },
+      "properties": [],
+      "relations": [
+        {
+          "name": "layout",
+          "multiple": false,
+          "ordered": false,
+          "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
+          "typeCode": null,
+          "propertyPrefix": null
+        },
+        {
+          "name": "children",
+          "multiple": true,
+          "ordered": true,
+          "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action"],
+          "typeCode": null,
+          "propertyPrefix": null
+        }
+      ],
+      "typeRows": [
+        {
+          "code": "TableFooter",
+          "parent": null,
+          "fieldName": "footer",
+          "collection": false,
+          "enum": false,
+          "javaType": "sciens.cyrodracs.form.TableFooter"
         }
       ]
     }

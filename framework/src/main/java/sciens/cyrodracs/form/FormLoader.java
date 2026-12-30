@@ -219,6 +219,7 @@ public final class FormLoader {
                 element = fromInput(input);
             } else if (child instanceof Table table) {
                 element = fromTable(table, gridTypeRows.get(table.getId()));
+                slotPieces(table, pieces);
             } else if (child instanceof IPiece piece) {
                 if (piece.getCode() != null) pieces.putIfAbsent(piece.getCode(), piece);
                 List<?> inner = containerChildren(piece);
@@ -242,6 +243,24 @@ public final class FormLoader {
                         + "'; row " + element.getId() + " hides the earlier one"));
             }
             elements.put(element.getCode(), element);
+        }
+    }
+
+    /**
+     * A Table's stored slots {@code title}, {@code empty} and {@code footer}
+     * (phase 3-8, RN15.16 "3-8 built") as answered pieces: each a Box coded as
+     * the slot ({@code <table>_title}), with the slot's layout and its pieces
+     * (input fields, tables and actions left out: the checker warns
+     * {@code FIELD_OUTSIDE_CONTENT}), so the evaluation renders it on the
+     * form's record like a display piece and its paths give reload entries.
+     */
+    private static void slotPieces(Table table, Map<String, IPiece> pieces) {
+        for (sciens.cyrodracs.renderer.Slot slot : table.renderedSlots()) {
+            sciens.cyrodracs.renderer.Box box = new sciens.cyrodracs.renderer.Box();
+            box.setCode(table.slotCode(slot, slot.suffix()));
+            box.setLayout(slot.layoutOrDefault());
+            for (IPiece p : slot.getChildren()) if (!(p instanceof IFormPiece)) box.getChildren().add(p);
+            if (!box.getChildren().isEmpty()) pieces.putIfAbsent(box.getCode(), box);
         }
     }
 
@@ -389,6 +408,8 @@ public final class FormLoader {
         e.setDataFormRefNodeId(table.getDataFormRefNodeId());
         e.setAllowAdd(!Boolean.FALSE.equals(table.getAllowAdd()));
         e.setAllowAddNodeId(table.getAllowAddNodeId());
+        e.setAllowEdit(!Boolean.FALSE.equals(table.getAllowEdit()));
+        e.setAllowDelete(!Boolean.FALSE.equals(table.getAllowDelete()));
         e.setParentReference(table.getParentReference());
         e.setParentReferenceNodeId(table.getParentReferenceNodeId());
         e.setTableColumns(new ArrayList<>(table.getTableColumns()));

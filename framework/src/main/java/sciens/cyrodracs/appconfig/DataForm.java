@@ -220,6 +220,7 @@ public class DataForm implements Coded {
                     node.put("autoReloadOnChangeOf", List.copyOf(element.getAutoReloadOnChangeOf()));
                 }
             }
+            if ("Table".equals(kind)) annotateTable(node);
             return;
         }
         sciens.cyrodracs.form.FormPiece piece = pieces.get(code);
@@ -233,5 +234,38 @@ public class DataForm implements Coded {
         for (Map.Entry<String, Object> e : node.entrySet()) {
             if (e.getValue() instanceof Map<?, ?> || e.getValue() instanceof List<?>) annotate(e.getValue());
         }
+    }
+
+    /**
+     * A Table's slots (phase 3-8, RN15.16 "3-8 built"): {@code actions} and
+     * {@code rowActions} as the framework fills them from the Table's flags,
+     * the stored extra Actions after them (both always present, as the form's
+     * {@code actions}); a stored {@code title}, {@code empty} or
+     * {@code footer} carries the reload entries computed for it (the
+     * evaluation answers it by its code like a display piece).
+     */
+    private void annotateTable(Map<String, Object> node) {
+        sciens.cyrodracs.form.Table table = tableWithId(node.get("id"), node.get("code"));
+        if (table == null) return;
+        node.put("actions", sciens.cyrodracs.form.FrameworkActions.tableSlotJson(table, true, node.get("actions")));
+        node.put("rowActions", sciens.cyrodracs.form.FrameworkActions.tableSlotJson(table, false, node.get("rowActions")));
+        for (String slot : List.of("title", "empty", "footer")) {
+            if (!(node.get(slot) instanceof Map<?, ?> raw)) continue;
+            @SuppressWarnings("unchecked") Map<String, Object> slotNode = (Map<String, Object>) raw;
+            sciens.cyrodracs.form.FormPiece piece = pieces.get(String.valueOf(slotNode.get("code")));
+            if (piece != null && !piece.autoReloadOnChangeOf().isEmpty()) {
+                slotNode.put("autoReloadOnChangeOf", List.copyOf(piece.autoReloadOnChangeOf()));
+            }
+        }
+    }
+
+    /** The Table of the content slot with this row id and code (any depth), or null. */
+    private sciens.cyrodracs.form.Table tableWithId(Object id, Object code) {
+        if (content == null) return null;
+        for (Object n : sciens.cyrodracs.renderer.RendererChecks.nodesBelow(content)) {
+            if (n instanceof sciens.cyrodracs.form.Table t && java.util.Objects.equals(t.getId(), id)
+                    && java.util.Objects.equals(t.getCode(), code)) return t;
+        }
+        return null;
     }
 }

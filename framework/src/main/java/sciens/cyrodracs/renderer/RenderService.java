@@ -1,5 +1,6 @@
 package sciens.cyrodracs.renderer;
 
+import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.appconfig.EntityRenderer;
 import sciens.cyrodracs.appconfig.SortDirection;
 import sciens.cyrodracs.appconfig.SortField;
@@ -551,6 +552,12 @@ public final class RenderService {
     /** The transport kind of a form row (RN8, RN14.3; phase R2B): not a configured kind, so lower case. */
     public static final String ROW_KIND = "row";
 
+    /** A row of an Each shown as a table (phase 3-8): its cells, with the item's origin. */
+    public static final String TABLE_ROW_KIND = "tableRow";
+
+    /** A cell of an Each's table row (phase 3-8): what the column draws for the item ({@code column}: its code). */
+    public static final String TABLE_CELL_KIND = "tableCell";
+
     /** A child of a FormLayout before tidying: its parts, its hints and whether it draws nothing. */
     private record FormItem(List<Object> parts, ILayoutHints hints, boolean empty, IPiece piece) {}
 
@@ -1019,6 +1026,7 @@ public final class RenderService {
             List<?> items = reverse != null ? childrenOf(reverse, record)
                     : each.getPath() == null ? List.of() : asList(PathValues.valueAt(record, each.getPath()));
             items = sorted(items, itemRenderer);
+            if (each.showAsOrDefault() == EachShowAs.table) return table(each, itemRenderer, items);
             String separator = each.separatorOrDefault();
             boolean asText = each.showAsOrDefault() == EachShowAs.text;
             int limit = each.getMax() == null || each.getMax() < 1 ? Integer.MAX_VALUE : each.getMax();
@@ -1066,6 +1074,128 @@ public final class RenderService {
             if (asText) children.add(oneLineInCell(plain));
             else if (more != null) children.add(more);
             return Filled.withOwnPlain(kindOf(each), each.getCode(), values, children, oneLineInCell(plain));
+        }
+
+        /**
+         * An Each shown as a read-only table (renderables.md RN2.8, P28 A, P41
+         * A; phase 3-8): a {@code tableRow} per item that draws something (in
+         * the item renderer's order, under the cycle guard, at most max), each
+         * with a {@code tableCell} per column record (the item's value at the
+         * column's key: drawn by the column's renderer when it names one, else
+         * as a Field on the key), or one cell with the item renderer's drawing
+         * when the Each has no columns. The node carries {@code showAs: table},
+         * the {@code columns} (code and header: the stored header, else the
+         * key) and {@code more} (the more words) when items were left out;
+         * nothing drawn: the empty slot, else nothing. Its plain string joins
+         * the rows with the separator (a row's cells with " · ") and ends with
+         * the more words. No paging, no editing; in a list cell the row that
+         * holds it grows (the browser).
+         */
+        private Filled table(Each each, EntityRenderer itemRenderer, List<?> items) {
+            List<TableColumn> columns = each.getColumns() == null ? List.of() : each.getColumns();
+            int limit = each.getMax() == null || each.getMax() < 1 ? Integer.MAX_VALUE : each.getMax();
+            List<Object> rows = new ArrayList<>();
+            List<String> plains = new ArrayList<>();
+            int drawn = 0;
+            int rest = 0;
+            for (Object item : items) {
+                if (item == null) continue;
+                if (drawn >= limit) {
+                    rest++;
+                    continue;
+                }
+                String key = visitKey(itemRenderer, item);
+                Filled guard = guard(each, itemRenderer, key);
+                Pass inner = guard == null ? deeper(itemRenderer, item, key) : null;
+                List<Object> cells = new ArrayList<>();
+                boolean any = false;
+                if (columns.isEmpty()) {
+                    List<Object> parts = guard != null ? List.of(guard) : inner.drawn(itemRenderer.getChildren());
+                    any = !parts.isEmpty();
+                    cells.add(new Filled(TABLE_CELL_KIND, null, Map.of(), parts));
+                } else {
+                    for (TableColumn col : columns) {
+                        List<Object> parts = guard != null ? List.of(guard) : inner.column(each, col);
+                        if (!parts.isEmpty()) any = true;
+                        Map<String, Object> values = new LinkedHashMap<>();
+                        if (col.getCode() != null) values.put("column", col.getCode());
+                        cells.add(new Filled(TABLE_CELL_KIND, null, values, parts));
+                    }
+                }
+                if (!any) continue; // an item that draws nothing leaves no trace
+                drawn++;
+                Filled row = new Filled(TABLE_ROW_KIND, null, Map.of(), cells)
+                        .withOrigin(new Filled.Origin(itemRenderer.getEntityType(), RecordKeys.idOf(item)));
+                String plain = row.plain();
+                if (!plain.isEmpty()) plains.add(plain);
+                rows.add(row);
+            }
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("showAs", EachShowAs.table.name());
+            List<Object> heads = new ArrayList<>();
+            for (TableColumn col : columns) {
+                Map<String, Object> head = new LinkedHashMap<>();
+                if (col.getCode() != null) head.put("code", col.getCode());
+                String header = col.getHeader() != null && !col.getHeader().isBlank() ? col.getHeader()
+                        : col.getKey() != null ? col.getKey() : col.getCode();
+                head.put("header", header == null ? "" : header);
+                heads.add(head);
+            }
+            values.put("columns", heads);
+            hints(each, values);
+            if (drawn == 0) {
+                Filled empty = emptySlot(each);
+                if (empty == null) return null;
+                return Filled.withOwnPlain(kindOf(each), each.getCode(), values, List.of(empty), empty.plain());
+            }
+            String more = rest > 0 ? each.moreWordsFor(rest) : null;
+            if (more != null) values.put("more", more);
+            String plain = String.join(each.separatorOrDefault(), plains)
+                    + (more == null ? "" : (plains.isEmpty() ? "" : " ") + more);
+            return Filled.withOwnPlain(kindOf(each), each.getCode(), values, rows, oneLineInCell(plain));
+        }
+
+        /** What {@code pieces} draw on this pass's record (an item renderer's children for one table cell). */
+        List<Object> drawn(List<? extends IPiece> pieces) {
+            Sink sink = new Sink(ctx, trace);
+            addAll(pieces, sink);
+            return sink.finish();
+        }
+
+        /**
+         * One cell of an Each's table (phase 3-8) on this pass's record (the
+         * item): with a column renderer the value at the column's key when it
+         * is a record, else the item itself, drawn by that renderer (under the
+         * cycle guard); without one a Field on the key.
+         */
+        List<Object> column(Each each, TableColumn col) {
+            if (col.getEntityRendererRef() != null) {
+                EntityRenderer r = renderers == null ? null : renderers.apply(col.getEntityRendererRef());
+                if (r == null) {
+                    return List.of(error(each, "the renderer '" + col.getEntityRendererRef() + "' of column '"
+                            + col.getCode() + "' is not known", "no renderer '" + col.getEntityRendererRef() + "'"));
+                }
+                Object value = null;
+                if (col.getKey() != null && !col.getKey().isBlank()) {
+                    try {
+                        value = PathValues.valueAt(record, col.getKey());
+                    } catch (RuntimeException e) {
+                        value = null;
+                    }
+                }
+                Object target = value != null && RecordKeys.idOf(value) != null ? value : record;
+                // the item drawn again by the item renderer: the same pass (no Ref cycle)
+                if (target == record && r == renderer) return drawn(r.getChildren());
+                String key = visitKey(r, target);
+                Filled guard = guard(each, r, key);
+                if (guard != null) return List.of(guard);
+                return deeper(r, target, key).drawn(r.getChildren());
+            }
+            if (col.getKey() == null || col.getKey().isBlank()) return List.of();
+            Field field = new Field();
+            field.setCode(col.getCode());
+            field.setPath(col.getKey());
+            return drawn(List.of(field));
         }
 
         /** The Each's empty slot on the Each's own record (P34 A), or null when it has none or it draws nothing. */

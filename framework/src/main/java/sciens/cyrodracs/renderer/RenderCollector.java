@@ -323,9 +323,12 @@ public final class RenderCollector {
                 Object list = reach(record, each.getPath(), true, missing);
                 items = RenderService.asList(list);
             }
+            boolean table = each.showAsOrDefault() == EachShowAs.table && each.getColumns() != null
+                    && !each.getColumns().isEmpty();
             for (Object item : items) {
                 if (item == null) continue;
                 if (!loader.isLoaded(item)) missing.add(item);
+                else if (table) columns(each, next, item, depth, visited, needs, row);
                 else follow(next, item, depth, visited, needs, row);
             }
         } else if (piece instanceof DisplayPiece d) {
@@ -348,6 +351,32 @@ public final class RenderCollector {
         } else if (piece instanceof IComposite c) {
             // a Group or Alert (phase R2A): its slots' pieces, on the same record
             for (Slot slot : c.slots()) pieces(renderer, slot.getChildren(), record, depth, visited, needs, row);
+        }
+    }
+
+    /**
+     * The cells of an Each's table for one item (phase 3-8): a column with a
+     * renderer walks the record at its key (else the item) with that renderer
+     * one level deeper; a column without one reaches its key's value.
+     */
+    private void columns(Each each, EntityRenderer itemRenderer, Object item, int depth, Set<String> visited,
+                         Needs needs, Object row) {
+        if (itemRenderer == null || depth + 1 > RenderService.MAX_REF_DEPTH) return;
+        String key = RenderService.visitKey(itemRenderer, item);
+        if (visited.contains(key)) return;
+        Set<String> path = new HashSet<>(visited);
+        path.add(key);
+        Set<String> inner = Set.copyOf(path);
+        for (sciens.cyrodracs.appconfig.TableColumn col : each.getColumns()) {
+            if (col.getEntityRendererRef() != null && renderers != null) {
+                EntityRenderer r = renderers.apply(col.getEntityRendererRef());
+                Object value = col.getKey() == null || col.getKey().isBlank() ? null
+                        : reach(item, col.getKey(), true, needs.missing);
+                Object target = value != null && RecordKeys.idOf(value) != null ? value : item;
+                follow(r, target, depth + 1, inner, needs, row);
+            } else {
+                reach(item, col.getKey(), false, needs.missing);
+            }
         }
     }
 

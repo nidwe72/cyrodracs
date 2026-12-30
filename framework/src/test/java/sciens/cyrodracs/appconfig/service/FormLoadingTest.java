@@ -619,4 +619,97 @@ class FormLoadingTest {
         String json = tree.toString();
         assertTrue(json.contains("label=Save and stay"), json);
     }
+
+    /**
+     * Phase 3-8 (renderables.md RN2.8, RN15.16 "3-8 built"; P18 A, P32 A): a
+     * Table's slots actions and rowActions are filled from its flags (Add,
+     * Edit, Delete; only for an editable table) with the stored extra Actions
+     * after them; its stored title, empty and footer are answered pieces
+     * (Boxes coded as the slots); the checker reports a field in a slot, a
+     * piece that is no Action in an action slot, an Action whose type the
+     * place does not run and codes taken twice.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void tableSlotsFromTheFlagsAndStoredExtras() {
+        flatContactForm();
+        convertToTree();
+        DataForm before = builder.build().config().getDataForms().get("contactForm");
+        Map<String, Object> addresses = tableNode(before.getTree(), "addresses");
+        assertEquals(List.of(Map.of("kind", "Action", "code", "addresses_add", "type", "ADD", "style", "NORMAL")),
+                ((Map<String, Object>) addresses.get("actions")).get("children"), "editable with a row form: Add");
+        assertEquals(List.of("addresses_edit", "addresses_delete"), codes(addresses.get("rowActions")));
+        assertEquals("TableRowActions", ((Map<String, Object>) addresses.get("rowActions")).get("kind"));
+        Map<String, Object> members = tableNode(before.getTree(), "members");
+        assertEquals(List.of(), codes(members.get("actions")), "a read-only table has no framework actions");
+        assertEquals(List.of(), codes(members.get("rowActions")));
+        assertTrue(before.getElements().get("addresses").allowsDelete());
+
+        // flags off: no Edit, no Delete; the slots of addresses
+        row(400, 40L, "TableAllowEdit", "false");
+        row(401, 40L, "TableAllowDelete", "false");
+        row(410, 40L, "TableTitle", "addresses_title");
+        row(411, 410L, "Field", "addressesName", null, 1);
+        row(412, 411L, "FieldPath", "name");
+        row(420, 40L, "TableActions", "addresses_actions");
+        row(421, 420L, "Action", "addAddress", null, 1);
+        row(422, 421L, "ActionType", "addAddress_type", "ADD", null);
+        row(423, 421L, "ActionLabel", "Add an address");
+        row(424, 420L, "Action", "wrongSave", null, 2);
+        row(425, 424L, "ActionType", "wrongSave_type", "SAVE", null);
+        row(426, 420L, "Literal", "strayWords", null, 3);
+        row(427, 426L, "LiteralValue", "words");
+        row(430, 40L, "TableEmpty", "addresses_empty");
+        row(431, 430L, "Literal", "noAddresses", null, 1);
+        row(432, 431L, "LiteralValue", "No addresses yet");
+        row(440, 40L, "TableFooter", "addresses_footer");
+        row(441, 440L, "Literal", "footerWords", null, 1);
+        row(442, 441L, "LiteralValue", "Addresses of this contact");
+        row(443, 440L, "DataFormElement", "strayInput", null, 2);
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactForm");
+        assertFalse(form.getElements().get("addresses").allowsDelete());
+        assertFalse(form.getElements().get("addresses").allowsEdit());
+        Map<String, Object> table = tableNode(form.getTree(), "addresses");
+        assertEquals(List.of("addresses_add", "addAddress", "wrongSave", "strayWords"), codes(table.get("actions")),
+                "the framework's Add first, then the stored children");
+        assertEquals(420, ((Number) ((Map<String, Object>) table.get("actions")).get("id")).intValue());
+        assertEquals(List.of(), codes(table.get("rowActions")), "Edit and Delete off");
+        assertEquals("addresses_title", ((Map<String, Object>) table.get("title")).get("code"));
+        assertEquals(List.of("addresses_title", "addresses_empty", "addresses_footer"), form.getPieces().keySet()
+                .stream().filter(k -> k.startsWith("addresses_")).toList(), "the slots are answered by their codes");
+        assertEquals(List.of("footerWords"), ((sciens.cyrodracs.renderer.Box) form.getPieces().get("addresses_footer")
+                .piece()).getChildren().stream().map(sciens.cyrodracs.renderer.IPiece::getCode).toList(),
+                "a field in a slot is left out");
+
+        Map<String, List<Long>> byCode = FormChecks.check(form).stream().collect(Collectors.groupingBy(
+                ConfigIssue::code, LinkedHashMap::new, Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
+        assertEquals(Map.of("FIELD_OUTSIDE_CONTENT", List.of(443L), "NOT_DRAWN_YET", List.of(426L),
+                "ACTION_NOT_HERE", List.of(425L)), byCode);
+
+        // a stored Action coded like the framework's Add, the title coded like an Input
+        row(450, 420L, "Action", "addresses_add", null, 4);
+        row(451, 450L, "ActionType", "x_type", "ADD", null);
+        result = builder.build();
+        form = result.config().getDataForms().get("contactForm");
+        List<Long> duplicates = FormChecks.check(form).stream().filter(i -> i.code().equals("DUPLICATE_CODE"))
+                .map(ConfigIssue::nodeId).toList();
+        assertTrue(duplicates.contains(450L), duplicates.toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> tableNode(Map<String, Object> tree, String code) {
+        for (Object c : (List<Object>) ((Map<String, Object>) tree.get("content")).get("children")) {
+            Map<String, Object> node = (Map<String, Object>) c;
+            if (code.equals(node.get("code"))) return node;
+        }
+        throw new AssertionError("no table " + code);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> codes(Object slot) {
+        return ((List<Object>) ((Map<String, Object>) slot).get("children")).stream()
+                .map(c -> ((Map<String, Object>) c).get("code")).toList();
+    }
 }

@@ -27,6 +27,9 @@ public class DataFormElement implements Coded {
     private Long dataFormRefNodeId;
     /** GRID only: "+" is shown (with a {@link #dataFormRef}); "false" hides it, edit stays. */
     private boolean allowAdd = true;
+    /** A Table's flags Edit and Delete (phase 3-8); no getters on purpose (not in the old builder's goldens). */
+    private boolean allowEdit = true;
+    private boolean allowDelete = true;
     private Long allowAddNodeId;
 
     public String getDataFormRef() { return dataFormRef; }
@@ -34,6 +37,12 @@ public class DataFormElement implements Coded {
     public Long getDataFormRefNodeId() { return dataFormRefNodeId; }
     public void setDataFormRefNodeId(Long dataFormRefNodeId) { this.dataFormRefNodeId = dataFormRefNodeId; }
     public boolean isAllowAdd() { return allowAdd; }
+    /** Edit at a row's start (a Table's flag {@code allowEdit}, phase 3-8). */
+    public boolean allowsEdit() { return allowEdit; }
+    public void setAllowEdit(boolean allowEdit) { this.allowEdit = allowEdit; }
+    /** Delete at a row's end (a Table's flag {@code allowDelete}, phase 3-8); the server refuses a delete without it. */
+    public boolean allowsDelete() { return allowDelete; }
+    public void setAllowDelete(boolean allowDelete) { this.allowDelete = allowDelete; }
     public void setAllowAdd(boolean allowAdd) { this.allowAdd = allowAdd; }
     public Long getAllowAddNodeId() { return allowAddNodeId; }
     public void setAllowAddNodeId(Long allowAddNodeId) { this.allowAddNodeId = allowAddNodeId; }

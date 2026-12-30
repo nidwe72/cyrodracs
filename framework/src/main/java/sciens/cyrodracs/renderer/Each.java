@@ -1,8 +1,13 @@
 package sciens.cyrodracs.renderer;
 
+import sciens.cyrodracs.appconfig.TableColumn;
 import sciens.cyrodracs.metamodel.ConfigChild;
+import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.metamodel.ConfigProperty;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Draws every item of a list with a named item renderer (renderables.md
@@ -24,7 +29,12 @@ import sciens.cyrodracs.metamodel.ConfigProperty;
  *       each item as drawn by the Each's layout (an HBoxLayout that wraps,
  *       when none is stored); {@code text} joins the items' plain strings with
  *       the {@link #getSeparator() separator} ({@code ", "}) into one text
- *       run.</li>
+ *       run; {@code table} (phase 3-8, P41 A) draws a read-only table: a row
+ *       per item, a cell per column record ({@link #getColumns() columns}, the
+ *       Table's {@link TableColumn} with the codes {@code EachColumn…}: the
+ *       cell shows the item's value at the column's key, drawn by the
+ *       column's renderer when it has one), else one cell with the item
+ *       renderer's drawing; in a list cell its row grows.</li>
  *   <li>Up to {@link #getMax() max} items, then the words
  *       {@link #getMoreWords() moreWords} with the rest ({@code +2 more}).</li>
  *   <li><b>Empty</b>: when no item draws anything, the slot
@@ -67,6 +77,9 @@ public class Each extends AbstractPiece implements IBlockPiece {
     private ILayout layout;
     @ConfigChild(allowed = EachEmpty.class)
     private EachEmpty empty;
+    /** The columns of a table (show as {@code table}, phase 3-8): the Table's column records. */
+    @ConfigChildren(typeCode = "EachColumn", propertyPrefix = "EachColumn", ordered = true)
+    private List<TableColumn> columns = new ArrayList<>();
 
     public String getPath() { return path; }
     public void setPath(String path) { this.path = path; }
@@ -91,6 +104,9 @@ public class Each extends AbstractPiece implements IBlockPiece {
 
     public EachEmpty getEmpty() { return empty; }
     public void setEmpty(EachEmpty empty) { this.empty = empty; }
+
+    public List<TableColumn> getColumns() { return columns; }
+    public void setColumns(List<TableColumn> columns) { this.columns = columns; }
 
     /** How the items are shown: chips when none is stored. */
     public EachShowAs showAsOrDefault() {

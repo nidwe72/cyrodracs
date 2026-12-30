@@ -15,6 +15,12 @@ import java.util.Map;
  * default) the Action {@code <form>_delete}; in this order (the slot's
  * default layout, an HBoxLayout aligned right, RN2.8). Today's forms store
  * no flag, so every form keeps its Save and has no Delete, as before.
+ *
+ * <p><b>A Table's actions</b> (phase 3-8, RN15.16 "3-8 built"; P32 A):
+ * {@link #ofTable} fills the Table's slots {@code actions} (Add,
+ * {@code <table>_add}) and {@code rowActions} (Edit {@code <table>_edit},
+ * Delete {@code <table>_delete}) from its flags, in the same way; the stored
+ * Actions of those slots follow as extras ({@link #tableSlotJson}).
  */
 public final class FrameworkActions {
 
@@ -66,5 +72,53 @@ public final class FrameworkActions {
         if (a.getLabel() != null) node.put("label", a.getLabel());
         node.put("style", a.styleOrDefault().name());
         return node;
+    }
+
+    /** The framework's actions of a Table's slot {@code actions} (true) or {@code rowActions} (false), from its flags. */
+    public static List<Action> ofTable(Table table, boolean header) {
+        List<Action> out = new ArrayList<>();
+        boolean editable = Boolean.TRUE.equals(table.getEditable());
+        if (!editable) return out; // a read-only table shows its rows only (G9.8.4)
+        boolean rowForm = table.getDataFormRef() != null && !table.getDataFormRef().isBlank();
+        if (header) {
+            if (rowForm && !Boolean.FALSE.equals(table.getAllowAdd())) {
+                out.add(new Action(tableCode(table, ActionType.ADD), ActionType.ADD, ActionStyle.NORMAL));
+            }
+        } else {
+            if (rowForm && !Boolean.FALSE.equals(table.getAllowEdit())) {
+                out.add(new Action(tableCode(table, ActionType.EDIT), ActionType.EDIT, ActionStyle.NORMAL));
+            }
+            if (!Boolean.FALSE.equals(table.getAllowDelete())) {
+                out.add(new Action(tableCode(table, ActionType.DELETE), ActionType.DELETE, ActionStyle.DESTRUCTIVE));
+            }
+        }
+        return out;
+    }
+
+    /** The code of the table's framework action {@code type}: {@code <table>_add}, {@code <table>_edit}, {@code <table>_delete}. */
+    public static String tableCode(Table table, ActionType type) {
+        return table.getCode() + "_" + type.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * A Table's slot {@code actions} (true) or {@code rowActions} (false) as a
+     * node of the form's JSON tree: kind {@code TableActions} /
+     * {@code TableRowActions}, its code (and id when stored), the framework's
+     * Actions from the flags (no id) and then the stored children as
+     * {@code stored} gives them (already in the tree's shape).
+     */
+    public static Map<String, Object> tableSlotJson(Table table, boolean header, Object stored) {
+        Map<String, Object> slot = new LinkedHashMap<>();
+        String suffix = header ? "actions" : "rowActions";
+        slot.put("kind", header ? "TableActions" : "TableRowActions");
+        if (stored instanceof Map<?, ?> m && m.get("id") != null) slot.put("id", m.get("id"));
+        slot.put("code", stored instanceof Map<?, ?> m && m.get("code") != null ? m.get("code")
+                : table.getCode() + "_" + suffix);
+        if (stored instanceof Map<?, ?> m && m.get("layout") != null) slot.put("layout", m.get("layout"));
+        List<Object> children = new ArrayList<>();
+        for (Action a : ofTable(table, header)) children.add(json(a));
+        if (stored instanceof Map<?, ?> m && m.get("children") instanceof List<?> l) children.addAll(l);
+        slot.put("children", children);
+        return slot;
     }
 }
