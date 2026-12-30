@@ -142,7 +142,9 @@ public class GraphQLSchemaConfig {
             type Mutation {
                 addAppConfigNode(input: AddNodeInput!, edit: ConfigEditInput): AppConfig
                 updateAppConfigNode(id: Int!, input: UpdateNodeInput!, edit: ConfigEditInput): AppConfig
-                copyAppConfigNode(id: Int!, newCode: String!, edit: ConfigEditInput): AppConfig
+                # newCode optional since phase D2a (Duplicate, FD75 A): without it
+                # the smallest free number (capacity2), formDesigner.md DS4.12
+                copyAppConfigNode(id: Int!, newCode: String, edit: ConfigEditInput): AppConfig
                 deleteAppConfigNode(id: Int!, edit: ConfigEditInput): AppConfig
                 setAppConfigChildValues(input: SetChildValuesInput!, edit: ConfigEditInput): AppConfig
                 updateDataFormElementFull(input: UpdateDataFormElementFullInput!, edit: ConfigEditInput): AppConfig

@@ -567,9 +567,34 @@ public class AppConfigMutationService {
         // the copy is a new member at the end of its list (phase 1a-0b); below it positions are kept
         Integer position = source.getType().isCollection() && source.getParentObject() != null
                 ? nextPosition(source.getParentObject()) : null;
-        AppConfigObjectEntity copy = copyRecursive(source, source.getParentObject(), newCode, position);
-        if ("DataForm".equals(source.getType().getCode()) && newCode != null) renameSlots(source, copy);
+        String code = newCode;
+        if (code == null && source.getParentObject() != null && source.getCode() != null) {
+            // Duplicate without a code (FD75 A; phase D2a): the smallest free number among its siblings of its type
+            Set<String> taken = new HashSet<>();
+            for (AppConfigObjectEntity s : objectRepo.findByParentObject(source.getParentObject())) {
+                if (s.getType() != null && s.getType().getId().equals(source.getType().getId()) && s.getCode() != null) {
+                    taken.add(s.getCode());
+                }
+            }
+            code = freeCode(source.getCode(), taken);
+        }
+        AppConfigObjectEntity copy = copyRecursive(source, source.getParentObject(), code, position);
+        if ("DataForm".equals(source.getType().getCode()) && code != null) renameSlots(source, copy);
         return copy.getId();
+    }
+
+    /**
+     * The smallest free numbered code (formDesigner.md DS4.12, D2-22, FD75 A;
+     * phase D2a), as the library's {@code suggestCopy}: the code without its
+     * trailing digits, then 2, 3 …: {@code capacity} → {@code capacity2},
+     * {@code capacity2} → {@code capacity3}.
+     */
+    static String freeCode(String code, Set<String> taken) {
+        String base = code.replaceFirst("\\d+$", "");
+        if (base.isEmpty()) base = code;
+        int n = 2;
+        while (taken.contains(base + n)) n++;
+        return base + n;
     }
 
     /**
@@ -1140,40 +1165,60 @@ public class AppConfigMutationService {
     }
 
     /**
-     * Copies a piece (phase 1b-6, mock-up mock-1b6 screen 2b): the copy, with
-     * the new code, goes right after the original; its derived codes follow
-     * it ({@code organiser_title} becomes {@code organiser2_title}); a piece
+     * Copies a piece (phase 1b-6, mock-up mock-1b6 screen 2b; Duplicate,
+     * Ctrl+D, FD75 A): the copy goes right after the original, with the new
+     * code or, without one, the smallest free number ({@link #freeCode}:
+     * {@code capacity2}; phase D2a); its derived codes follow it
+     * ({@code organiser_title} becomes {@code organiser2_title}); a piece
      * inside it whose code the renderer or form has already gets the
-     * smallest number that makes it new (P92: {@code series_organiser2}).
+     * smallest free number too ({@code jobs} → {@code jobs2}; P92) and takes
+     * its own slots along ({@code jobs2_actions}); reload entries inside the
+     * copy that name a renamed piece follow it (phase D2a).
      */
     private Long copyPiece(AppConfigObjectEntity source, String newCode) {
         AppConfigObjectEntity owner = ownerOf(source);
-        String code = newCode != null ? newCode : source.getCode() + "_copy";
+        List<AppConfigObjectEntity> all = new java.util.ArrayList<>();
+        if (owner != null) descendants(owner, all);
+        Set<String> ownerCodes = new HashSet<>();
+        for (AppConfigObjectEntity r : all) if (isPiece(r) && r.getCode() != null) ownerCodes.add(r.getCode());
+        String code = newCode != null ? newCode : freeCode(source.getCode(), ownerCodes);
         requireUniqueCode(owner, code, null);
         int index = pieceSiblings(source.getParentObject(), null).indexOf(source);
         AppConfigObjectEntity copy = copyRecursive(source, source.getParentObject(), code, null);
         List<AppConfigObjectEntity> inside = new java.util.ArrayList<>();
         descendants(copy, inside);
-        Set<String> taken = new HashSet<>();
-        List<AppConfigObjectEntity> all = new java.util.ArrayList<>();
-        if (owner != null) descendants(owner, all);
-        for (AppConfigObjectEntity r : all) if (isPiece(r) && r.getCode() != null && !inside.contains(r)) taken.add(r.getCode());
+        Set<String> taken = new HashSet<>(ownerCodes);
+        taken.add(code);
         String old = source.getCode();
+        Map<String, String> renamed = new java.util.HashMap<>();
+        renamed.put(old, code);
         for (AppConfigObjectEntity r : inside) {
             if (!isKindRow(r) || r.getCode() == null) continue;
             String c = r.getCode();
             if (c.startsWith(old + "_")) {
                 c = code + c.substring(old.length());
             } else if (isPiece(r) && taken.contains(c)) {
-                int n = 2;
-                while (taken.contains(c + n)) n++;
-                c = c + n;
+                c = freeCode(c, taken);
             }
             if (!c.equals(r.getCode())) {
+                String was = r.getCode();
                 r.setCode(c);
                 objectRepo.save(r);
+                if (isPiece(r)) {
+                    renamed.put(was, c);
+                    // its own slots, layout, rules follow (tabJobs2_content, X7)
+                    renameDerived(r, was, c);
+                }
             }
             if (isPiece(r)) taken.add(c);
+        }
+        // reload entries inside the copy naming a renamed piece follow it
+        Set<String> reloadTypes = reloadTypes();
+        for (AppConfigObjectEntity r : inside) {
+            if (r.getType() != null && reloadTypes.contains(r.getType().getCode()) && renamed.containsKey(r.getCode())) {
+                r.setCode(renamed.get(r.getCode()));
+                objectRepo.save(r);
+            }
         }
         placeAt(copy, index < 0 ? null : index + 1);
         return copy.getId();
