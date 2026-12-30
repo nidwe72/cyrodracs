@@ -44,12 +44,35 @@ public final class EntityForm {
     public String code() { return form; }
 
     public Field field(String element) {
+        reveal(page, form, TestIds.field(form, element));
         return new Field(page, page.getByTestId(TestIds.field(form, element)), TestIds.field(form, element), form);
     }
 
     /** A GRID element of this form. */
     public FormGrid grid(String element) {
+        reveal(page, form, TestIds.field(form, element));
         return new FormGrid(page, form + "." + element);
+    }
+
+    /**
+     * Opens the tab that holds the element with test id {@code id} when the
+     * form has tabs and the element is not on the page (renderables.md
+     * RN15.16 "3-9 built": the fields of tabs that are not open are not on
+     * the page): clicks the form's tabs one after the other until it shows.
+     * Returns whether it is on the page now; a form without tabs, or an
+     * element no tab shows (hidden by its rule, not drawn yet), is left as it
+     * is.
+     */
+    public static boolean reveal(Page page, String form, String id) {
+        if (page.getByTestId(id).count() > 0) return true;
+        String prefix = TestIds.formTab(form, "");
+        for (String tab : FlutterUi.idsMatching(page, prefix, "")) {
+            if (tab.isEmpty() || tab.contains(".")) continue; // .error, .content
+            FlutterUi.click(page.getByTestId(prefix + tab));
+            FlutterUi.nextFrames(page);
+            if (page.getByTestId(id).count() > 0) return true;
+        }
+        return false;
     }
 
     /** Chooses an option of a select field; returns this form (for chaining). */

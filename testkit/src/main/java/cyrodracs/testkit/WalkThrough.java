@@ -234,6 +234,7 @@ public final class WalkThrough {
         EntityForm editor = EntityForm.current(page, form.code());
         for (Element e : form.elements()) {
             if (e.hasVisibilityRule() || skip.contains(e.code())) continue;
+            EntityForm.reveal(page, form.code(), TestIds.field(form.code(), e.code()));
             page.getByTestId(TestIds.field(form.code(), e.code())).waitFor(ATTACHED);
             checkField(outcome, editor, form, e);
         }
@@ -255,7 +256,8 @@ public final class WalkThrough {
 
     /** Whether the form shows the element's field now (a field its visibility rule hides is not on the page). */
     private boolean shown(Form form, Element e) {
-        return page.getByTestId(TestIds.field(form.code(), e.code())).count() > 0;
+        // on a tab that is not open it is not on the page either (phase 3-9)
+        return EntityForm.reveal(page, form.code(), TestIds.field(form.code(), e.code()));
     }
 
     /**
