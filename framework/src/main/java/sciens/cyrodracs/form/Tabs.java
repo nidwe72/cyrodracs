@@ -1,5 +1,6 @@
 package sciens.cyrodracs.form;
 
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.metamodel.ConfigProperty;
@@ -30,7 +31,7 @@ public class Tabs extends AbstractPiece implements IFormPiece, IBlockPiece {
     /** The fields whose change re-evaluates the Tabs' rule (as a Group's); a list. */
     @ConfigProperty
     private List<String> reloadOnChangeOf = new ArrayList<>();
-    @ConfigChildren(allowed = Tab.class, ordered = true)
+    @ConfigChildren(allowed = Tab.class, ordered = true, holds = Holds.TABS)
     private List<Tab> children = new ArrayList<>();
 
     public List<String> getReloadOnChangeOf() { return reloadOnChangeOf; }

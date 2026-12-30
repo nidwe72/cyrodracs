@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import sciens.cyrodracs.form.Places;
+import sciens.cyrodracs.metamodel.Holds;
 
 /**
  * Writes the configuration rows: add, update, copy, delete a node, and set
@@ -92,19 +94,12 @@ public class AppConfigMutationService {
      * where an Input or a Table stands), since phase 3-11 Wizard and Step (a
      * Step only directly in a Wizard; a Wizard alone in its form's content is
      * the build issue WIZARD_NOT_ALONE). They follow the same place rules (inside the content
-     * slot, in FIELD_PLACES; a Tab only directly in a Tabs); only the fields
-     * have reload entries and editable defaults.
+     * slot, in a place that holds fields; a Tab only where the place holds
+     * tabs: {@link Places}, phase D2a); only the fields have reload entries
+     * and editable defaults.
      */
     static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef",
             "Wizard", "Step");
-    /**
-     * The parents an Input or a Table may stand under inside a form's content
-     * slot (phase 3-6); since phase 3-9 a Tab's content too (a Tabs as well);
-     * since phase 3-11 a Step's content.
-     */
-    static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box", "TabContent", "StepContent");
-    /** The places of a Table that hold Actions only (phase 3-8): its slots actions and rowActions. */
-    static final Set<String> ACTION_PLACES = Set.of("TableActions", "TableRowActions");
 
     /** The slot kinds of a form, coded {@code <form>_<suffix>} (RN15.4). */
     static final Map<String, String> FORM_SLOTS = Map.of(
@@ -723,12 +718,14 @@ public class AppConfigMutationService {
      * {@code moving} is the row being moved (it does not count as taken).
      */
     private void checkPlacement(AppConfigObjectEntity parent, String typeCode, String code, AppConfigObjectEntity moving) {
-        if (parent.getType() != null && "Tabs".equals(parent.getType().getCode()) && !"Tab".equals(typeCode)) {
+        // what the parent holds (formDesigner.md DS3.8; phase D2a): read from the kind descriptions
+        Holds holds = parent.getType() == null ? Holds.NONE : Places.holds(parent.getType().getCode());
+        if (holds == Holds.TABS && !"Tab".equals(typeCode)) {
             throw structureRule("The Tabs '" + parent.getCode() + "' holds only Tabs, not "
                     + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode) + " '" + code
                     + "': put it into a Tab's content");
         }
-        if (parent.getType() != null && "Wizard".equals(parent.getType().getCode()) && !"Step".equals(typeCode)) {
+        if (holds == Holds.STEPS && !"Step".equals(typeCode)) {
             throw structureRule("The Wizard '" + parent.getCode() + "' holds only Steps, not "
                     + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode) + " '" + code
                     + "': put it into a Step's content");
@@ -764,22 +761,22 @@ public class AppConfigMutationService {
             // a Group's title, an Each)
             String parentType = parent.getType() == null ? null : parent.getType().getCode();
             // a Tab stands only directly in a Tabs, a Tabs holds only Tabs (phase 3-9)
-            if ("Tab".equals(typeCode) != "Tabs".equals(parentType)) {
+            if ("Tab".equals(typeCode) != (holds == Holds.TABS)) {
                 throw structureRule("Tab".equals(typeCode)
                         ? "Tab '" + code + "' stands only directly in a Tabs, not under the " + parentType + " '" + parent.getCode() + "'"
                         : "The Tabs '" + parent.getCode() + "' holds only Tabs, not " + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode)
                         + " '" + code + "': put it into a Tab's content");
             }
             // a Step stands only directly in a Wizard, a Wizard holds only Steps (phase 3-11)
-            if ("Step".equals(typeCode) != "Wizard".equals(parentType)) {
+            if ("Step".equals(typeCode) != (holds == Holds.STEPS)) {
                 throw structureRule("Step".equals(typeCode)
                         ? "Step '" + code + "' stands only directly in a Wizard, not under the " + parentType + " '" + parent.getCode() + "'"
                         : "The Wizard '" + parent.getCode() + "' holds only Steps, not " + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode)
                         + " '" + code + "': put it into a Step's content");
             }
             // an Action also stands in a Table's actions or rowActions slot (phase 3-8)
-            boolean actionPlace = "Action".equals(typeCode) && ACTION_PLACES.contains(parentType);
-            if (inContent && !FIELD_PLACES.contains(parentType) && !actionPlace && !"Tab".equals(typeCode) && !"Step".equals(typeCode)) {
+            boolean actionPlace = "Action".equals(typeCode) && holds == Holds.ACTIONS;
+            if (inContent && holds != Holds.FIELDS && !actionPlace && !"Tab".equals(typeCode) && !"Step".equals(typeCode)) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' cannot stand under the " + parentType + " '"
                         + parent.getCode() + "': a form draws input fields, tables, form refs, actions, tabs and wizards in its content slot,"
@@ -797,6 +794,13 @@ public class AppConfigMutationService {
                         + (content == null ? (owner == null ? "?" : owner.getCode()) + "_content" : content.getCode())
                         + "' (anywhere in its subtree)");
             }
+        }
+        // a place that holds actions takes Actions only (formDesigner.md DS3.8; phase D2a):
+        // a Text there would be stored but never drawn
+        if (holds == Holds.ACTIONS && !"Action".equals(typeCode) && pieceKinds().contains(typeCode)) {
+            throw structureRule(typeCode + " '" + code + "' cannot stand under the " + parent.getType().getCode() + " '"
+                    + parent.getCode() + "': it holds Actions only (" + String.join(", ",
+                    Places.actionTypes(parent.getType().getCode())) + ")");
         }
         checkDrawnChain(parent, typeCode, code, moving);
         if (!relation.multiple()) {
@@ -848,12 +852,14 @@ public class AppConfigMutationService {
             AppConfigObjectEntity place = chain.get(i);
             String p = place.getType() == null ? "" : place.getType().getCode();
             if ("FormContent".equals(p)) return;
-            boolean slot = Set.of("GroupContent", "TabContent", "StepContent", "TableActions", "TableRowActions").contains(p);
-            boolean ok = switch (p) {
-                case "GroupContent", "Box", "TabContent", "StepContent" -> !"Tab".equals(child) && !"Step".equals(child);
-                case "Tabs" -> "Tab".equals(child);
-                case "Wizard" -> "Step".equals(child);
-                case "TableActions", "TableRowActions" -> "Action".equals(child);
+            // what the place holds (Places, formDesigner.md DS3.8; phase D2a); a slot
+            // passes on to its owner, which stands in the next place up
+            boolean slot = Places.isSlot(p);
+            boolean ok = switch (Places.holds(p)) {
+                case FIELDS -> !"Tab".equals(child) && !"Step".equals(child);
+                case TABS -> "Tab".equals(child);
+                case STEPS -> "Step".equals(child);
+                case ACTIONS -> "Action".equals(child);
                 default -> false;
             };
             if (ok && slot) {

@@ -1,5 +1,7 @@
 package sciens.cyrodracs.form;
 
+import sciens.cyrodracs.metamodel.PlaceHolds;
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.renderer.HBoxLayout;
 import sciens.cyrodracs.renderer.ILayout;
@@ -15,6 +17,7 @@ import sciens.cyrodracs.renderer.Slot;
  * children are <b>extra</b> Actions of type {@code EDIT} or {@code DELETE}
  * (drawn after the framework's Delete). Not stored by default.
  */
+@PlaceHolds(value = Holds.ACTIONS, actionTypes = {"EDIT", "DELETE"})
 @ConfigKind(value = "TableRowActions", fieldName = "rowActions")
 public class TableRowActions extends Slot {
 

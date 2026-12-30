@@ -38,7 +38,9 @@
           "ordered": false,
           "allowedKinds": ["SortField"],
           "typeCode": "EntityRendererSortField",
-          "propertyPrefix": "EntityRendererSortField"
+          "propertyPrefix": "EntityRendererSortField",
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "layout",
@@ -46,7 +48,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -54,7 +58,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -203,7 +209,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -211,7 +219,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -378,7 +388,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -386,7 +398,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -533,7 +547,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -541,7 +557,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -738,7 +756,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -746,7 +766,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -896,7 +918,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -904,7 +928,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -912,7 +938,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Ref", "Injectable"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -1160,7 +1188,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -1168,7 +1198,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -1451,7 +1483,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -1459,7 +1493,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -1742,7 +1778,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -1750,7 +1788,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -1903,7 +1943,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -1911,7 +1953,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "layout",
@@ -1919,7 +1963,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -1927,7 +1973,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "fields",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2265,7 +2313,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -2273,7 +2323,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2314,7 +2366,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -2322,7 +2376,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2382,7 +2438,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -2390,7 +2448,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2498,7 +2558,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -2506,7 +2568,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "layout",
@@ -2514,7 +2578,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "empty",
@@ -2522,7 +2588,9 @@
           "ordered": false,
           "allowedKinds": ["EachEmpty"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "columns",
@@ -2530,7 +2598,9 @@
           "ordered": true,
           "allowedKinds": ["TableColumn"],
           "typeCode": "EachColumn",
-          "propertyPrefix": "EachColumn"
+          "propertyPrefix": "EachColumn",
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2648,7 +2718,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -2656,7 +2728,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2698,7 +2772,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -2706,7 +2782,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2785,7 +2863,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -2793,7 +2873,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "title",
@@ -2801,7 +2883,9 @@
           "ordered": false,
           "allowedKinds": ["GroupTitle"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "content",
@@ -2809,7 +2893,9 @@
           "ordered": false,
           "allowedKinds": ["GroupContent"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2871,7 +2957,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -2879,7 +2967,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2909,7 +2999,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -2917,7 +3009,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "fields",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -2958,7 +3052,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -2966,7 +3062,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "title",
@@ -2974,7 +3072,9 @@
           "ordered": false,
           "allowedKinds": ["AlertTitle"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "content",
@@ -2982,7 +3082,9 @@
           "ordered": false,
           "allowedKinds": ["AlertContent"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3020,7 +3122,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -3028,7 +3132,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3058,7 +3164,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -3066,7 +3174,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3219,7 +3329,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -3227,7 +3339,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3306,7 +3420,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -3314,7 +3430,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3437,7 +3555,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -3445,7 +3565,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3614,7 +3736,9 @@
           "ordered": false,
           "allowedKinds": ["FormTitle"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "content",
@@ -3622,7 +3746,9 @@
           "ordered": false,
           "allowedKinds": ["FormContent"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "message",
@@ -3630,7 +3756,9 @@
           "ordered": false,
           "allowedKinds": ["FormMessage"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "actions",
@@ -3638,7 +3766,9 @@
           "ordered": false,
           "allowedKinds": ["FormActions"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3708,7 +3838,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -3716,7 +3848,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3746,7 +3880,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -3754,7 +3890,9 @@
           "ordered": true,
           "allowedKinds": ["DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step", "Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "fields",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -3919,7 +4057,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "validityRule",
@@ -3927,7 +4067,9 @@
           "ordered": false,
           "allowedKinds": ["ValidityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "editabilityRule",
@@ -3935,7 +4077,9 @@
           "ordered": false,
           "allowedKinds": ["EditabilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -3943,7 +4087,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -4078,6 +4224,7 @@
           "required": false,
           "valueSet": null,
           "refersTo": "form",
+          "askOnAdd": true,
           "enumValues": null
         },
         {
@@ -4128,7 +4275,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "tableColumns",
@@ -4136,7 +4285,9 @@
           "ordered": true,
           "allowedKinds": ["TableColumn"],
           "typeCode": "GridTableColumn",
-          "propertyPrefix": "GridTableColumn"
+          "propertyPrefix": "GridTableColumn",
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "contextBindings",
@@ -4144,7 +4295,9 @@
           "ordered": false,
           "allowedKinds": ["ContextBinding"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "title",
@@ -4152,7 +4305,9 @@
           "ordered": false,
           "allowedKinds": ["TableTitle"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "actions",
@@ -4160,7 +4315,9 @@
           "ordered": false,
           "allowedKinds": ["TableActions"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "rowActions",
@@ -4168,7 +4325,9 @@
           "ordered": false,
           "allowedKinds": ["TableRowActions"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "empty",
@@ -4176,7 +4335,9 @@
           "ordered": false,
           "allowedKinds": ["TableEmpty"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "footer",
@@ -4184,7 +4345,9 @@
           "ordered": false,
           "allowedKinds": ["TableFooter"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -4192,7 +4355,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -4637,7 +4802,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -4645,7 +4812,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -4675,7 +4844,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -4683,7 +4854,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "actions",
+          "actionTypes": ["ADD"]
         }
       ],
       "typeRows": [
@@ -4713,7 +4886,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -4721,7 +4896,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "actions",
+          "actionTypes": ["EDIT", "DELETE"]
         }
       ],
       "typeRows": [
@@ -4751,7 +4928,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -4759,7 +4938,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -4789,7 +4970,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -4797,7 +4980,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "display",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -4838,7 +5023,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -4846,7 +5033,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -4854,7 +5043,9 @@
           "ordered": true,
           "allowedKinds": ["Tab"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "tabs",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -4893,6 +5084,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "askOnAdd": true,
           "enumValues": null
         },
         {
@@ -4913,7 +5105,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -4921,7 +5115,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "content",
@@ -4929,7 +5125,9 @@
           "ordered": false,
           "allowedKinds": ["TabContent"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -4975,7 +5173,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -4983,7 +5183,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "fields",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -5095,7 +5297,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -5103,7 +5307,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -5229,7 +5435,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -5237,7 +5445,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -5245,7 +5455,9 @@
           "ordered": true,
           "allowedKinds": ["Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "steps",
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -5300,6 +5512,7 @@
           "default": null,
           "required": false,
           "valueSet": null,
+          "askOnAdd": true,
           "enumValues": null
         },
         {
@@ -5320,7 +5533,9 @@
           "ordered": false,
           "allowedKinds": ["VisibilityRule"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "hints",
@@ -5328,7 +5543,9 @@
           "ordered": false,
           "allowedKinds": ["LayoutHints"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "content",
@@ -5336,7 +5553,9 @@
           "ordered": false,
           "allowedKinds": ["StepContent"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         }
       ],
       "typeRows": [
@@ -5382,7 +5601,9 @@
           "ordered": false,
           "allowedKinds": ["HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": null,
+          "actionTypes": []
         },
         {
           "name": "children",
@@ -5390,7 +5611,9 @@
           "ordered": true,
           "allowedKinds": ["Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip", "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator", "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step"],
           "typeCode": null,
-          "propertyPrefix": null
+          "propertyPrefix": null,
+          "holds": "fields",
+          "actionTypes": []
         }
       ],
       "typeRows": [

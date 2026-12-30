@@ -90,6 +90,12 @@ public final class PropertyDescriptor {
         return a == null || a.refersTo().isEmpty() ? null : a.refersTo();
     }
 
+    /** Asked when the piece is added, may be skipped ({@link ConfigProperty#askOnAdd()}; phase D2a). */
+    public boolean askOnAdd() {
+        ConfigProperty a = field == null ? null : field.getAnnotation(ConfigProperty.class);
+        return a != null && a.askOnAdd();
+    }
+
     Field field() { return field; }
 
     /** The class's {@code <name>NodeId} field (a {@code Long}) the loader fills, or null. */

@@ -1,5 +1,6 @@
 package sciens.cyrodracs.form;
 
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
@@ -27,7 +28,7 @@ public class FormContent {
     private String code;
     @ConfigChild(allowed = ILayout.class)
     private ILayout layout;
-    @ConfigChildren(allowed = {IFormPiece.class, IPiece.class}, ordered = true)
+    @ConfigChildren(allowed = {IFormPiece.class, IPiece.class}, ordered = true, holds = Holds.FIELDS)
     private List<Object> children = new ArrayList<>();
 
     public Long getId() { return id; }

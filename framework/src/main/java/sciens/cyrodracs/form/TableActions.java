@@ -1,5 +1,7 @@
 package sciens.cyrodracs.form;
 
+import sciens.cyrodracs.metamodel.PlaceHolds;
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.renderer.HBoxLayout;
 import sciens.cyrodracs.renderer.ILayout;
@@ -15,6 +17,7 @@ import sciens.cyrodracs.renderer.Slot;
  * its own label or style). Clear filters and reload stay the header's own
  * icons. Not stored by default.
  */
+@PlaceHolds(value = Holds.ACTIONS, actionTypes = {"ADD"})
 @ConfigKind(value = "TableActions", fieldName = "actions")
 public class TableActions extends Slot {
 

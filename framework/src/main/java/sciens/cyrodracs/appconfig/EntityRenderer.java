@@ -1,5 +1,6 @@
 package sciens.cyrodracs.appconfig;
 
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.graphql.GraphQLInternal;
 import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigChildren;
@@ -43,7 +44,7 @@ public class EntityRenderer implements Coded, IRenderer {
     @ConfigChild(allowed = ILayout.class)
     private ILayout layout;
     @GraphQLInternal
-    @ConfigChildren(allowed = IPiece.class, ordered = true)
+    @ConfigChildren(allowed = IPiece.class, ordered = true, holds = Holds.DISPLAY)
     private List<IPiece> children = new ArrayList<>();
 
     public Long getId() { return id; }

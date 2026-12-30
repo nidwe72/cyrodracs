@@ -36,7 +36,7 @@ import java.util.List;
 public class Tab extends AbstractPiece implements IFormPiece, IBlockPiece, IComposite {
 
     /** The tab's word; null: its code. A plain string until T1 (FD40 A). */
-    @ConfigProperty
+    @ConfigProperty(askOnAdd = true)
     private String label;
     /** The fields whose change re-evaluates the Tab's rule (as a Group's); a list. */
     @ConfigProperty

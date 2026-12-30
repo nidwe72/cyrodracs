@@ -781,7 +781,9 @@ class FormLoadingTest {
 
         Map<String, List<Long>> byCode = FormChecks.check(form).stream().collect(Collectors.groupingBy(
                 ConfigIssue::code, LinkedHashMap::new, Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
-        assertEquals(Map.of("TAB_OUTSIDE_TABS", List.of(540L), "FIELD_OUTSIDE_CONTENT", List.of(545L)), byCode);
+        // two drawn Tabs without label are warned (FD50 D, phase D2a); the stray one is TAB_OUTSIDE_TABS
+        assertEquals(Map.of("TAB_OUTSIDE_TABS", List.of(540L), "FIELD_OUTSIDE_CONTENT", List.of(545L),
+                "TAB_WITHOUT_LABEL", List.of(520L, 530L)), byCode);
 
         Map<String, Object> tree = form.getTree();
         assertEquals("fillWindow", tree.get("height"));
@@ -935,7 +937,9 @@ class FormLoadingTest {
         assertTrue(form.getPieces().get("steps").holdsFields());
         assertTrue(form.getPieces().get("reach").holdsFields());
         assertEquals(List.of("name"), form.getPieces().get("reach").reloadOnChangeOf(), "the path rule's reload entry");
-        assertEquals(List.of(), FormChecks.check(form).stream().map(ConfigIssue::code).toList());
+        // the Step without label is warned, never blocking (FD50 D, phase D2a)
+        assertEquals(List.of("STEP_WITHOUT_LABEL"), FormChecks.check(form).stream().map(ConfigIssue::code).toList());
+        assertTrue(FormChecks.check(form).get(0).message().endsWith("Step without label: shows its code reach"));
         assertEquals(List.of(), FormChecks.checkWizards(form, result.config().getDataForms()));
 
         Map<String, Object> wizard = tableNode(form.getTree(), "steps");

@@ -1,5 +1,7 @@
 package sciens.cyrodracs.form;
 
+import sciens.cyrodracs.metamodel.PlaceHolds;
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.renderer.FormLayout;
 import sciens.cyrodracs.renderer.ILayout;
@@ -13,6 +15,7 @@ import sciens.cyrodracs.renderer.Slot;
  * pieces: what a form's content holds (Inputs, Tables, Actions, Tabs, renderer
  * pieces).
  */
+@PlaceHolds(Holds.FIELDS)
 @ConfigKind(value = "TabContent", fieldName = "content")
 public class TabContent extends Slot {
 

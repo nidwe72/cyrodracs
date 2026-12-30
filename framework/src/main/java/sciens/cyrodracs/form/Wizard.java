@@ -1,5 +1,6 @@
 package sciens.cyrodracs.form;
 
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
 import sciens.cyrodracs.metamodel.ConfigProperty;
@@ -50,7 +51,7 @@ public class Wizard extends AbstractPiece implements IFormPiece, IBlockPiece {
     /** The fields whose change re-evaluates the Wizard's rule (as a Tabs'); a list. */
     @ConfigProperty
     private List<String> reloadOnChangeOf = new ArrayList<>();
-    @ConfigChildren(allowed = Step.class, ordered = true)
+    @ConfigChildren(allowed = Step.class, ordered = true, holds = Holds.STEPS)
     private List<Step> children = new ArrayList<>();
 
     public Boolean getSummary() { return summary; }

@@ -56,6 +56,14 @@ public @interface ConfigProperty {
      */
     String refersTo() default "";
 
+    /**
+     * Asked when the piece is added, may be skipped (formDesigner.md DS4.1,
+     * rubber duck 14; phase D2a): the designer's required-values dialog asks
+     * for it with "Skip for now" (a Table's row form, a Tab's and a Step's
+     * label), though it is not {@link #required()}.
+     */
+    boolean askOnAdd() default false;
+
     /** {@link #refersTo()}: the value is a form's code. */
     String FORM = "form";
     /** {@link #refersTo()}: the value is an entity provider's code. */

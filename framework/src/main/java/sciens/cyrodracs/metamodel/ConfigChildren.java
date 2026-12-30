@@ -42,4 +42,15 @@ public @interface ConfigChildren {
      * rows predate the column (sort fields) leave it false.
      */
     boolean ordered() default false;
+
+    /**
+     * What the relation holds as a place of a form or renderer
+     * (formDesigner.md DS3.8; phase D2a, item a2): fields, actions, display
+     * pieces, tabs or steps; {@link Holds#NONE} for a relation that holds no
+     * pieces. A slot kind overrides it with {@link PlaceHolds} on its class.
+     */
+    Holds holds() default Holds.NONE;
+
+    /** For {@link Holds#ACTIONS}: the action types allowed there ({@code ADD}, {@code EDIT} …). */
+    String[] actionTypes() default {};
 }

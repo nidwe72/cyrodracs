@@ -16,9 +16,17 @@ public final class RelationDescriptor {
     private final String propertyPrefix;
     private final boolean ordered;
     private final Field field;
+    private final Holds holds;
+    private final List<String> actionTypes;
 
     RelationDescriptor(String name, boolean multiple, List<String> allowedKinds,
                        String typeCode, String propertyPrefix, boolean ordered, Field field) {
+        this(name, multiple, allowedKinds, typeCode, propertyPrefix, ordered, field, Holds.NONE, List.of());
+    }
+
+    RelationDescriptor(String name, boolean multiple, List<String> allowedKinds,
+                       String typeCode, String propertyPrefix, boolean ordered, Field field,
+                       Holds holds, List<String> actionTypes) {
         this.name = name;
         this.multiple = multiple;
         this.allowedKinds = List.copyOf(allowedKinds);
@@ -26,6 +34,8 @@ public final class RelationDescriptor {
         this.propertyPrefix = propertyPrefix;
         this.ordered = ordered;
         this.field = field;
+        this.holds = holds == null ? Holds.NONE : holds;
+        this.actionTypes = List.copyOf(actionTypes);
     }
 
     /** The field name, e.g. {@code sortFields}. */
@@ -45,6 +55,12 @@ public final class RelationDescriptor {
 
     /** Every child row needs a position ({@link ConfigChildren#ordered()}, MM4). */
     public boolean ordered() { return ordered; }
+
+    /** What the relation holds as a place (formDesigner.md DS3.8; {@link ConfigChildren#holds()}, {@link PlaceHolds}). */
+    public Holds holds() { return holds; }
+
+    /** For {@link Holds#ACTIONS}: the action types allowed there; empty otherwise. */
+    public List<String> actionTypes() { return actionTypes; }
 
     Field field() { return field; }
 

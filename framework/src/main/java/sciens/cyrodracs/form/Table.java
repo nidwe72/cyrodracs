@@ -57,7 +57,7 @@ public class Table implements IFormPiece {
     private Long editableNodeId;
     @ConfigProperty
     private List<String> reloadOnChangeOf = new ArrayList<>();
-    @ConfigProperty(typeCode = "GridDataFormRef", refersTo = ConfigProperty.FORM)
+    @ConfigProperty(typeCode = "GridDataFormRef", refersTo = ConfigProperty.FORM, askOnAdd = true)
     private String dataFormRef;
     private Long dataFormRefNodeId;
     @ConfigProperty(typeCode = "GridAllowAdd", defaultValue = "true")

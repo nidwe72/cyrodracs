@@ -1,5 +1,6 @@
 package sciens.cyrodracs.renderer;
 
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigProperty;
@@ -27,7 +28,7 @@ public class Box extends AbstractPiece implements IBlockPiece {
      */
     @ConfigProperty
     private List<String> reloadOnChangeOf = new ArrayList<>();
-    @ConfigChildren(allowed = IPiece.class, ordered = true)
+    @ConfigChildren(allowed = IPiece.class, ordered = true, holds = Holds.FIELDS)
     private List<IPiece> children = new ArrayList<>();
 
     public ILayout getLayout() { return layout; }

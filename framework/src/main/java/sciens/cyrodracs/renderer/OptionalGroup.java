@@ -1,5 +1,6 @@
 package sciens.cyrodracs.renderer;
 
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
 
@@ -25,7 +26,7 @@ import java.util.List;
 @ConfigKind(value = "OptionalGroup", fieldName = "children", collection = true)
 public class OptionalGroup extends AbstractPiece implements IInlinePiece {
 
-    @ConfigChildren(allowed = IInlinePiece.class, ordered = true)
+    @ConfigChildren(allowed = IInlinePiece.class, ordered = true, holds = Holds.DISPLAY)
     private List<IInlinePiece> children = new ArrayList<>();
 
     public List<IInlinePiece> getChildren() { return children; }

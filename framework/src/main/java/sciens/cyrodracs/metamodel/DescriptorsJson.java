@@ -10,7 +10,8 @@ import java.util.Map;
  * The descriptors as plain JSON data (metamodel.md MM7, S0-5): per kind its
  * code, class, legacy place, properties (name, type code, Java type,
  * multi-valued, default, required, value set, enum values), relations
- * (name, multiple, ordered, allowed kinds, legacy type code and prefix) and its
+ * (name, multiple, ordered, allowed kinds, legacy type code and prefix, what
+ * the place holds and its action types) and its
  * expected type rows ({@link TypeRowView}).
  *
  * <p>The framework commits the result as
@@ -77,6 +78,8 @@ public final class DescriptorsJson {
             pm.put("valueSet", p.valueSet());
             // what a code value names (formDesigner.md DS6.3, phase D1a); only where set
             if (p.refersTo() != null) pm.put("refersTo", p.refersTo());
+            // asked when added, may be skipped (formDesigner.md DS4.1; phase D2a); only where set
+            if (p.askOnAdd()) pm.put("askOnAdd", true);
             pm.put("enumValues", p.valueType().isEnum()
                     ? Arrays.stream(p.valueType().getEnumConstants()).map(e -> ((Enum<?>) e).name()).toList()
                     : null);
@@ -92,6 +95,9 @@ public final class DescriptorsJson {
             rm.put("allowedKinds", r.allowedKinds());
             rm.put("typeCode", r.typeCode());
             rm.put("propertyPrefix", r.propertyPrefix());
+            // what the place holds (formDesigner.md DS3.8; phase D2a): fields, actions, display, tabs, steps or null
+            rm.put("holds", r.holds().word());
+            rm.put("actionTypes", r.actionTypes());
             relations.add(rm);
         }
         m.put("relations", relations);

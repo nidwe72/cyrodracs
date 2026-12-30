@@ -36,7 +36,7 @@ import java.util.List;
 public class Step extends AbstractPiece implements IFormPiece, IBlockPiece, IComposite {
 
     /** The step's word in the bar; null: its code. A plain string until T1. */
-    @ConfigProperty
+    @ConfigProperty(askOnAdd = true)
     private String label;
     /** The fields whose change re-evaluates the Step's rule (as a Tab's); a list. */
     @ConfigProperty

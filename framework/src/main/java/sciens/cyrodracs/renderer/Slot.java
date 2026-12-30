@@ -1,5 +1,6 @@
 package sciens.cyrodracs.renderer;
 
+import sciens.cyrodracs.metamodel.Holds;
 import sciens.cyrodracs.metamodel.ConfigChild;
 import sciens.cyrodracs.metamodel.ConfigChildren;
 import sciens.cyrodracs.metamodel.ConfigKind;
@@ -24,7 +25,7 @@ public abstract class Slot {
     private String code;
     @ConfigChild(allowed = ILayout.class)
     private ILayout layout;
-    @ConfigChildren(allowed = IPiece.class, ordered = true)
+    @ConfigChildren(allowed = IPiece.class, ordered = true, holds = Holds.DISPLAY)
     private List<IPiece> children = new ArrayList<>();
 
     public Long getId() { return id; }

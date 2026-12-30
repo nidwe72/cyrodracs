@@ -175,7 +175,16 @@ public final class MetamodelRegistry {
                 }
                 RelationDescriptor r = relation(c, f, true, a.ordered(), a.allowed(), a.typeCode(), a.propertyPrefix(),
                         listElementType(c, f), codeOfClass);
-                if (r != null) relations.add(r);
+                if (r != null) {
+                    // what the place holds (formDesigner.md DS3.8; phase D2a): the field's
+                    // value, for a slot kind's children its class's PlaceHolds
+                    PlaceHolds ph = "children".equals(f.getName()) ? c.getAnnotation(PlaceHolds.class) : null;
+                    Holds holds = ph != null ? ph.value() : a.holds();
+                    String[] types = ph != null ? ph.actionTypes() : a.actionTypes();
+                    r = new RelationDescriptor(r.name(), r.multiple(), r.allowedKinds(), r.typeCode(), r.propertyPrefix(),
+                            r.ordered(), r.field(), holds, Arrays.asList(types));
+                    relations.add(r);
+                }
             } else {
                 ConfigChild a = f.getAnnotation(ConfigChild.class);
                 if (f.getType() == List.class) {

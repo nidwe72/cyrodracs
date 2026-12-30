@@ -71,6 +71,9 @@ import java.util.function.Function;
  *       A Tab that does not stand directly in a Tabs is
  *       {@code TAB_OUTSIDE_TABS} (neither it nor what it holds is drawn); the
  *       codes of Tabs and Tab are unique in the form ({@code DUPLICATE_CODE}).</li>
+ *   <li>{@code TAB_WITHOUT_LABEL} and {@code STEP_WITHOUT_LABEL} (FD50 D,
+ *       phase D2a): a Tab or Step without a label shows its code; a warning,
+ *       never blocking.</li>
  *   <li>{@code GRID_ON_INPUT} (RN15.2, phase 3-2): an Input whose editor is
  *       {@code GRID} in a tree form; a table is a {@link Table} since V0073,
  *       so such an Input would be drawn as a table without the Table's
@@ -91,7 +94,25 @@ public final class FormChecks {
         fieldsNotDrawn(form, issues);
         frameworkActionCodes(form, issues);
         tableSlots(form, issues);
+        labels(form, issues);
         return issues;
+    }
+
+    /**
+     * {@code TAB_WITHOUT_LABEL} / {@code STEP_WITHOUT_LABEL} (formDesigner.md
+     * DS3.8, FD50 D; phase D2a): a Tab or Step without a label shows its code;
+     * a checker warning, never a build issue (it never refuses a step).
+     */
+    private static void labels(DataForm form, List<ConfigIssue> issues) {
+        for (Object node : drawnNodes(form)) { // a Tab not drawn is TAB_OUTSIDE_TABS already
+            if (node instanceof Tab t && (t.getLabel() == null || t.getLabel().isBlank())) {
+                issues.add(ConfigIssue.warning("TAB_WITHOUT_LABEL", t.getId(), "Form '" + form.getCode()
+                        + "': Tab without label: shows its code " + t.getCode()));
+            } else if (node instanceof Step s && (s.getLabel() == null || s.getLabel().isBlank())) {
+                issues.add(ConfigIssue.warning("STEP_WITHOUT_LABEL", s.getId(), "Form '" + form.getCode()
+                        + "': Step without label: shows its code " + s.getCode()));
+            }
+        }
     }
 
     /** The FormRefs the form view draws (content slot, Groups, Boxes, Tabs there), in tree order (phase 3-10). */
@@ -447,9 +468,9 @@ public final class FormChecks {
     private static void tableSlots(DataForm form, List<ConfigIssue> issues) {
         String where = "Form '" + form.getCode() + "'";
         for (Table table : tables(form)) {
-            actionSlot(where, table, table.getActions(), "actions", java.util.EnumSet.of(ActionType.ADD), issues);
-            actionSlot(where, table, table.getRowActions(), "rowActions",
-                    java.util.EnumSet.of(ActionType.EDIT, ActionType.DELETE), issues);
+            // the types each slot runs come from what the place holds (Places, phase D2a)
+            actionSlot(where, table, table.getActions(), "actions", runs(TableActions.class), issues);
+            actionSlot(where, table, table.getRowActions(), "rowActions", runs(TableRowActions.class), issues);
         }
         for (Object node : drawnNodes(form)) {
             if (node instanceof Action a && a.getType() != null
@@ -475,6 +496,13 @@ public final class FormChecks {
                         + " draws Actions only; the " + kind + " is stored and checked, but left out"));
             }
         }
+    }
+
+    /** The action types a slot kind runs, read from what it holds ({@link Places#actionTypes(Class)}), in enum order. */
+    private static Set<ActionType> runs(Class<?> slotKind) {
+        Set<ActionType> out = java.util.EnumSet.noneOf(ActionType.class);
+        for (String t : Places.actionTypes(slotKind)) out.add(ActionType.valueOf(t));
+        return out;
     }
 
     private static ConfigIssue actionNotHere(String where, Action a, String reason) {

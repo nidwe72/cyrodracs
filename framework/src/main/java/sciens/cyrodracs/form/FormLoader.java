@@ -317,11 +317,15 @@ public final class FormLoader {
      * (phase 3-9, else {@code TAB_OUTSIDE_TABS}), a Step only in a Wizard and a
      * Wizard only directly in the content slot (phase 3-11, else
      * {@code STEP_OUTSIDE_WIZARD} or {@code WIZARD_NOT_ALONE}); any other
-     * piece wherever its parent draws pieces.
+     * piece wherever its parent draws pieces. Since phase D2a the rule reads
+     * what the place holds ({@link Places}, formDesigner.md DS3.8): a Tab
+     * where the place holds tabs, a Step where it holds steps.
      */
     public static boolean drawnIn(Object piece, Object parent) {
-        if (piece instanceof Tab) return parent instanceof Tabs;
-        if (piece instanceof Step) return parent instanceof Wizard;
+        sciens.cyrodracs.metamodel.Holds holds = parent == null ? sciens.cyrodracs.metamodel.Holds.FIELDS
+                : Places.holdsInside(parent);
+        if (piece instanceof Tab) return holds == sciens.cyrodracs.metamodel.Holds.TABS;
+        if (piece instanceof Step) return holds == sciens.cyrodracs.metamodel.Holds.STEPS;
         if (piece instanceof Wizard) return parent == null;
         return true;
     }
