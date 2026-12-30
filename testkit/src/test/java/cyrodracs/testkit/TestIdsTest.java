@@ -37,6 +37,18 @@ class TestIdsTest {
         assertEquals("form.contactForm.formRef.phones.child.1", TestIds.formRefChild("contactForm", "phones", 1));
         assertEquals("form.contactForm.formRef.phones.child.1.remove", TestIds.formRefRemove("contactForm", "phones", 1));
         assertEquals("form.contactForm.formRef.phones.child.1.undo", TestIds.formRefUndo("contactForm", "phones", 1));
+        assertEquals("form.newEventWizard.wizard", TestIds.formWizard("newEventWizard"));
+        assertEquals("form.newEventWizard.wizard.next", TestIds.wizardNext("newEventWizard"));
+        assertEquals("form.newEventWizard.wizard.back", TestIds.wizardBack("newEventWizard"));
+        assertEquals("form.newEventWizard.wizard.finish", TestIds.wizardFinish("newEventWizard"));
+        assertEquals("form.newEventWizard.wizard.cancel", TestIds.wizardCancel("newEventWizard"));
+        assertEquals("form.newEventWizard.wizard.summary", TestIds.wizardSummary("newEventWizard"));
+        assertEquals("form.newEventWizard.wizard.notSaved", TestIds.wizardNotSaved("newEventWizard"));
+        assertEquals("form.newEventWizard.step.whenAndWhere", TestIds.formStep("newEventWizard", "whenAndWhere"));
+        assertEquals("form.newEventWizard.step.whenAndWhere.error", TestIds.formStepError("newEventWizard", "whenAndWhere"));
+        assertEquals("form.newEventWizard.step.whenAndWhere.done", TestIds.formStepDone("newEventWizard", "whenAndWhere"));
+        assertEquals("form.newEventWizard.step.whenAndWhere.content", TestIds.formStepContent("newEventWizard", "whenAndWhere"));
+        assertEquals("form.newEventWizard.step.whenAndWhere.edit", TestIds.formStepEdit("newEventWizard", "whenAndWhere"));
         assertEquals("field.contactForm.phones.0.number",
                 TestIds.field(TestIds.formRefScope("contactForm", "phones", 0), "number"));
         assertEquals("grid.tTableSlots.tSlotsAddresses.action.tSlotsAddAnother",

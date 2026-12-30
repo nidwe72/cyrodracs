@@ -60,7 +60,17 @@ public class AppConfigObjectEntity {
     public void setCode(String code) { this.code = code; }
 
     public AppConfigObjectEntity getParentObject() { return parentObject; }
-    public void setParentObject(AppConfigObjectEntity parentObject) { this.parentObject = parentObject; }
+    /**
+     * Sets the parent; the read-only id column follows at once (phase 3-11):
+     * before, a moved row kept its old {@link #getParentObjectId()} until it
+     * was read again, so the build that checks a move (AppConfigChangeService)
+     * still saw the row at its old place and missed the build issues the move
+     * brought (a piece moved beside a Wizard, WIZARD_NOT_ALONE).
+     */
+    public void setParentObject(AppConfigObjectEntity parentObject) {
+        this.parentObject = parentObject;
+        this.parentObjectId = parentObject == null ? null : parentObject.getId();
+    }
 
     public Long getParentObjectId() {
         if (parentObjectId != null) return parentObjectId;

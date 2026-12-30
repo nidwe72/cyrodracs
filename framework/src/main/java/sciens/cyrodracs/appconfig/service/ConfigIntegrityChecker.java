@@ -175,6 +175,8 @@ public class ConfigIntegrityChecker {
             issues.addAll(FormChecks.check(form));
             // FormRefs (phase 3-10): limits, what an embedded form leaves out
             issues.addAll(FormChecks.checkFormRefs(form, config.getDataForms()));
+            // Wizards (phase 3-11): the form after Finish
+            issues.addAll(FormChecks.checkWizards(form, config.getDataForms()));
             // A form whose fields are all read-only cannot change anything (F1)
             boolean anyEditable = form.getElements().values().stream()
                     .anyMatch(DataFormElement::canWrite);
@@ -320,6 +322,9 @@ public class ConfigIntegrityChecker {
             }
             ref(issues, view.getId(), where, "entity provider", view.getEntityProviderRef(), config.getEntityProviders());
             ref(issues, view.getId(), where, "form", view.getDataFormRef(), config.getDataForms());
+            // the form "+ Add" opens (phase 3-11)
+            ref(issues, view.getAddFormRefNodeId() != null ? view.getAddFormRefNodeId() : view.getId(), where,
+                    "add form", view.getAddFormRef(), config.getDataForms());
             EntityProvider provider = config.getEntityProviders().get(view.getEntityProviderRef());
             if (view.getType() == ViewNodeType.ENTITY_LIST && provider != null && usesExpression(provider)) {
                 issues.add(ConfigIssue.warning("LIST_VIEW_EXPRESSION_FILTER", view.getId(), where

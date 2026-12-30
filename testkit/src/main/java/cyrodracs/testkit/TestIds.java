@@ -85,6 +85,34 @@ public final class TestIds {
      * are {@code field(formRefScope(form, ref, n), element)}.
      */
     public static String formRefScope(String form, String ref, int n) { return form + "." + ref + "." + n; }
+    /**
+     * The Wizard of a wizard form (renderables.md RN15.16 "3-11 built", phase
+     * 3-11; a wizard form holds one Wizard): its step bar, or on a compact
+     * container (below 600 px) the line "Step n of m · label".
+     */
+    public static String formWizard(String form) { return "form." + form + ".wizard"; }
+    /** The wizard's Next (checks the current step; phase 3-11). */
+    public static String wizardNext(String form) { return formWizard(form) + ".next"; }
+    /** The wizard's Back (keeps what was typed; phase 3-11). */
+    public static String wizardBack(String form) { return formWizard(form) + ".back"; }
+    /** The wizard's Finish on its last step (saves everything in one transaction; phase 3-11). */
+    public static String wizardFinish(String form) { return formWizard(form) + ".finish"; }
+    /** The wizard's Cancel (asks once a field changed: {@code dialog.confirm}; phase 3-11). */
+    public static String wizardCancel(String form) { return formWizard(form) + ".cancel"; }
+    /** The summary of the earlier steps on the last step (phase 3-11, P136 A). */
+    public static String wizardSummary(String form) { return formWizard(form) + ".summary"; }
+    /** The red line on top of a step after a refused Finish (phase 3-11, P136 A). */
+    public static String wizardNotSaved(String form) { return formWizard(form) + ".notSaved"; }
+    /** One step of the wizard by its code (phase 3-11): its entry in the step bar; a visited one can be clicked. */
+    public static String formStep(String form, String step) { return "form." + form + ".step." + step; }
+    /** The "!" of a step that holds an error (phase 3-11, P136 A). */
+    public static String formStepError(String form, String step) { return formStep(form, step) + ".error"; }
+    /** The ✓ of a step already passed with Next (phase 3-11). */
+    public static String formStepDone(String form, String step) { return formStep(form, step) + ".done"; }
+    /** The page of a step while it is current (phase 3-11). */
+    public static String formStepContent(String form, String step) { return formStep(form, step) + ".content"; }
+    /** The "Edit" link of a step in the summary (opens that step; phase 3-11). */
+    public static String formStepEdit(String form, String step) { return formStep(form, step) + ".edit"; }
     public static String field(String form, String element) { return "field." + form + "." + element; }
     /**
      * The form's marker while it checks (widgetLibrary.md WG10.5): a check,

@@ -89,16 +89,20 @@ public class AppConfigMutationService {
     /**
      * The form pieces (phase 3-7): the fields and the Action, since phase 3-9
      * Tabs and Tab, since phase 3-10 the FormRef (it draws fields, so it stands
-     * where an Input or a Table stands). They follow the same place rules (inside the content
+     * where an Input or a Table stands), since phase 3-11 Wizard and Step (a
+     * Step only directly in a Wizard; a Wizard alone in its form's content is
+     * the build issue WIZARD_NOT_ALONE). They follow the same place rules (inside the content
      * slot, in FIELD_PLACES; a Tab only directly in a Tabs); only the fields
      * have reload entries and editable defaults.
      */
-    static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef");
+    static final Set<String> FORM_PIECE_TYPES = Set.of("DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef",
+            "Wizard", "Step");
     /**
      * The parents an Input or a Table may stand under inside a form's content
-     * slot (phase 3-6); since phase 3-9 a Tab's content too (a Tabs as well).
+     * slot (phase 3-6); since phase 3-9 a Tab's content too (a Tabs as well);
+     * since phase 3-11 a Step's content.
      */
-    static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box", "TabContent");
+    static final Set<String> FIELD_PLACES = Set.of("FormContent", "GroupContent", "Box", "TabContent", "StepContent");
     /** The places of a Table that hold Actions only (phase 3-8): its slots actions and rowActions. */
     static final Set<String> ACTION_PLACES = Set.of("TableActions", "TableRowActions");
 
@@ -801,6 +805,11 @@ public class AppConfigMutationService {
                     + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode) + " '" + code
                     + "': put it into a Tab's content");
         }
+        if (parent.getType() != null && "Wizard".equals(parent.getType().getCode()) && !"Step".equals(typeCode)) {
+            throw structureRule("The Wizard '" + parent.getCode() + "' holds only Steps, not "
+                    + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode) + " '" + code
+                    + "': put it into a Step's content");
+        }
         var relation = relationFor(parent, typeCode);
         if (relation == null) {
             AppConfigObjectEntity owner = ownerOf(parent);
@@ -838,13 +847,20 @@ public class AppConfigMutationService {
                         : "The Tabs '" + parent.getCode() + "' holds only Tabs, not " + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode)
                         + " '" + code + "': put it into a Tab's content");
             }
+            // a Step stands only directly in a Wizard, a Wizard holds only Steps (phase 3-11)
+            if ("Step".equals(typeCode) != "Wizard".equals(parentType)) {
+                throw structureRule("Step".equals(typeCode)
+                        ? "Step '" + code + "' stands only directly in a Wizard, not under the " + parentType + " '" + parent.getCode() + "'"
+                        : "The Wizard '" + parent.getCode() + "' holds only Steps, not " + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode)
+                        + " '" + code + "': put it into a Step's content");
+            }
             // an Action also stands in a Table's actions or rowActions slot (phase 3-8)
             boolean actionPlace = "Action".equals(typeCode) && ACTION_PLACES.contains(parentType);
-            if (inContent && !FIELD_PLACES.contains(parentType) && !actionPlace && !"Tab".equals(typeCode)) {
+            if (inContent && !FIELD_PLACES.contains(parentType) && !actionPlace && !"Tab".equals(typeCode) && !"Step".equals(typeCode)) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' cannot stand under the " + parentType + " '"
-                        + parent.getCode() + "': a form draws input fields, tables, form refs, actions and tabs in its content slot,"
-                        + " in a Group's content, in a Box and in a Tab's content (and actions in a table's actions and rowActions)");
+                        + parent.getCode() + "': a form draws input fields, tables, form refs, actions, tabs and wizards in its content slot,"
+                        + " in a Group's content, in a Box, in a Tab's content and in a Step's content (and actions in a table's actions and rowActions)");
             }
             if (!inContent && (owner == null || !"DataForm".equals(owner.getType().getCode()))) {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
@@ -909,10 +925,11 @@ public class AppConfigMutationService {
             AppConfigObjectEntity place = chain.get(i);
             String p = place.getType() == null ? "" : place.getType().getCode();
             if ("FormContent".equals(p)) return;
-            boolean slot = Set.of("GroupContent", "TabContent", "TableActions", "TableRowActions").contains(p);
+            boolean slot = Set.of("GroupContent", "TabContent", "StepContent", "TableActions", "TableRowActions").contains(p);
             boolean ok = switch (p) {
-                case "GroupContent", "Box", "TabContent" -> !"Tab".equals(child);
+                case "GroupContent", "Box", "TabContent", "StepContent" -> !"Tab".equals(child) && !"Step".equals(child);
                 case "Tabs" -> "Tab".equals(child);
+                case "Wizard" -> "Step".equals(child);
                 case "TableActions", "TableRowActions" -> "Action".equals(child);
                 default -> false;
             };
@@ -925,8 +942,8 @@ public class AppConfigMutationService {
                 String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;
                 throw structureRule(what + " '" + code + "' would no longer be drawn here: the " + p + " '"
                         + place.getCode() + "' is no place where a form draws fields (a form draws input fields,"
-                        + " tables, form refs, actions and tabs in its content slot, in a Group's content, in a Box and in a"
-                        + " Tab's content there)");
+                        + " tables, form refs, actions, tabs and wizards in its content slot, in a Group's content, in a Box, in a"
+                        + " Tab's content and in a Step's content there)");
             }
         }
         String what = "DataFormElement".equals(typeCode) ? "Input" : typeCode;

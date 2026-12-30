@@ -52,6 +52,7 @@ public final class ConfigReferenceIndex {
     /** Reference rows of kinds the metamodel does not describe (yet): type code to what it names. */
     static final Map<String, String> LEGACY_REFS = Map.of(
             "ViewNodeDataFormRef", FORM,
+            "ViewNodeAddFormRef", FORM,
             "ViewNodeProviderRef", PROVIDER,
             "FilterExpressionRef", EXPRESSION,
             "FilterInjectableRef", EXPRESSION);

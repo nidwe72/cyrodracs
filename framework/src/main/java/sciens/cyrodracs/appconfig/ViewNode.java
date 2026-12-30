@@ -15,6 +15,14 @@ public class ViewNode implements Coded {
     private Long entityProviderRefNodeId;
     private String dataFormRef;
     private Long dataFormRefNodeId;
+    /**
+     * The form "+ Add" opens (formDesigner.md DS4.10, FD14 A; renderables.md
+     * RN15.16 "3-11 built"; phase 3-11, V0081): a wizard form, for example;
+     * null: {@link #dataFormRef}, as before. Opening a row always uses
+     * {@link #dataFormRef} (P136 A, screen 7 A).
+     */
+    private String addFormRef;
+    private Long addFormRefNodeId;
     private String content;
     private Long contentNodeId;
     /** Shows "+" on an ENTITY_LIST (default true; `viewIntegration.md` V5). */
@@ -69,6 +77,12 @@ public class ViewNode implements Coded {
 
     public Long getDataFormRefNodeId() { return dataFormRefNodeId; }
     public void setDataFormRefNodeId(Long dataFormRefNodeId) { this.dataFormRefNodeId = dataFormRefNodeId; }
+
+    public String getAddFormRef() { return addFormRef; }
+    public void setAddFormRef(String addFormRef) { this.addFormRef = addFormRef; }
+
+    public Long getAddFormRefNodeId() { return addFormRefNodeId; }
+    public void setAddFormRefNodeId(Long addFormRefNodeId) { this.addFormRefNodeId = addFormRefNodeId; }
 
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }

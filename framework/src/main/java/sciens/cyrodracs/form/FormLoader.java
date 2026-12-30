@@ -199,7 +199,7 @@ public final class FormLoader {
         Set<String> containers = new HashSet<>();
         FormContent content = form.getContent();
         if (content != null) {
-            walk(form, content.getChildren(), false, List.of(), gridTypeRows, elements, pieces, actions, containers, issues);
+            walk(form, content.getChildren(), null, List.of(), gridTypeRows, elements, pieces, actions, containers, issues);
         }
         form.setStoredActions(actions);
         autoReloads(form, elements, pieces, containers);
@@ -208,11 +208,13 @@ public final class FormLoader {
 
     /**
      * The children of a place the form view draws pieces in, with the rules of
-     * the containers around it; {@code inTabs}: the place is a Tabs (phase
-     * 3-9), the only place a Tab is drawn (elsewhere it is left out with what
-     * it holds: {@code TAB_OUTSIDE_TABS}).
+     * the containers around it; {@code parent}: the container whose children
+     * these are (null: the content slot itself). A Tab is drawn only in a Tabs
+     * (phase 3-9), a Step only in a Wizard and a Wizard only directly in the
+     * content slot (phase 3-11); elsewhere each is left out with what it holds
+     * ({@link #drawnIn}).
      */
-    private static void walk(DataForm form, List<?> children, boolean inTabs, List<VisibilityRule> rules, Map<Long, Long> gridTypeRows,
+    private static void walk(DataForm form, List<?> children, Object parent, List<VisibilityRule> rules, Map<Long, Long> gridTypeRows,
                              Map<String, DataFormElement> elements, Map<String, IPiece> pieces,
                              Map<String, Action> actions, Set<String> containers, List<ConfigIssue> issues) {
         for (Object child : children) {
@@ -230,7 +232,7 @@ public final class FormLoader {
                 // one form inside another (phase 3-10): its children read as a table's rows
                 element = fromFormRef(ref);
             } else if (child instanceof IPiece piece) {
-                if (piece instanceof Tab && !inTabs) continue;
+                if (!drawnIn(piece, parent)) continue;
                 if (piece.getCode() != null) pieces.putIfAbsent(piece.getCode(), piece);
                 List<?> inner = containerChildren(piece);
                 if (inner != null && drawnByForm(piece)) {
@@ -240,7 +242,7 @@ public final class FormLoader {
                         innerRules = new ArrayList<>(rules);
                         innerRules.add(a.getVisibilityRule());
                     }
-                    walk(form, inner, piece instanceof Tabs, innerRules, gridTypeRows, elements, pieces, actions, containers, issues);
+                    walk(form, inner, piece, innerRules, gridTypeRows, elements, pieces, actions, containers, issues);
                 }
                 continue;
             } else {
@@ -277,24 +279,44 @@ public final class FormLoader {
     /**
      * The children a container shows in a form, where fields may stand (phase
      * 3-6): a Group's content, a Box's children; since phase 3-9 a Tabs' Tabs
-     * and a Tab's content; null for any other piece.
+     * and a Tab's content; since phase 3-11 a Wizard's Steps and a Step's
+     * content; null for any other piece.
      */
     public static List<?> containerChildren(Object piece) {
         if (piece instanceof Group g) return g.getContent() == null ? List.of() : g.getContent().getChildren();
         if (piece instanceof Box b) return b.getChildren();
         if (piece instanceof Tabs t) return t.getChildren();
         if (piece instanceof Tab t) return t.getContent() == null ? List.of() : t.getContent().getChildren();
+        if (piece instanceof Wizard w) return w.getChildren();
+        if (piece instanceof Step s) return s.getContent() == null ? List.of() : s.getContent().getChildren();
         return null;
+    }
+
+    /**
+     * May the form view draw {@code piece} among the children of
+     * {@code parent} (null: the content slot itself)? A Tab only in a Tabs
+     * (phase 3-9, else {@code TAB_OUTSIDE_TABS}), a Step only in a Wizard and a
+     * Wizard only directly in the content slot (phase 3-11, else
+     * {@code STEP_OUTSIDE_WIZARD} or {@code WIZARD_NOT_ALONE}); any other
+     * piece wherever its parent draws pieces.
+     */
+    public static boolean drawnIn(Object piece, Object parent) {
+        if (piece instanceof Tab) return parent instanceof Tabs;
+        if (piece instanceof Step) return parent instanceof Wizard;
+        if (piece instanceof Wizard) return parent == null;
+        return true;
     }
 
     /**
      * True when the form view draws {@code piece} itself as a container (its
      * frame or bar and its nodes): a Group or Box that holds a form piece
      * ({@link #holdsField}) and, always, a Tabs and a Tab (phase 3-9: a tab
-     * without fields still holds the display pieces of its page).
+     * without fields still holds the display pieces of its page), a Wizard and
+     * a Step (phase 3-11, the same reason).
      */
     public static boolean drawnByForm(Object piece) {
-        return piece instanceof Tabs || piece instanceof Tab || holdsField(piece);
+        return piece instanceof Tabs || piece instanceof Tab || piece instanceof Wizard || piece instanceof Step
+                || holdsField(piece);
     }
 
     /**

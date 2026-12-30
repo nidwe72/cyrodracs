@@ -227,6 +227,8 @@ public class AppConfigTreeBuilder {
         // a form must not embed itself through FormRefs (phase 3-10): a build issue, so a change that
         // would close such a cycle is refused (AppConfigChangeService)
         ctx.issues.addAll(sciens.cyrodracs.form.FormChecks.embedCycles(dataForms));
+        // a Wizard is the only piece of its form's content (phase 3-11, FD14 A): a build issue as well
+        ctx.issues.addAll(sciens.cyrodracs.form.FormChecks.wizardsAlone(dataForms));
         return config;
     }
 
@@ -381,6 +383,10 @@ public class AppConfigTreeBuilder {
             } else if ("ViewNodeDataFormRef".equals(childTypeCode)) {
                 node.setDataFormRef(child.getCode());
                 node.setDataFormRefNodeId(child.getId());
+            } else if ("ViewNodeAddFormRef".equals(childTypeCode)) {
+                // the form "+ Add" opens (phase 3-11, FD14 A)
+                node.setAddFormRef(child.getCode());
+                node.setAddFormRefNodeId(child.getId());
             } else if ("ViewNodeContent".equals(childTypeCode)) {
                 node.setContent(child.getCode());
                 node.setContentNodeId(child.getId());

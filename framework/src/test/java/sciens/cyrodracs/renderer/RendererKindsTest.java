@@ -40,9 +40,9 @@ class RendererKindsTest {
                 "DataForm", "FormTitle", "FormContent", "FormMessage", "FormActions", "DataFormElement", "Table",
                 "ValidityRule", "EditabilityRule", "ContextBinding", "TableColumn", "Action",
                 "TableTitle", "TableActions", "TableRowActions", "TableEmpty", "TableFooter", "Tabs", "Tab", "TabContent",
-                "FormRef"),
+                "FormRef", "Wizard", "Step", "StepContent"),
                 production.kinds().stream().map(KindDescriptor::code).toList(),
-                "the pilot, 1a, the 24 kinds (RN15.6, phase 3-0), the form kinds (phase 3-2), the Action (3-7), the Table's slots (3-8), Tabs, Tab, TabContent (3-9) and FormRef (3-10)");
+                "the pilot, 1a, the 24 kinds (RN15.6, phase 3-0), the form kinds (phase 3-2), the Action (3-7), the Table's slots (3-8), Tabs, Tab, TabContent (3-9), FormRef (3-10) and Wizard, Step, StepContent (3-11)");
         assertTrue(production.kind("EntityRenderer").orElseThrow().relation("children").orElseThrow().ordered());
         assertTrue(production.kind("OptionalGroup").orElseThrow().relation("children").orElseThrow().ordered());
         assertFalse(production.kind("EntityRenderer").orElseThrow().relation("sortFields").orElseThrow().ordered(),
@@ -72,7 +72,8 @@ class RendererKindsTest {
         List<String> inline = List.of("Text", "Field", "Literal", "Range", "OptionalGroup");
         List<String> pieces = List.of("Text", "Field", "Literal", "Range", "OptionalGroup", "Badge", "Chip",
                 "StatusDot", "Box", "Stretch", "Spacing", "Ref", "Each", "Injectable", "Group", "Alert", "Separator",
-                "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef");
+                "Icon", "Image", "DataFormElement", "Table", "Action", "Tabs", "Tab", "FormRef", "Wizard", "Step");
+        // since phase 3-11 Wizard and Step are form pieces (only a form draws them; a Step only in a Wizard);
         // since phase 3-10 the FormRef is a form piece (it draws fields, so it stands where they stand);
         // since phase 3-9 Tabs and Tab are form pieces (only a form draws them; a Tab only in a Tabs);
         // since phase 3-7 the Action leaf is a form piece as well;

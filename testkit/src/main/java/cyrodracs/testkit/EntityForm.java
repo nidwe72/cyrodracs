@@ -87,6 +87,15 @@ public final class EntityForm {
      */
     public static boolean reveal(Page page, String form, String id) {
         if (page.getByTestId(id).count() > 0) return true;
+        // a wizard (phase 3-11): the steps already visited can be opened from the step bar; a later step
+        // is reached only with Next (next())
+        String stepPrefix = TestIds.formStep(form, "");
+        for (String step : FlutterUi.idsMatching(page, stepPrefix, "")) {
+            if (step.isEmpty() || step.contains(".")) continue; // .error, .done, .content, .edit
+            FlutterUi.click(page.getByTestId(stepPrefix + step));
+            FlutterUi.nextFrames(page);
+            if (page.getByTestId(id).count() > 0) return true;
+        }
         String prefix = TestIds.formTab(form, "");
         for (String tab : FlutterUi.idsMatching(page, prefix, "")) {
             if (tab.isEmpty() || tab.contains(".")) continue; // .error, .content
@@ -111,7 +120,59 @@ public final class EntityForm {
      * record's id). Fails when no save was sent (a message blocked it).
      */
     public String save() {
-        Locator save = saveButton();
+        return saveWith(saveButton());
+    }
+
+    /**
+     * Clicks the wizard's Finish (renderables.md RN15.16 "3-11 built", phase
+     * 3-11) and waits as {@link #save()} does; returns the save's answer.
+     * Fails when no save was sent (Finish was refused: see
+     * {@link #finishBlocked()}).
+     */
+    public String finish() {
+        Locator finish = page.getByTestId(TestIds.wizardFinish(form));
+        finish.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        return saveWith(finish);
+    }
+
+    /** Clicks Finish when a field or the server is expected to refuse it; fails if a save was sent (phase 3-11). */
+    public void finishBlocked() {
+        blockedWith(page.getByTestId(TestIds.wizardFinish(form)));
+    }
+
+    /**
+     * Clicks the wizard's Next (phase 3-11) and waits for its check by the
+     * form's "checking" marker (a refused Next stays on the step and shows the
+     * messages); returns this form.
+     */
+    public EntityForm next() {
+        Locator next = page.getByTestId(TestIds.wizardNext(form));
+        next.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED));
+        FlutterUi.waitForChecks(page, form, true, () -> FlutterUi.click(next));
+        FlutterUi.nextFrames(page);
+        return this;
+    }
+
+    /** Clicks the wizard's Back (phase 3-11); returns this form. */
+    public EntityForm previous() {
+        FlutterUi.click(page.getByTestId(TestIds.wizardBack(form)));
+        FlutterUi.nextFrames(page);
+        return this;
+    }
+
+    /** Opens step {@code step} by its entry in the step bar (a step already visited; phase 3-11); returns this form. */
+    public EntityForm step(String step) {
+        FlutterUi.click(page.getByTestId(TestIds.formStep(form, step)));
+        FlutterUi.nextFrames(page);
+        return this;
+    }
+
+    /** Is step {@code step} the current one (its page is on the page; phase 3-11)? */
+    public boolean onStep(String step) {
+        return page.getByTestId(TestIds.formStepContent(form, step)).count() > 0;
+    }
+
+    private String saveWith(Locator save) {
         List<com.microsoft.playwright.Response> saves = new java.util.ArrayList<>();
         java.util.function.Consumer<com.microsoft.playwright.Response> watch = r -> {
             if (isSave(r.request())) saves.add(r);
@@ -145,13 +206,16 @@ public final class EntityForm {
      * check) and fails if a save request was sent.
      */
     public void saveBlocked() {
+        blockedWith(saveButton());
+    }
+
+    private void blockedWith(Locator save) {
         java.util.List<String> saves = new java.util.ArrayList<>();
         java.util.function.Consumer<com.microsoft.playwright.Request> watch = r -> {
             if (isSave(r)) saves.add(r.postData());
         };
         page.onRequest(watch);
         try {
-            Locator save = saveButton();
             FlutterUi.waitForChecks(page, form, true, () -> FlutterUi.click(save));
             if (!saves.isEmpty()) throw new AssertionError(form + ": saved although the check gave a message: " + saves);
         } finally {

@@ -150,6 +150,33 @@ public final class FormChecks {
     }
 
     /**
+     * The Wizard rules that need the other forms (renderables.md RN15.16
+     * "3-11 built"; phase 3-11), warnings: {@code DANGLING_REFERENCE} for an
+     * {@code afterFinish} form that does not exist, and
+     * {@code WIZARD_AFTER_FINISH_ENTITY} for one of another entity than the
+     * wizard's form (the new record could not open there; the wizard then
+     * goes back to its opener).
+     */
+    public static List<ConfigIssue> checkWizards(DataForm form, Map<String, DataForm> forms) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (Object node : drawnNodes(form)) {
+            if (!(node instanceof Wizard wizard) || wizard.getAfterFinish() == null || wizard.getAfterFinish().isBlank()) continue;
+            String where = "Form '" + form.getCode() + "', Wizard '" + wizard.getCode() + "'";
+            Long id = wizard.getAfterFinishNodeId() != null ? wizard.getAfterFinishNodeId() : wizard.getId();
+            DataForm after = forms.get(wizard.getAfterFinish());
+            if (after == null) {
+                issues.add(ConfigIssue.warning("DANGLING_REFERENCE", id, where + ": the form after Finish '"
+                        + wizard.getAfterFinish() + "' does not exist"));
+            } else if (!java.util.Objects.equals(after.getEntity(), form.getEntity())) {
+                issues.add(ConfigIssue.warning("WIZARD_AFTER_FINISH_ENTITY", id, where + ": the form after Finish '"
+                        + after.getCode() + "' shows " + after.getEntity() + ", the wizard saves " + form.getEntity()
+                        + "; after Finish the wizard goes back to where it was opened"));
+            }
+        }
+        return issues;
+    }
+
+    /**
      * A form must not embed itself (renderables.md RN15.16 "3-10 built"; phase
      * 3-10, duck 5), directly or through a chain of FormRefs:
      * {@code FORM_EMBEDS_ITSELF} on every FormRef that starts such a cycle
@@ -184,6 +211,40 @@ public final class FormChecks {
         return issues;
     }
 
+    /**
+     * A Wizard is its own form (formDesigner.md DS4.10, FD14 A; renderables.md
+     * RN15.16 "3-11 built"; phase 3-11, duck 5): it stands directly in its
+     * form's content slot and is the only piece there. {@code WIZARD_NOT_ALONE}
+     * on every Wizard that has a sibling in the content slot or stands deeper
+     * (in a Group, a Box, a Tab, a Step …). The tree builder adds these to its
+     * build issues, so the server refuses an insert or a move beside a Wizard
+     * and a Wizard put into a form that holds other pieces.
+     */
+    public static List<ConfigIssue> wizardsAlone(Map<String, DataForm> forms) {
+        List<ConfigIssue> issues = new ArrayList<>();
+        for (DataForm form : forms.values()) {
+            FormContent content = form.getContent();
+            if (content == null) continue;
+            List<?> top = content.getChildren();
+            for (Object n : RendererChecks.nodesBelow(content)) {
+                if (!(n instanceof Wizard wizard)) continue;
+                String where = "Form '" + form.getCode() + "', Wizard '" + wizard.getCode() + "': a Wizard is the only"
+                        + " piece of its form's content (a wizard is its own form)";
+                boolean direct = top.stream().anyMatch(c -> c == wizard);
+                if (!direct) {
+                    issues.add(ConfigIssue.warning("WIZARD_NOT_ALONE", wizard.getId(), where
+                            + "; this one stands deeper, not directly in the content slot"));
+                } else if (top.size() > 1) {
+                    List<String> others = new ArrayList<>();
+                    for (Object c : top) if (c != wizard) others.add(kindOf(c) + " '" + codeOf(c) + "'");
+                    issues.add(ConfigIssue.warning("WIZARD_NOT_ALONE", wizard.getId(), where + "; beside it stand "
+                            + String.join(", ", others)));
+                }
+            }
+        }
+        return issues;
+    }
+
     /** The forms from {@code from} to {@code target} along FormRefs (both included), or null when there is no way. */
     private static List<String> pathBack(String from, String target, Map<String, List<FormRef>> refs, Set<String> seen) {
         if (from.equals(target)) return new ArrayList<>(List.of(from));
@@ -211,16 +272,20 @@ public final class FormChecks {
     }
 
     private static void drawn(List<?> children, List<Object> out) {
-        drawn(children, false, out);
+        drawn(children, null, out);
     }
 
-    /** {@code inTabs}: the children of a Tabs, the only place a Tab is drawn (phase 3-9). */
-    private static void drawn(List<?> children, boolean inTabs, List<Object> out) {
+    /**
+     * {@code parent}: the container whose children these are (null: the
+     * content slot); a Tab is drawn only in a Tabs (phase 3-9), a Step only in
+     * a Wizard, a Wizard only directly in the content slot (phase 3-11).
+     */
+    private static void drawn(List<?> children, Object parent, List<Object> out) {
         for (Object child : children) {
-            if (child instanceof Tab && !inTabs) continue;
+            if (!FormLoader.drawnIn(child, parent)) continue;
             out.add(child);
             List<?> inner = FormLoader.containerChildren(child);
-            if (inner != null && FormLoader.drawnByForm(child)) drawn(inner, child instanceof Tabs, out);
+            if (inner != null && FormLoader.drawnByForm(child)) drawn(inner, child, out);
         }
     }
 
@@ -238,6 +303,13 @@ public final class FormChecks {
         if (form.getTitle() != null) all.addAll(RendererChecks.nodesBelow(form.getTitle()));
         for (Object node : all) {
             if (!(node instanceof IFormPiece field) || drawn.contains(node)) continue;
+            if (node instanceof Wizard) continue; // the build issue WIZARD_NOT_ALONE names it (wizardsAlone)
+            if (node instanceof Step) {
+                issues.add(ConfigIssue.warning("STEP_OUTSIDE_WIZARD", RendererChecks.idOfNode(node), "Form '"
+                        + form.getCode() + "', Step '" + field.getCode() + "': a Step stands only directly in a Wizard;"
+                        + " this one and what it holds are never shown"));
+                continue;
+            }
             if (node instanceof Tab) {
                 issues.add(ConfigIssue.warning("TAB_OUTSIDE_TABS", RendererChecks.idOfNode(node), "Form '"
                         + form.getCode() + "', Tab '" + field.getCode() + "': a Tab stands only directly in a Tabs;"
@@ -246,8 +318,8 @@ public final class FormChecks {
             }
             issues.add(ConfigIssue.warning("FIELD_OUTSIDE_CONTENT", RendererChecks.idOfNode(node), "Form '"
                     + form.getCode() + "', " + kindOf(node) + " '" + field.getCode() + "': a form draws input"
-                    + " fields, tables, form refs, actions and tabs only in its content slot, in a Group's content, in a Box"
-                    + " and in a Tab's content there (and actions in a table's actions and rowActions); this one"
+                    + " fields, tables, form refs, actions, tabs and wizards only in its content slot, in a Group's content, in a Box,"
+                    + " in a Tab's content and in a Step's content there (and actions in a table's actions and rowActions); this one"
                     + " is never shown"));
         }
     }

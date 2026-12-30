@@ -61,12 +61,14 @@ public record FormPiece(IPiece piece, boolean holdsFields, List<String> autoRelo
         return piece instanceof AbstractPiece a && a.getHints() instanceof LayoutHints h ? h.getLabel() : null;
     }
 
-    /** The stored reload entries (a Group's, a Box's, since 3-9 a Tabs' or a Tab's {@code reloadOnChangeOf}); empty for other kinds. */
+    /** The stored reload entries (a Group's, a Box's, since 3-9 a Tabs' or a Tab's, since 3-11 a Wizard's or a Step's {@code reloadOnChangeOf}); empty for other kinds. */
     public List<String> storedReloadOnChangeOf() {
         if (piece instanceof Group g && g.getReloadOnChangeOf() != null) return g.getReloadOnChangeOf();
         if (piece instanceof Box b && b.getReloadOnChangeOf() != null) return b.getReloadOnChangeOf();
         if (piece instanceof Tabs t && t.getReloadOnChangeOf() != null) return t.getReloadOnChangeOf();
         if (piece instanceof Tab t && t.getReloadOnChangeOf() != null) return t.getReloadOnChangeOf();
+        if (piece instanceof Wizard w && w.getReloadOnChangeOf() != null) return w.getReloadOnChangeOf();
+        if (piece instanceof Step s && s.getReloadOnChangeOf() != null) return s.getReloadOnChangeOf();
         return List.of();
     }
 

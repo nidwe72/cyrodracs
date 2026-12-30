@@ -32,10 +32,16 @@ public final class ScreenConfig {
     /** A column of a list or a GRID element. */
     public record Column(String key) {}
 
-    /** A ViewNode. {@code dataFormRef} may be null (a list without a form). */
+    /**
+     * A ViewNode. {@code dataFormRef} may be null (a list without a form);
+     * {@code addFormRef} is the form "+" opens when it is not the view's own
+     * (phase 3-11, e.g. a wizard), else null.
+     */
     public record View(int id, String code, String type, String label, String dataFormRef,
-                       boolean allowAdd, List<Column> columns) {
+                       boolean allowAdd, List<Column> columns, String addFormRef) {
         public boolean isEntityList() { return "ENTITY_LIST".equals(type); }
+        /** The form "+" opens: {@code addFormRef}, else {@code dataFormRef}. */
+        public String addForm() { return addFormRef != null ? addFormRef : dataFormRef; }
         @Override public String toString() { return code; }
     }
 
@@ -64,12 +70,23 @@ public final class ScreenConfig {
         public boolean hasOwnBinding() { return dataBinding != null && !dataBinding.contains("."); }
     }
 
-    /** A DataForm. {@code entity} is null for forms that save nothing. */
-    public record Form(String code, String entity, List<Element> elements) {
+    /**
+     * A DataForm. {@code entity} is null for forms that save nothing.
+     * {@code steps}: the Steps of its Wizard in order when the form is a
+     * wizard form (its content holds only a Wizard; phase 3-11), else empty;
+     * {@code afterFinish} the form the app opens with the new record after
+     * Finish (null: back to the list).
+     */
+    public record Form(String code, String entity, List<Element> elements, List<Step> steps, String afterFinish) {
         public Optional<Element> element(String code) {
             return elements.stream().filter(e -> e.code().equals(code)).findFirst();
         }
+        /** A wizard form: one step at a time, Next and Finish (phase 3-11). */
+        public boolean isWizard() { return !steps.isEmpty(); }
     }
+
+    /** A Step of a wizard form with the codes of its Inputs and Tables in order (phase 3-11). */
+    public record Step(String code, List<String> elements) {}
 
     /** A GRID element together with its form. */
     public record Grid(Form form, Element element) {
@@ -78,7 +95,7 @@ public final class ScreenConfig {
     }
 
     private static final String VIEW_FIELDS =
-            "id code type label dataFormRef allowAdd tableColumns { key }";
+            "id code type label dataFormRef addFormRef allowAdd tableColumns { key }";
     private static final int VIEW_DEPTH = 8;
 
     private final List<View> views;
@@ -101,10 +118,30 @@ public final class ScreenConfig {
         for (JsonElement f : config.getAsJsonArray("dataForms")) {
             JsonObject o = f.getAsJsonObject();
             List<Element> elements = new ArrayList<>();
-            collectElements(tree(o), elements);
-            forms.put(str(o, "code"), new Form(str(o, "code"), str(o, "entity"), List.copyOf(elements)));
+            JsonObject tree = tree(o);
+            collectElements(tree, elements);
+            JsonObject wizard = wizard(tree);
+            List<Step> steps = new ArrayList<>();
+            if (wizard != null && wizard.get("children") instanceof JsonArray stepNodes) {
+                for (JsonElement s : stepNodes) {
+                    if (!s.isJsonObject() || !"Step".equals(str(s.getAsJsonObject(), "kind"))) continue;
+                    List<Element> in = new ArrayList<>();
+                    collectElements(s.getAsJsonObject(), in);
+                    steps.add(new Step(str(s.getAsJsonObject(), "code"), in.stream().map(Element::code).toList()));
+                }
+            }
+            forms.put(str(o, "code"), new Form(str(o, "code"), str(o, "entity"), List.copyOf(elements),
+                    List.copyOf(steps), wizard == null ? null : str(wizard, "afterFinish")));
         }
         return new ScreenConfig(List.copyOf(views), forms);
+    }
+
+    /** The form's Wizard when it is the only node of the content slot (phase 3-11), else null. */
+    private static JsonObject wizard(JsonObject tree) {
+        if (!(tree.get("content") instanceof JsonObject content)) return null;
+        if (!(content.get("children") instanceof JsonArray children) || children.size() != 1) return null;
+        JsonElement only = children.get(0);
+        return only.isJsonObject() && "Wizard".equals(str(only.getAsJsonObject(), "kind")) ? only.getAsJsonObject() : null;
     }
 
     /** The kind of an Input in the form tree (its type code; renderables.md RN15.2). */
@@ -171,7 +208,8 @@ public final class ScreenConfig {
         for (JsonElement n : nodes) {
             JsonObject o = n.getAsJsonObject();
             out.add(new View(o.get("id").getAsInt(), str(o, "code"), str(o, "type"), str(o, "label"),
-                    str(o, "dataFormRef"), bool(o, "allowAdd"), columns(o.getAsJsonArray("tableColumns"))));
+                    str(o, "dataFormRef"), bool(o, "allowAdd"), columns(o.getAsJsonArray("tableColumns")),
+                    str(o, "addFormRef")));
             collectViews(o.getAsJsonArray("children"), out);
         }
     }

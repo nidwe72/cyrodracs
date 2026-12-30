@@ -858,6 +858,105 @@ class FormLoadingTest {
         assertTrue(cycle.get(0).message().contains("contactForm → addressForm → contactForm"), cycle.get(0).message());
     }
 
+    /**
+     * Phase 3-11 (renderables.md RN15.16 "3-11 built"; P23 A, P136 A, FD14 A):
+     * a Wizard holds Steps, each with a plain label and a content slot where
+     * fields are drawn; Wizard and Step are containers the form view draws
+     * itself, a Step's rule is carried by its fields; a Step outside a Wizard
+     * is left out and reported; a Wizard is the only piece of its form's
+     * content (the build issue WIZARD_NOT_ALONE), both ways: a piece beside
+     * it, and a Wizard deeper in a form.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aWizardOfStepsInATreeForm() {
+        flatContactForm();
+        convertToTree();
+        // the wizard form: contactWizard, one Wizard of two Steps
+        row(700, 1L, "DataForm", "contactWizard", null, 3);
+        row(701, 700L, "DataFormEntityType", "contactWizard_entity", "CONTACT", null);
+        row(702, 700L, "FormContent", "contactWizard_content");
+        row(710, 702L, "Wizard", "steps", null, 1);
+        row(711, 710L, "WizardAfterFinish", "contactForm");
+        row(712, 710L, "WizardSummary", "false");
+        row(720, 710L, "Step", "who", null, 1);
+        row(721, 720L, "StepLabel", "Who");
+        row(722, 720L, "StepContent", "who_content");
+        row(723, 722L, "DataFormElement", "name", null, 1);
+        row(724, 723L, "DataFormElementType", "name_type", "INPUT_STRING", null);
+        row(725, 723L, "DataBinding", "name");
+        row(726, 723L, "Mandatory", "true");
+        row(730, 710L, "Step", "reach", null, 2);
+        row(731, 730L, "StepContent", "reach_content");
+        row(732, 731L, "DataFormElement", "mail", null, 1);
+        row(733, 732L, "DataFormElementType", "mail_type", "INPUT_EMAIL", null);
+        row(734, 732L, "DataBinding", "email");
+        row(735, 730L, "VisibilityRule", "reach_visibility");
+        row(736, 735L, "VisibilityRulePath", "name");
+
+        AppConfigTreeBuilder.BuildResult result = builder.build();
+        assertEquals(List.of(), result.issues());
+        DataForm form = result.config().getDataForms().get("contactWizard");
+        assertEquals(List.of("name", "mail"), List.copyOf(form.getElements().keySet()), "the fields of the steps, in order");
+        assertEquals(List.of("name"), form.getElements().get("mail").getContainerRules().stream()
+                .map(sciens.cyrodracs.appconfig.VisibilityRule::getPath).toList(), "the Step's rule");
+        assertEquals(List.of("steps", "who", "reach"), List.copyOf(form.getPieces().keySet()));
+        assertTrue(form.getPieces().get("steps").holdsFields());
+        assertTrue(form.getPieces().get("reach").holdsFields());
+        assertEquals(List.of("name"), form.getPieces().get("reach").reloadOnChangeOf(), "the path rule's reload entry");
+        assertEquals(List.of(), FormChecks.check(form).stream().map(ConfigIssue::code).toList());
+        assertEquals(List.of(), FormChecks.checkWizards(form, result.config().getDataForms()));
+
+        Map<String, Object> wizard = tableNode(form.getTree(), "steps");
+        assertEquals("Wizard", wizard.get("kind"));
+        assertEquals("contactForm", wizard.get("afterFinish"));
+        assertEquals(false, wizard.get("summary"));
+        assertEquals(true, wizard.get("holdsFields"));
+        List<Map<String, Object>> steps = (List<Map<String, Object>>) wizard.get("children");
+        assertEquals(List.of("who", "reach"), steps.stream().map(t -> t.get("code")).toList());
+        assertEquals("Who", steps.get(0).get("label"));
+        Map<String, Object> content = (Map<String, Object>) steps.get(1).get("content");
+        assertEquals("StepContent", content.get("kind"));
+        assertEquals(List.of("mail"), ((List<Map<String, Object>>) content.get("children")).stream()
+                .map(c -> c.get("code")).toList());
+
+        // the form after Finish: unknown, then of another entity
+        byId(711).setCode("nowhere");
+        assertEquals(List.of("DANGLING_REFERENCE"), FormChecks.checkWizards(builder.build().config().getDataForms()
+                .get("contactWizard"), builder.build().config().getDataForms()).stream().map(ConfigIssue::code).toList());
+        byId(711).setCode("contactForm");
+
+        // a piece beside the Wizard: WIZARD_NOT_ALONE, a build issue on the Wizard
+        row(740, 702L, "DataFormElement", "beside", null, 1);
+        row(741, 740L, "DataFormElementType", "beside_type", "INPUT_STRING", null);
+        List<ConfigIssue> alone = builder.build().issues().stream().filter(i -> i.code().equals("WIZARD_NOT_ALONE")).toList();
+        assertEquals(List.of(710L), alone.stream().map(ConfigIssue::nodeId).toList());
+        assertTrue(alone.get(0).message().contains("Input 'beside'"), alone.get(0).message());
+        rows.removeIf(r -> r.getId() == 740 || r.getId() == 741);
+        // a Wizard deeper, in a Step's content: WIZARD_NOT_ALONE as well, and it is not drawn
+        row(750, 722L, "Wizard", "inner", null, 2);
+        assertEquals(List.of(750L), builder.build().issues().stream().filter(i -> i.code().equals("WIZARD_NOT_ALONE"))
+                .map(ConfigIssue::nodeId).toList());
+        assertFalse(builder.build().config().getDataForms().get("contactWizard").getPieces().containsKey("inner"));
+        rows.removeIf(r -> r.getId() == 750);
+        // a Wizard put into a form that holds other pieces (contactForm's content)
+        row(760, 900L, "Wizard", "late", null, 40);
+        assertEquals(List.of(760L), builder.build().issues().stream().filter(i -> i.code().equals("WIZARD_NOT_ALONE"))
+                .map(ConfigIssue::nodeId).toList());
+        rows.removeIf(r -> r.getId() == 760);
+
+        // a Step outside a Wizard, holding an Input: never drawn
+        row(770, 900L, "Step", "strayStep", null, 41);
+        row(771, 770L, "StepContent", "strayStep_content");
+        row(772, 771L, "DataFormElement", "strayInput", null, 1);
+        row(773, 772L, "DataFormElementType", "strayInput_type", "INPUT_STRING", null);
+        DataForm contact = builder.build().config().getDataForms().get("contactForm");
+        assertFalse(contact.getElements().containsKey("strayInput"));
+        Map<String, List<Long>> byCode = FormChecks.check(contact).stream().collect(Collectors.groupingBy(
+                ConfigIssue::code, LinkedHashMap::new, Collectors.mapping(ConfigIssue::nodeId, Collectors.toList())));
+        assertEquals(Map.of("STEP_OUTSIDE_WIZARD", List.of(770L), "FIELD_OUTSIDE_CONTENT", List.of(772L)), byCode);
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> tableNode(Map<String, Object> tree, String code) {
         for (Object c : (List<Object>) ((Map<String, Object>) tree.get("content")).get("children")) {

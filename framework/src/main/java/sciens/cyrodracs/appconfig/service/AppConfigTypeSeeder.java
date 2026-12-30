@@ -189,6 +189,10 @@ public class AppConfigTypeSeeder {
         ensureType("ViewNodeContent", viewNodeType, "content", false, false,
                 "java.lang.String");
 
+        // the form "+ Add" opens (phase 3-11, V0081); none: the view's form
+        ensureType("ViewNodeAddFormRef", viewNodeType, "addFormRef", false, false,
+                "java.lang.String");
+
         // "+" on a list view (V5): "false" hides it; no row means true
         ensureType("ViewNodeAllowAdd", viewNodeType, "allowAdd", false, false,
                 "java.lang.Boolean");

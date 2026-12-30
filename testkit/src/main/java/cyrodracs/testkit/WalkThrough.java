@@ -56,7 +56,7 @@ public final class WalkThrough {
         EntityList list = EntityList.open(page, view.code());
         int total = list.total();
         assertEquals(totalFromBackend(view), total, view.code() + ": total");
-        boolean addable = view.allowAdd() && view.dataFormRef() != null;
+        boolean addable = view.allowAdd() && view.addForm() != null;
         assertEquals(addable, list.hasAdd(), view.code() + ": '+' shown");
         if (view.dataFormRef() == null || total == 0) {
             outcome.finish();
@@ -78,18 +78,37 @@ public final class WalkThrough {
      * Creates a record with "+", filling only the mandatory fields (and the
      * hinted ones and the enum choice fields), saves it, finds it in the list, reopens it and checks
      * the entered values, then deletes it. The total is the same as before.
+     * A view whose "+" opens a wizard form (its {@code addFormRef}, phase
+     * 3-11) is filled step by step with Next and saved with Finish; the form
+     * the app opens after Finish is closed, and the record reopens in the
+     * view's own form, where the values are found by their bindings.
      */
     public void createReopenDelete(View view) {
         KnownGaps.Outcome outcome = gaps.outcome();
         EntityList list = EntityList.open(page, view.code());
         int before = list.total();
         String opened = evaluated(list::clickAdd);
-        outcome.require("addForm:" + view.code(), view.dataFormRef().equals(opened),
-                "'+' opens form " + opened + ", expected " + view.dataFormRef());
+        outcome.require("addForm:" + view.code(), view.addForm().equals(opened),
+                "'+' opens form " + opened + ", expected " + view.addForm());
         Form form = form(opened);
         EntityForm editor = EntityForm.current(page, opened);
-        Map<String, String> entered = fill(editor, form, Set.of());
-        int id = savedId(outcome, "save:" + view.code(), editor.save());
+        Map<String, String> entered;
+        int id;
+        if (form.isWizard()) {
+            entered = new LinkedHashMap<>();
+            for (int i = 0; i < form.steps().size(); i++) {
+                Set<String> step = new HashSet<>(form.steps().get(i).elements());
+                Set<String> others = new HashSet<>();
+                for (Element e : form.elements()) if (!step.contains(e.code())) others.add(e.code());
+                entered.putAll(fill(editor, form, others));
+                if (i < form.steps().size() - 1) editor.next();
+            }
+            id = savedId(outcome, "save:" + view.code(), editor.finish());
+            if (form.afterFinish() != null) EntityForm.current(page, form.afterFinish()).back(0);
+        } else {
+            entered = fill(editor, form, Set.of());
+            id = savedId(outcome, "save:" + view.code(), editor.save());
+        }
 
         list = EntityList.current(page, view.code());
         page.waitForCondition(() -> totalFromBackend(view) == before + 1);
@@ -97,11 +116,20 @@ public final class WalkThrough {
         find(list, view, form, entered, id);
 
         String reopened = openRow(view.code(), String.valueOf(id));
-        assertEquals(opened, reopened, view.code() + ": form of the new record");
+        assertEquals(form.isWizard() ? view.dataFormRef() : opened, reopened, view.code() + ": form of the new record");
         EntityForm again = EntityForm.current(page, reopened);
+        Form reopenedForm = form(reopened);
         for (Map.Entry<String, String> e : entered.entrySet()) {
-            assertEquals(e.getValue(), again.field(e.getKey()).value(),
-                    view.code() + ": value of " + e.getKey() + " after reopening record " + id);
+            String code = e.getKey();
+            if (form.isWizard()) {
+                // the same attribute in the view's own form
+                String binding = form.element(code).orElseThrow().dataBinding();
+                code = reopenedForm.elements().stream().filter(x -> binding != null && binding.equals(x.dataBinding()))
+                        .map(Element::code).findFirst().orElse(null);
+                if (code == null) continue;
+            }
+            assertEquals(e.getValue(), again.field(code).value(),
+                    view.code() + ": value of " + code + " after reopening record " + id);
         }
         again.back(0);
 
