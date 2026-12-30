@@ -83,8 +83,13 @@ public class AppConfigMutationService {
      */
     static final Set<String> ALWAYS_STORED = Set.of("Editable", "TableEditable");
 
-    /** The reload entries of Inputs and Tables (RN15.7). */
-    static final Set<String> RELOAD_TYPES = Set.of("ReloadOnChangeOf", "TableReloadOnChangeOf");
+    /**
+     * The reload entries of every kind (RN15.7; since phase D2a read from the
+     * descriptions, formDesigner.md DS4.4, D2-23: the nine {@code …ReloadOnChangeOf}).
+     */
+    private Set<String> reloadTypes() {
+        return sciens.cyrodracs.appconfig.ConfigReferenceIndex.reloadTypes(metamodel);
+    }
 
     /** The fields of a form: Inputs (code DataFormElement) and Tables. */
     static final Set<String> FIELD_TYPES = Set.of("DataFormElement", "Table");
@@ -413,18 +418,43 @@ public class AppConfigMutationService {
         if (entity.getType() != null && RENDERER_ENTITY_TYPE.equals(entity.getType().getCode())) {
             refuseEntityTypeChange(entity.getParentObject(), null);
         }
-        if (entity.getType() != null && FIELD_TYPES.contains(entity.getType().getCode())
-                && entity.getParentObject() != null) {
-            for (AppConfigObjectEntity entry : reloadEntriesNaming(entity, entity.getCode())) {
-                if (!entity.getId().equals(entry.getParentObjectId())) objectRepo.delete(entry);
+        // the reload entries naming the deleted piece or any piece inside it
+        // (a container, formDesigner.md DS4.4; phase D2a), outside the deleted
+        // rows; in the same change, so an undo brings them back
+        if (namedByReloads(entity) && entity.getParentObject() != null) {
+            List<AppConfigObjectEntity> below = new java.util.ArrayList<>();
+            descendants(entity, below);
+            Set<Long> deleted = new HashSet<>();
+            deleted.add(entity.getId());
+            for (AppConfigObjectEntity r : below) deleted.add(r.getId());
+            Set<String> codes = new java.util.LinkedHashSet<>();
+            codes.add(entity.getCode());
+            for (AppConfigObjectEntity r : below) if (isPiece(r) && r.getCode() != null) codes.add(r.getCode());
+            for (String code : codes) {
+                for (AppConfigObjectEntity entry : reloadEntriesNaming(entity, code)) {
+                    if (!deleted.contains(entry.getId())) {
+                        deleted.add(entry.getId());
+                        objectRepo.delete(entry);
+                    }
+                }
             }
         }
         deleteRecursive(entity);
     }
 
+    /** An Input or Table (also of a flat form), or since phase D2a any piece of a form: reload entries may name it. */
+    private boolean namedByReloads(AppConfigObjectEntity row) {
+        if (row.getType() != null && FIELD_TYPES.contains(row.getType().getCode())) return true;
+        return isPiece(row) && isFormRow(ownerOf(row));
+    }
+
+    private static boolean isFormRow(AppConfigObjectEntity row) {
+        return row != null && row.getType() != null && "DataForm".equals(row.getType().getCode());
+    }
+
     /**
-     * The reload entries ({@code ReloadOnChangeOf}, {@code TableReloadOnChangeOf})
-     * of the Inputs and Tables of the form {@code field} belongs to that name
+     * The reload entries (every {@code …ReloadOnChangeOf}, phase D2a) of the
+     * pieces of the form {@code field} belongs to that name
      * {@code code} (bug-fix plan B1; since phase 3-2 over the whole form
      * tree, RN15.7: the form row of a flat form, else its content slot and
      * everything below; row forms are forms of their own and not looked at).
@@ -441,13 +471,17 @@ public class AppConfigMutationService {
     }
 
     private void collectReloadEntries(AppConfigObjectEntity node, String code, List<AppConfigObjectEntity> out) {
-        boolean field = node.getType() != null && FIELD_TYPES.contains(node.getType().getCode());
+        collectReloadEntries(node, code, out, reloadTypes());
+    }
+
+    private void collectReloadEntries(AppConfigObjectEntity node, String code, List<AppConfigObjectEntity> out,
+                                      Set<String> reloadTypes) {
         for (AppConfigObjectEntity child : objectRepo.findByParentObject(node)) {
             String type = child.getType() == null ? null : child.getType().getCode();
-            if (field && RELOAD_TYPES.contains(type)) {
+            if (reloadTypes.contains(type)) {
                 if (code.equals(child.getCode())) out.add(child);
             } else if (!"DataForm".equals(type)) {
-                collectReloadEntries(child, code, out);
+                collectReloadEntries(child, code, out, reloadTypes);
             }
         }
     }
@@ -487,11 +521,12 @@ public class AppConfigMutationService {
             renameDerived(entity, oldCode, newCode);
         }
 
-        // Cascade rename: an Input's or Table's code changed, so the reload
-        // entries naming it in the same form follow (over the whole form, RN15.7)
+        // Cascade rename: a piece's code changed, so the reload entries naming
+        // it in the same form follow (over the whole form, RN15.7; since phase
+        // D2a for every piece and every reload kind). A container's rename
+        // changes only its own code: the pieces inside keep theirs.
         if (newCode != null && !newCode.equals(oldCode)
-                && entity.getType() != null
-                && FIELD_TYPES.contains(entity.getType().getCode())
+                && namedByReloads(entity)
                 && entity.getParentObject() != null) {
             for (AppConfigObjectEntity entry : reloadEntriesNaming(entity, oldCode)) {
                 entry.setCode(newCode);

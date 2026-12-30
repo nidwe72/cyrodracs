@@ -111,6 +111,26 @@ public final class MetamodelRegistry {
                 ? r.typeCode().equals(childTypeCode) : r.allowedKinds().contains(childTypeCode));
     }
 
+    /**
+     * The type codes of every reload entry (formDesigner.md DS4.4, D2-23;
+     * phase D2a): the type code of each kind's property named
+     * {@code reloadOnChangeOf} ({@code ReloadOnChangeOf},
+     * {@code TableReloadOnChangeOf}, {@code GroupReloadOnChangeOf} …), so a
+     * new kind with reload entries needs no hand-written list.
+     */
+    public java.util.Set<String> reloadTypes() {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (KindDescriptor k : kinds()) {
+            for (PropertyDescriptor p : k.properties()) {
+                if (RELOAD_PROPERTY.equals(p.name())) out.add(p.typeCode());
+            }
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    /** The property name of reload entries ({@link #reloadTypes()}). */
+    public static final String RELOAD_PROPERTY = "reloadOnChangeOf";
+
     /** The kind of a node row's type code and the legacy prefix of its property codes (null: none). */
     private record NodeKind(KindDescriptor kind, String prefix) {}
 

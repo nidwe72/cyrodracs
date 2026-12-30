@@ -163,4 +163,39 @@ class FormDesignerServerTest {
         // without a form a code names no piece
         assertEquals(List.of(), index.uses("kind", null));
     }
+
+    /**
+     * Reload entries of every kind (formDesigner.md DS4.4, D2-23; phase D2a):
+     * the reload types come from the descriptions; a Group's own reload entry
+     * is a RELOAD use; the uses of a Group's code with a form include those
+     * naming the Input inside it.
+     */
+    @Test
+    void reloadEntriesOfEveryKindAndTheUsesOfAContainer() {
+        MetamodelRegistry metamodel = MetamodelConfiguration.withStep3Kinds();
+        assertEquals(Set.of("ReloadOnChangeOf", "TableReloadOnChangeOf", "GroupReloadOnChangeOf", "BoxReloadOnChangeOf",
+                "TabsReloadOnChangeOf", "TabReloadOnChangeOf", "FormRefReloadOnChangeOf", "WizardReloadOnChangeOf",
+                "StepReloadOnChangeOf"), metamodel.reloadTypes());
+        AppConfigObjectEntity root = row(null, "AppConfig", "default");
+        AppConfigObjectEntity form = row(root, "DataForm", "contactForm");
+        AppConfigObjectEntity content = row(form, "FormContent", "contactForm_content");
+        AppConfigObjectEntity group = row(content, "Group", "orgInfo");
+        row(group, "GroupReloadOnChangeOf", "kind");
+        AppConfigObjectEntity groupContent = row(group, "GroupContent", "orgInfo_content");
+        row(groupContent, "DataFormElement", "lastName");
+        AppConfigObjectEntity website = row(content, "DataFormElement", "website");
+        row(website, "ReloadOnChangeOf", "lastName");
+
+        ConfigReferenceIndex index = ConfigReferenceIndex.build(rows,
+                r -> r.getType() == null ? null : r.getType().getCode(),
+                Set.of("DataFormElement", "Group")::contains, metamodel);
+        List<ConfigUse> kind = index.uses("kind", form.getId());
+        assertEquals(1, kind.size(), kind.toString());
+        assertEquals("GroupReloadOnChangeOf", kind.get(0).typeCode());
+        assertEquals("orgInfo", kind.get(0).holderCode());
+        List<ConfigUse> inGroup = index.uses("orgInfo", form.getId());
+        assertEquals(1, inGroup.size(), inGroup.toString());
+        assertEquals("lastName", inGroup.get(0).code(), "the use names the inner piece");
+        assertEquals("website", inGroup.get(0).holderCode());
+    }
 }

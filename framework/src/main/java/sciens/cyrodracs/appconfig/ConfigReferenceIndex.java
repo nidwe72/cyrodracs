@@ -30,9 +30,10 @@ import java.util.function.Function;
  *   <li>the rows of the older kinds the metamodel does not describe yet
  *       ({@link #LEGACY_REFS}: a menu entry's form and provider, a filter's
  *       expressions);</li>
- *   <li>a reload entry ({@code ReloadOnChangeOf}, {@code TableReloadOnChangeOf}):
- *       the code of an Input or Table of the same form, removed together
- *       with a delete of that piece ({@link ConfigUse#cleanedUp()}).</li>
+ *   <li>a reload entry (every kind's {@code …ReloadOnChangeOf}, read from the
+ *       descriptions since phase D2a, D2-23): the code of a piece of the same
+ *       form, removed together with a delete of that piece or of a container
+ *       holding it ({@link ConfigUse#cleanedUp()}).</li>
  * </ul>
  * Translation keys join with T1; Java and tests are not visible here.
  */
@@ -57,8 +58,13 @@ public final class ConfigReferenceIndex {
             "FilterExpressionRef", EXPRESSION,
             "FilterInjectableRef", EXPRESSION);
 
-    /** The reload entries of Inputs and Tables. */
+    /** The reload entries without descriptions (no registry): those of Inputs and Tables. */
     static final Set<String> RELOAD_TYPES = Set.of("ReloadOnChangeOf", "TableReloadOnChangeOf");
+
+    /** The reload entry types: every kind's {@code …ReloadOnChangeOf} (phase D2a, D2-23). */
+    public static Set<String> reloadTypes(MetamodelRegistry metamodel) {
+        return metamodel == null ? RELOAD_TYPES : metamodel.reloadTypes();
+    }
 
     /** The configuration objects a use belongs to (its owner). */
     static final Set<String> OWNER_TYPES = Set.of("DataForm", "EntityRenderer", "EntityProvider", "ViewNode", "Expression");
@@ -68,8 +74,15 @@ public final class ConfigReferenceIndex {
 
     private final List<ConfigUse> uses;
     private final Map<String, List<ConfigUse>> byCode = new HashMap<>();
+    /** Per form id and piece code: the codes of the pieces below that piece (phase D2a). */
+    private final Map<Long, Map<String, List<String>>> inside;
 
     private ConfigReferenceIndex(List<ConfigUse> uses) {
+        this(uses, Map.of());
+    }
+
+    private ConfigReferenceIndex(List<ConfigUse> uses, Map<Long, Map<String, List<String>>> inside) {
+        this.inside = inside;
         this.uses = List.copyOf(uses);
         for (ConfigUse u : this.uses) byCode.computeIfAbsent(u.code(), k -> new ArrayList<>()).add(u);
     }
@@ -85,13 +98,32 @@ public final class ConfigReferenceIndex {
                                              MetamodelRegistry metamodel) {
         Map<Long, AppConfigObjectEntity> byId = new HashMap<>();
         for (AppConfigObjectEntity r : all) byId.put(r.getId(), r);
+        Set<String> reloadTypes = reloadTypes(metamodel);
+        // the pieces below each piece of a form (configUses of a container, phase D2a)
+        Map<Long, Map<String, List<String>>> inside = new HashMap<>();
+        for (AppConfigObjectEntity row : all) {
+            String type = typeOf.apply(row);
+            if (type == null || row.getCode() == null || !Boolean.TRUE.equals(isPiece.apply(type))) continue;
+            AppConfigObjectEntity form = null;
+            List<AppConfigObjectEntity> above = new ArrayList<>();
+            for (AppConfigObjectEntity r = byId.get(row.getParentObjectId()); r != null; r = byId.get(r.getParentObjectId())) {
+                String t = typeOf.apply(r);
+                if ("DataForm".equals(t)) { form = r; break; }
+                if (t != null && r.getCode() != null && Boolean.TRUE.equals(isPiece.apply(t))) above.add(r);
+            }
+            if (form == null) continue;
+            for (AppConfigObjectEntity a : above) {
+                inside.computeIfAbsent(form.getId(), k -> new HashMap<>())
+                        .computeIfAbsent(a.getCode(), k -> new ArrayList<>()).add(row.getCode());
+            }
+        }
         List<ConfigUse> uses = new ArrayList<>();
         for (AppConfigObjectEntity row : all) {
             String type = typeOf.apply(row);
             if (type == null || row.getParentObjectId() == null) continue;
             AppConfigObjectEntity parent = byId.get(row.getParentObjectId());
             if (parent == null) continue;
-            String what = RELOAD_TYPES.contains(type) ? RELOAD : refersTo(metamodel, typeOf.apply(parent), type);
+            String what = reloadTypes.contains(type) ? RELOAD : refersTo(metamodel, typeOf.apply(parent), type);
             if (what == null) continue;
             String code = row.getEnumValue() != null && !row.getEnumValue().isBlank() ? row.getEnumValue() : row.getCode();
             if (code == null || code.isBlank()) continue;
@@ -109,7 +141,7 @@ public final class ConfigReferenceIndex {
                     owner == null ? null : owner.getId(), owner == null ? null : owner.getCode(),
                     owner == null ? null : typeOf.apply(owner), RELOAD.equals(what)));
         }
-        return new ConfigReferenceIndex(uses);
+        return new ConfigReferenceIndex(uses, inside);
     }
 
     private static String refersTo(MetamodelRegistry metamodel, String parentType, String type) {
@@ -131,15 +163,22 @@ public final class ConfigReferenceIndex {
 
     /**
      * The uses of {@code code}. With {@code formId} the code is a piece of
-     * that form (an Input's or Table's code): its reload entries in that form.
+     * that form (an Input's or Table's code): its reload entries in that form;
+     * for a container (a Group, Box, Tab …; phase D2a) also those naming any
+     * piece inside it ({@link ConfigUse#code()} names the inner piece).
      * Without it the code is a form's, provider's, renderer's or expression's:
      * every use that names such an object (not the reload entries).
      */
     public List<ConfigUse> uses(String code, Long formId) {
         List<ConfigUse> out = new ArrayList<>();
-        for (ConfigUse u : byCode.getOrDefault(code, List.of())) {
-            boolean piece = RELOAD.equals(u.kind());
-            if (formId != null ? piece && Objects.equals(formId, u.ownerId()) : !piece) out.add(u);
+        List<String> codes = new ArrayList<>();
+        codes.add(code);
+        if (formId != null) codes.addAll(inside.getOrDefault(formId, Map.of()).getOrDefault(code, List.of()));
+        for (String c : codes) {
+            for (ConfigUse u : byCode.getOrDefault(c, List.of())) {
+                boolean piece = RELOAD.equals(u.kind());
+                if (formId != null ? piece && Objects.equals(formId, u.ownerId()) : !piece) out.add(u);
+            }
         }
         return out;
     }
