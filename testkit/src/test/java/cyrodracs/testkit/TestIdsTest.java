@@ -25,6 +25,7 @@ class TestIdsTest {
     void formAndAdminIds() {
         assertEquals("form.contactForm", TestIds.form("contactForm"));
         assertEquals("form.contactForm.save", TestIds.formSave("contactForm"));
+        assertEquals("form.eventForm.title", TestIds.formTitle("eventForm"));
         assertEquals("form.contactForm.delete", TestIds.formDelete("contactForm"));
         assertEquals("form.tActions.action.tActionsSaveAgain", TestIds.formAction("tActions", "tActionsSaveAgain"));
         assertEquals("form.contactForm.tabs.contactForm_tabs", TestIds.formTabs("contactForm", "contactForm_tabs"));

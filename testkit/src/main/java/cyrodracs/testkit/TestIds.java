@@ -49,6 +49,8 @@ public final class TestIds {
 
     public static String form(String form) { return "form." + form; }
     public static String formSave(String form) { return "form." + form + ".save"; }
+    /** The form's title, drawn above its content when its title slot shows something (0.9.0). */
+    public static String formTitle(String form) { return "form." + form + ".title"; }
     /** The form's Delete (its flag on; renderables.md RN10, P97 A, phase 3-7); it asks first ({@code dialog.confirm}). */
     public static String formDelete(String form) { return "form." + form + ".delete"; }
     /** An Action stored in the form's content (phase 3-7), by its code. */

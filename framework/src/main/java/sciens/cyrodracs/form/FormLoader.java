@@ -201,6 +201,7 @@ public final class FormLoader {
         if (content != null) {
             walk(form, content.getChildren(), null, List.of(), gridTypeRows, elements, pieces, actions, containers, issues);
         }
+        titlePiece(form, pieces);
         form.setStoredActions(actions);
         autoReloads(form, elements, pieces, containers);
         return elements;
@@ -256,6 +257,24 @@ public final class FormLoader {
             }
             elements.put(element.getCode(), element);
         }
+    }
+
+    /**
+     * The form's stored slot {@code title} (renderables.md RN15.2; drawn by
+     * the form view since 0.9.0) as an answered piece, the same way as a
+     * Table's title: a Box coded as the slot ({@code <form>_title}) with the
+     * slot's layout and its pieces (input fields, tables and actions left
+     * out), rendered on the form's record like a display piece; none when the
+     * slot is not stored or holds nothing.
+     */
+    private static void titlePiece(DataForm form, Map<String, IPiece> pieces) {
+        FormTitle title = form.getTitle();
+        if (title == null) return;
+        Box box = new Box();
+        box.setCode(title.getCode() != null ? title.getCode() : form.getCode() + "_" + title.suffix());
+        box.setLayout(title.layoutOrDefault());
+        for (IPiece p : title.getChildren()) if (!(p instanceof IFormPiece)) box.getChildren().add(p);
+        if (!box.getChildren().isEmpty()) pieces.putIfAbsent(box.getCode(), box);
     }
 
     /**

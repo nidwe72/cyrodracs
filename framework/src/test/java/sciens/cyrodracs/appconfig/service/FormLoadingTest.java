@@ -699,6 +699,37 @@ class FormLoadingTest {
     }
 
     /**
+     * 0.9.0 (decision REL-fixes2 A): the form's stored title slot is an
+     * answered piece like a Table's title, a Box coded as the slot with its
+     * pieces (a field left out); its paths give reload entries, carried on the
+     * tree's title node; no title stored, no piece.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void formTitleIsAnAnsweredPiece() {
+        flatContactForm();
+        convertToTree();
+        DataForm before = builder.build().config().getDataForms().get("contactForm");
+        assertFalse(before.getPieces().containsKey("contactForm_title"), "no title stored");
+
+        row(460, 2L, "FormTitle", "contactForm_title");
+        row(461, 460L, "Literal", "titleWords", null, 1);
+        row(462, 461L, "LiteralValue", "Contact of ");
+        row(463, 460L, "Field", "titleKind", null, 2);
+        row(464, 463L, "FieldPath", "kind");
+        row(465, 460L, "DataFormElement", "strayTitleInput", null, 3);
+        DataForm form = builder.build().config().getDataForms().get("contactForm");
+        sciens.cyrodracs.renderer.Box title = (sciens.cyrodracs.renderer.Box) form.getPieces().get("contactForm_title").piece();
+        assertEquals(List.of("titleWords", "titleKind"),
+                title.getChildren().stream().map(sciens.cyrodracs.renderer.IPiece::getCode).toList(),
+                "a field in the title is left out");
+        assertEquals(List.of("kind"), form.getPieces().get("contactForm_title").autoReloadOnChangeOf());
+        Map<String, Object> node = (Map<String, Object>) form.getTree().get("title");
+        assertEquals("contactForm_title", node.get("code"));
+        assertEquals(List.of("kind"), node.get("autoReloadOnChangeOf"));
+    }
+
+    /**
      * Phase 3-9 (renderables.md RN2.8, RN15.16 "3-9 built"; P17 A, P134 A,
      * FD40 A): a Tabs holds Tabs, each with a plain label and a content slot
      * where fields are drawn; Tabs and Tab are containers the form view draws

@@ -195,10 +195,20 @@ public class DataForm implements Coded {
      * phase 3-7 the tree also carries the flags {@code save} and
      * {@code delete} and the actions slot the framework fills from them
      * ({@code actions}: kind {@code FormActions}, its Actions without ids).
+     * Since 0.9.0 a stored title slot carries its computed reload entries
+     * ({@code autoReloadOnChangeOf}), as a Table's slots do.
      */
     public Map<String, Object> getTree() {
         Map<String, Object> tree = ConfigTreeJson.of(Kinds.REGISTRY, this);
         if (tree.get("content") instanceof Map<?, ?> content) annotate(content);
+        // the title slot carries the reload entries computed for it (answered by its code, 0.9.0)
+        if (tree.get("title") instanceof Map<?, ?> raw) {
+            @SuppressWarnings("unchecked") Map<String, Object> titleNode = (Map<String, Object>) raw;
+            sciens.cyrodracs.form.FormPiece piece = pieces.get(String.valueOf(titleNode.get("code")));
+            if (piece != null && !piece.autoReloadOnChangeOf().isEmpty()) {
+                titleNode.put("autoReloadOnChangeOf", List.copyOf(piece.autoReloadOnChangeOf()));
+            }
+        }
         // the actions slot as the framework fills it from the flags (phase 3-7, P97 A; never stored, P141 A)
         tree.put("actions", sciens.cyrodracs.form.FrameworkActions.slotJson(this));
         return tree;
