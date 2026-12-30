@@ -14,7 +14,9 @@ import sciens.cyrodracs.appconfig.web.UpdateNodeRequest;
 import sciens.cyrodracs.metamodel.MetamodelRegistry;
 import sciens.cyrodracs.metamodel.PropertyDescriptor;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -440,6 +442,254 @@ public class AppConfigMutationService {
             }
         }
         deleteRecursive(entity);
+    }
+
+    // ── Change a Table to inline forms and back (formDesigner.md DS4.17; phase D2a, a8) ──
+
+    /** The properties carried over (DS4.17, D2-13): Table's name → FormRef's name; editable apart (effective value). */
+    static final Map<String, String> TABLE_TO_FORM_REF = Map.of(
+            "dataFormRef", "form", "parentReference", "link", "reloadOnChangeOf", "reloadOnChangeOf");
+
+    /** The code of row {@code id} (for a step's name), or "#id". */
+    public String codeOf(Long id) {
+        return objectRepo.findById(id).map(AppConfigObjectEntity::getCode).orElse("#" + id);
+    }
+
+    /** What {@link #changeKind} would do, without a write (the query {@code configKindChange}). */
+    @Transactional(readOnly = true)
+    public sciens.cyrodracs.appconfig.KindChange kindChange(Long id, String kind) {
+        return planKindChange(id, kind).answer();
+    }
+
+    /**
+     * Changes a Table to a FormRef or back in one step (DS4.17): a new row of
+     * the new kind takes the place (code, parent, position; a new id, the
+     * designer's selection follows the code); the row form, the link and the
+     * reload entries get the new kind's row types, the effective
+     * {@code editable} is written, the visibility rule and layout hints move
+     * over, everything else goes with the old row. Refused with the admin's
+     * reason (DS4.17's list).
+     *
+     * @return the new row's id
+     */
+    public Long changeKind(Long id, String kind) {
+        KindPlan plan = planKindChange(id, kind);
+        if (!plan.answer().allowed()) throw structureRule(plan.answer().reason());
+        AppConfigObjectEntity row = plan.row();
+        AppConfigObjectEntity fresh = newRow(kind, row.getCode(), row.getParentObject(), row.getPosition());
+        fresh.setEnumValue(row.getEnumValue());
+        objectRepo.save(fresh);
+        for (AppConfigObjectEntity kept : plan.kept()) {
+            kept.setParentObject(fresh);
+            objectRepo.save(kept);
+        }
+        for (Map.Entry<AppConfigObjectEntity, String> e : plan.retyped().entrySet()) {
+            AppConfigObjectEntity copy = newRow(e.getValue(), e.getKey().getCode(), fresh, e.getKey().getPosition());
+            copy.setEnumValue(e.getKey().getEnumValue());
+            objectRepo.save(copy);
+        }
+        objectRepo.save(newRow(propertyType(kind, "editable"), String.valueOf(plan.editable()), fresh, null));
+        deleteRecursive(row);
+        return fresh.getId();
+    }
+
+    private AppConfigObjectEntity newRow(String typeCode, String code, AppConfigObjectEntity parent, Integer position) {
+        AppConfigObjectEntity r = new AppConfigObjectEntity();
+        r.setType(typeRepo.findByCode(typeCode)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown type code: " + typeCode)));
+        r.setCode(code);
+        r.setParentObject(parent);
+        r.setPosition(position);
+        return r;
+    }
+
+    /** A planned kind change: the answer, and what the write does. */
+    private record KindPlan(sciens.cyrodracs.appconfig.KindChange answer, AppConfigObjectEntity row,
+                            Map<AppConfigObjectEntity, String> retyped, List<AppConfigObjectEntity> kept,
+                            boolean editable) {}
+
+    /** The row type of {@code kind}'s property {@code name} (for example Table's editable: TableEditable). */
+    private String propertyType(String kind, String name) {
+        return metamodel.kind(kind).flatMap(k -> k.property(name)).map(p -> p.typeCode())
+                .orElseThrow(() -> new IllegalStateException(kind + " has no property " + name));
+    }
+
+    private KindPlan planKindChange(Long id, String kind) {
+        AppConfigObjectEntity row = objectRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
+        requireType(row);
+        String from = row.getType().getCode();
+        boolean toFormRef;
+        if ("Table".equals(from) && "FormRef".equals(kind)) toFormRef = true;
+        else if ("FormRef".equals(from) && "Table".equals(kind)) toFormRef = false;
+        else throw new IllegalArgumentException("Only a Table changes to a FormRef (inline forms) and back, not "
+                + from + " '" + row.getCode() + "' to " + kind);
+
+        // the old kind's properties by name
+        Map<String, AppConfigObjectEntity> props = new LinkedHashMap<>();
+        List<AppConfigObjectEntity> reloads = new ArrayList<>();
+        List<AppConfigObjectEntity> others = new ArrayList<>();
+        for (AppConfigObjectEntity child : objectRepo.findByParentObject(row)) {
+            var p = child.getType() == null ? java.util.Optional.<sciens.cyrodracs.metamodel.PropertyDescriptor>empty()
+                    : metamodel.property(from, child.getType().getCode());
+            if (p.isPresent() && "reloadOnChangeOf".equals(p.get().name())) reloads.add(child);
+            else if (p.isPresent()) props.put(p.get().name(), child);
+            else others.add(child);
+        }
+        String code = row.getCode();
+        String rowForm = value(props.get(toFormRef ? "dataFormRef" : "form"));
+        String link = value(props.get(toFormRef ? "parentReference" : "link"));
+        List<String> removes = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+
+        // refusals (DS4.17, D2-confirm 2): only going to inline forms
+        String reason = null;
+        if (toFormRef) {
+            String provider = value(props.get("entityProviderRef"));
+            // the link first: DS4.17 names registrations (no row form either) for its path
+            if (link == null) {
+                reason = "'" + code + "' has no parent reference: a new inline form could not be attached";
+            } else if (link.contains(".")) {
+                reason = "the link of '" + code + "' is a path (" + link + "): a new inline form could not be attached";
+            } else if (rowForm == null) {
+                reason = "'" + code + "' has no row form: its rows come from " + (provider == null ? "a list only"
+                        : "the list " + provider + " only") + ", and inline forms draw a row form";
+            } else {
+                AppConfigObjectEntity outer = ownerOf(row);
+                String through = embedsForm(rowForm, outer == null ? null : outer.getCode(), row, new HashSet<>());
+                if (through != null) {
+                    reason = rowForm.equals(outer.getCode())
+                            ? "the row form " + rowForm + " is this form: inline forms would show themselves"
+                            : "the row form " + rowForm + " contains this form " + outer.getCode() + through
+                            + ": inline forms would show themselves";
+                }
+            }
+        }
+        if (reason != null) {
+            return new KindPlan(new sciens.cyrodracs.appconfig.KindChange(false, reason, List.of(), List.of()),
+                    row, Map.of(), List.of(), false);
+        }
+
+        // what is carried over, what goes
+        Map<AppConfigObjectEntity, String> retyped = new LinkedHashMap<>();
+        List<AppConfigObjectEntity> kept = new ArrayList<>();
+        for (Map.Entry<String, String> m : TABLE_TO_FORM_REF.entrySet()) {
+            String oldName = toFormRef ? m.getKey() : m.getValue();
+            String newName = toFormRef ? m.getValue() : m.getKey();
+            if (props.containsKey(oldName) && !"reloadOnChangeOf".equals(oldName)) {
+                retyped.put(props.remove(oldName), propertyType(kind, newName));
+            }
+        }
+        for (AppConfigObjectEntity r : reloads) retyped.put(r, propertyType(kind, "reloadOnChangeOf"));
+        AppConfigObjectEntity editableRow = props.remove("editable");
+        boolean editable = editableRow != null && editableRow.getCode() != null
+                ? Boolean.parseBoolean(editableRow.getCode()) : !toFormRef; // Table default off, FormRef on
+        // the other properties of the old kind go
+        List<String> flags = new ArrayList<>();
+        for (Map.Entry<String, AppConfigObjectEntity> p : props.entrySet()) {
+            String v = p.getValue().getCode();
+            switch (p.getKey()) {
+                case "entityProviderRef" -> removes.add("list " + v);
+                case "allowAdd", "allowEdit", "allowDelete" -> flags.add(p.getKey() + " " + ("false".equals(v) ? "off" : "on"));
+                case "label" -> removes.add("label '" + v + "'");
+                case "repeat" -> removes.add("repeat " + (v != null ? v : p.getValue().getEnumValue()));
+                case "min" -> removes.add("at least " + v);
+                case "max" -> removes.add("at most " + v);
+                default -> removes.add(p.getKey() + " " + v);
+            }
+        }
+        if (!flags.isEmpty()) removes.add((flags.size() == 1 ? "flag " : "flags ") + String.join(", ", flags));
+        // children: kept when the new kind allows them (visibility rule, hints), else gone
+        List<String> columns = new ArrayList<>();
+        int bindings = 0;
+        for (AppConfigObjectEntity c : others) {
+            String type = c.getType() == null ? null : c.getType().getCode();
+            if (type != null && metamodel.allowsChild(kind, type)) {
+                kept.add(c);
+                continue;
+            }
+            if ("GridTableColumn".equals(type)) {
+                AppConfigObjectEntity key = singleChild(c, "GridTableColumnKey");
+                columns.add(key != null && key.getCode() != null ? key.getCode() : c.getCode());
+            } else if ("ContextBinding".equals(type)) {
+                bindings++;
+            } else if (type != null && type.startsWith("Table")) {
+                removes.add(slotWords(c, type));
+            } else {
+                removes.add((type == null ? "row" : type) + " " + c.getCode());
+            }
+        }
+        if (!columns.isEmpty()) {
+            removes.add(0, columns.size() + (columns.size() == 1 ? " column (" : " columns (") + String.join(", ", columns) + ")");
+        }
+        if (bindings > 0) removes.add(bindings + (bindings == 1 ? " context binding" : " context bindings"));
+        // inline forms never draw the row form's own Tables and FormRefs (3-10, FORM_REF_LEFT_OUT)
+        if (toFormRef) {
+            AppConfigObjectEntity form = formRow(row, rowForm);
+            if (form != null) {
+                List<AppConfigObjectEntity> below = new ArrayList<>();
+                descendants(form, below);
+                for (AppConfigObjectEntity r : below) {
+                    String type = r.getType() == null ? null : r.getType().getCode();
+                    if ("Table".equals(type) || "FormRef".equals(type)) {
+                        warnings.add(rowForm + "'s " + type + " " + r.getCode() + " is not drawn in inline forms");
+                    }
+                }
+            }
+        }
+        return new KindPlan(new sciens.cyrodracs.appconfig.KindChange(true, null, List.copyOf(removes),
+                List.copyOf(warnings)), row, retyped, kept, editable);
+    }
+
+    /** A Table slot in the admin's words: "footer slot with 1 Text". */
+    private String slotWords(AppConfigObjectEntity slot, String type) {
+        String name = type.substring("Table".length());
+        name = name.isEmpty() ? type : Character.toLowerCase(name.charAt(0)) + name.substring(1);
+        Map<String, Integer> kinds = new LinkedHashMap<>();
+        for (AppConfigObjectEntity c : objectRepo.findByParentObject(slot)) {
+            if (isPiece(c)) kinds.merge(c.getType().getCode(), 1, Integer::sum);
+        }
+        if (kinds.isEmpty()) return name + " slot";
+        List<String> parts = new ArrayList<>();
+        kinds.forEach((k, n) -> parts.add(n + " " + k));
+        return name + " slot with " + String.join(", ", parts);
+    }
+
+    private static String value(AppConfigObjectEntity row) {
+        return row == null || row.getCode() == null || row.getCode().isBlank() ? null : row.getCode();
+    }
+
+    /** The form row {@code code} (a sibling of {@code near}'s form row), or null. */
+    private AppConfigObjectEntity formRow(AppConfigObjectEntity near, String code) {
+        AppConfigObjectEntity owner = ownerOf(near);
+        if (owner == null || owner.getParentObject() == null || code == null) return null;
+        for (AppConfigObjectEntity f : objectRepo.findByParentObject(owner.getParentObject())) {
+            if (isFormRow(f) && code.equals(f.getCode())) return f;
+        }
+        return null;
+    }
+
+    /**
+     * Whether form {@code form} is {@code outer} or contains it through
+     * inline forms (FormRefs): null when not, else "" (itself) or
+     * " through the inline forms of X".
+     */
+    private String embedsForm(String form, String outer, AppConfigObjectEntity near, Set<String> seen) {
+        if (form == null || outer == null || !seen.add(form)) return null;
+        if (form.equals(outer)) return "";
+        AppConfigObjectEntity row = formRow(near, form);
+        if (row == null) return null;
+        List<AppConfigObjectEntity> below = new ArrayList<>();
+        descendants(row, below);
+        for (AppConfigObjectEntity r : below) {
+            if (r.getType() == null || !"FormRef".equals(r.getType().getCode())) continue;
+            for (AppConfigObjectEntity p : objectRepo.findByParentObject(r)) {
+                if (p.getType() == null || !"FormRefForm".equals(p.getType().getCode())) continue;
+                String inner = embedsForm(p.getCode(), outer, near, seen);
+                if (inner != null) return " through the inline forms of " + form;
+            }
+        }
+        return null;
     }
 
     /** An Input or Table (also of a flat form), or since phase D2a any piece of a form: reload entries may name it. */

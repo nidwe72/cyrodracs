@@ -229,6 +229,19 @@ public class AppConfigMutationController {
         return change(edit, "move", () -> mutationService.moveNodes(ids, parentId, slot, position));
     }
 
+    /** A Table to inline forms (kind FormRef) or back, one step (formDesigner.md DS4.17; phase D2a). */
+    @MutationMapping
+    public AppConfig changeConfigNodeKind(@Argument Long id, @Argument String kind, @Argument Map<String, Object> edit) {
+        return change(edit, "change " + mutationService.codeOf(id) + " to " + ("FormRef".equals(kind) ? "inline forms" : "table"),
+                () -> mutationService.changeKind(id, kind));
+    }
+
+    /** What changing a Table to inline forms or back would do (formDesigner.md DS4.17; phase D2a). */
+    @org.springframework.graphql.data.method.annotation.QueryMapping
+    public sciens.cyrodracs.appconfig.KindChange configKindChange(@Argument Long id, @Argument String kind) {
+        return mutationService.kindChange(id, kind);
+    }
+
     /** Undoes the session's newest step (formDesigner.md DS5.4, FD24 A). */
     @MutationMapping
     public AppConfig undoConfigEdit(@Argument Map<String, Object> edit) {

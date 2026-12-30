@@ -47,6 +47,7 @@ public class GraphQLSchemaConfig {
         gen.addType(ProviderListItem.class);
         gen.addType(ProviderListPage.class);
         gen.addType(ElementState.class);
+        gen.addType(sciens.cyrodracs.appconfig.KindChange.class);
         gen.addType(BindingProposalResponse.class);
         gen.addType(BindingCompletion.class);
         // formDesigner.md DS6.2, DS6.3, phase D1a
@@ -123,6 +124,9 @@ public class GraphQLSchemaConfig {
                 # formDesigner.md DS3.6, D2-19, phase D2a: the codes a property
                 # naming a form / provider / renderer / expression may take
                 configChoices(refersTo: String!, ownerId: Int): [String!]!
+                # formDesigner.md DS4.17, phase D2a: what changing a Table to
+                # inline forms (kind FormRef) or back would do, without a write
+                configKindChange(id: Int!, kind: String!): KindChange!
                 providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
@@ -167,6 +171,9 @@ public class GraphQLSchemaConfig {
                 moveConfigNode(id: Int!, parentId: Int!, position: Int, edit: ConfigEditInput): AppConfig
                 # formDesigner.md DS4.2, phase D2a (a3): pieces into a named
                 # slot of the parent (created when missing), order kept, one step
+                # formDesigner.md DS4.17, phase D2a: a Table to inline forms
+                # (kind FormRef) or back, one step; refused with the reason
+                changeConfigNodeKind(id: Int!, kind: String!, edit: ConfigEditInput): AppConfig
                 moveConfigNodes(ids: [Int!]!, parentId: Int!, slot: String, position: Int,
                                 edit: ConfigEditInput): AppConfig
                 undoConfigEdit(edit: ConfigEditInput!): AppConfig
