@@ -66,6 +66,18 @@ public final class ConfigReferenceIndex {
         return metamodel == null ? RELOAD_TYPES : metamodel.reloadTypes();
     }
 
+    /**
+     * The reload row type of kind {@code kindCode} (formDesigner.md DS4.3;
+     * phase D3a, item a0): its property {@code reloadOnChangeOf}, e.g. Group
+     * → {@code GroupReloadOnChangeOf}, an Input ({@code DataFormElement}) →
+     * {@code ReloadOnChangeOf}; null for a kind without one (an Alert, a Text).
+     */
+    public static String reloadTypeOf(MetamodelRegistry metamodel, String kindCode) {
+        if (metamodel == null || kindCode == null) return null;
+        return metamodel.kind(kindCode).flatMap(k -> k.property("reloadOnChangeOf"))
+                .map(p -> p.typeCode()).orElse(null);
+    }
+
     /** The configuration objects a use belongs to (its owner). */
     static final Set<String> OWNER_TYPES = Set.of("DataForm", "EntityRenderer", "EntityProvider", "ViewNode", "Expression");
 
