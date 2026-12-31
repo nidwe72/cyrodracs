@@ -2,6 +2,7 @@ package sciens.cyrodracs.appconfig.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import sciens.cyrodracs.appconfig.ConfigReferenceIndex;
 import sciens.cyrodracs.appconfig.EntityTypeRegistry;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectEntity;
 import sciens.cyrodracs.appconfig.persistence.AppConfigObjectRepository;
@@ -1343,12 +1344,19 @@ public class AppConfigMutationService {
     /**
      * Moves pieces {@code ids} under {@code newParentId}, into its slot
      * {@code slot} when given (created when missing, as an insert does:
-     * {@code addresses_footer}), at {@code position} among the pieces there
-     * (null: the end), keeping their order: the first at {@code position},
-     * the next at {@code position + 1} … (formDesigner.md DS4.2; phase D2a,
-     * item a3; D2 sends one id, D3's selection several). One change: one
-     * step of the undo log. Without a slot, a Group or Alert as the new
-     * parent means its content slot ({@link #moveNode}).
+     * {@code addresses_footer}), as one block in the order of {@code ids}
+     * (formDesigner.md DS4.2; phase D2a, item a3; D3's selection sends
+     * several). One change: one step of the undo log. Without a slot, a Group
+     * or Alert as the new parent means its content slot ({@link #moveNode}).
+     *
+     * <p><b>Position rule</b> (phase D3a, a3; rubber duck 16): {@code position}
+     * is the index among the target's pieces <b>without the moved ones</b>
+     * (from 0; null or too large: the end). All moving rows are checked and
+     * detached first, then inserted as one block; the old parents and the
+     * target are renumbered once. (Before D3a each id was placed on its own
+     * among siblings that still held the next ones: {@code a b c d}, move
+     * {@code [a, b]} one down gave {@code a c b d} instead of {@code c a b d}.)
+     * An id inside another moved id is left out: it moves with it.
      */
     @Transactional
     public void moveNodes(List<Long> ids, Long newParentId, String slot, Integer position) {
@@ -1360,32 +1368,101 @@ public class AppConfigMutationService {
             requireType(owner);
             parentId = slotRow(owner, slot).getId();
         }
-        Integer at = position;
-        for (Long id : ids) {
-            moveOne(id, parentId, at);
-            if (at != null) at = at + 1;
-        }
-    }
-
-    private void moveOne(Long id, Long newParentId, Integer position) {
-        AppConfigObjectEntity row = objectRepo.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
-        requireType(row);
-        if (!isPiece(row) && row.getParentObject() != null && row.getType().isCollection()
-                && Objects.equals(row.getParentObject().getId(), newParentId)) {
-            // a row of a legacy list (a Table's column) moves inside its own
-            // list (formDesigner.md DS4.16; phase D1b): its rows of that type
-            // renumbered, one change
-            List<AppConfigObjectEntity> list = objectRepo.findByParentObject(row.getParentObject()).stream()
-                    .filter(c -> !Objects.equals(c.getId(), row.getId())
-                            && Objects.equals(c.getType().getId(), row.getType().getId()))
-                    .sorted(AppConfigObjectEntity.SIBLING_ORDER)
-                    .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
-            int at = position == null || position > list.size() ? list.size() : Math.max(0, position);
-            list.add(at, row);
-            renumber(list);
+        List<AppConfigObjectEntity> rows = outermost(ids);
+        AppConfigObjectEntity first = rows.get(0);
+        if (!isPiece(first) && first.getParentObject() != null && first.getType().isCollection()
+                && Objects.equals(first.getParentObject().getId(), parentId)) {
+            moveInList(rows, position);
             return;
         }
+        AppConfigObjectEntity target = null;
+        for (AppConfigObjectEntity row : rows) {
+            AppConfigObjectEntity t = checkedTarget(row, parentId);
+            if (target != null && !Objects.equals(target.getId(), t.getId())) {
+                throw structureRule("'" + row.getCode() + "' would go to '" + t.getCode() + "', the other pieces to '"
+                        + target.getCode() + "': pieces moved together go to one place");
+            }
+            target = t;
+        }
+        Set<Long> moving = new HashSet<>();
+        for (AppConfigObjectEntity row : rows) moving.add(row.getId());
+        Map<Long, AppConfigObjectEntity> oldParents = new LinkedHashMap<>();
+        for (AppConfigObjectEntity row : rows) {
+            oldParents.putIfAbsent(row.getParentObject().getId(), row.getParentObject());
+            row.setParentObject(target);
+            objectRepo.save(row);
+        }
+        for (AppConfigObjectEntity old : oldParents.values()) {
+            if (!Objects.equals(old.getId(), target.getId())) renumber(piecesWithout(old, moving));
+        }
+        List<AppConfigObjectEntity> rest = piecesWithout(target, moving);
+        int at = position == null || position > rest.size() ? rest.size() : Math.max(0, position);
+        rest.addAll(at, rows);
+        renumber(rest);
+    }
+
+    /** The rows {@code ids} (each once, in the given order), without those inside another of them. */
+    private List<AppConfigObjectEntity> outermost(List<Long> ids) {
+        List<AppConfigObjectEntity> rows = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (Long id : ids) {
+            if (!seen.add(id)) continue;
+            AppConfigObjectEntity row = objectRepo.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
+            requireType(row);
+            rows.add(row);
+        }
+        List<AppConfigObjectEntity> out = new ArrayList<>();
+        for (AppConfigObjectEntity row : rows) {
+            boolean inside = false;
+            for (AppConfigObjectEntity r = row.getParentObject(); r != null && !inside; r = r.getParentObject()) {
+                inside = seen.contains(r.getId());
+            }
+            if (!inside) out.add(row);
+        }
+        return out;
+    }
+
+    /** The pieces under {@code parent} in sibling order, without the rows {@code ids}. */
+    private List<AppConfigObjectEntity> piecesWithout(AppConfigObjectEntity parent, Set<Long> ids) {
+        return objectRepo.findByParentObject(parent).stream()
+                .filter(c -> !ids.contains(c.getId()) && isPiece(c))
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER)
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+    }
+
+    /**
+     * Rows of a legacy list (a Table's columns) move inside their own list
+     * (formDesigner.md DS4.16; phase D1b): the rows of that type renumbered,
+     * one change; the moved rows as one block at {@code position} among the
+     * others (phase D3a).
+     */
+    private void moveInList(List<AppConfigObjectEntity> rows, Integer position) {
+        AppConfigObjectEntity first = rows.get(0);
+        Set<Long> moving = new HashSet<>();
+        for (AppConfigObjectEntity row : rows) {
+            if (row.getParentObject() == null || !Objects.equals(row.getParentObject().getId(), first.getParentObject().getId())
+                    || !Objects.equals(row.getType().getId(), first.getType().getId())) {
+                throw structureRule("'" + row.getCode() + "' is not in the list of '" + first.getCode() + "'");
+            }
+            moving.add(row.getId());
+        }
+        List<AppConfigObjectEntity> list = objectRepo.findByParentObject(first.getParentObject()).stream()
+                .filter(c -> !moving.contains(c.getId()) && Objects.equals(c.getType().getId(), first.getType().getId()))
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER)
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+        int at = position == null || position > list.size() ? list.size() : Math.max(0, position);
+        list.addAll(at, rows);
+        renumber(list);
+    }
+
+    /**
+     * The place piece {@code row} would move to under {@code newParentId}
+     * (a Group or Alert means its content slot), after the structure rules
+     * (FD22 A): only pieces move, inside their own renderer or form, never
+     * into themselves, and the kind must fit the place.
+     */
+    private AppConfigObjectEntity checkedTarget(AppConfigObjectEntity row, Long newParentId) {
         if (!isPiece(row) || row.getParentObject() == null) {
             throw structureRule("Only pieces move; '" + row.getCode() + "' is a " + row.getType().getCode());
         }
@@ -1407,11 +1484,7 @@ public class AppConfigMutationService {
                     + (owner == null ? "?" : owner.getCode()) + "'");
         }
         checkPlacement(target, row.getType().getCode(), row.getCode(), row);
-        AppConfigObjectEntity oldParent = row.getParentObject();
-        row.setParentObject(target);
-        objectRepo.save(row);
-        if (!Objects.equals(oldParent.getId(), target.getId())) renumber(pieceSiblings(oldParent, row));
-        placeAt(row, position);
+        return target;
     }
 
     /**
@@ -1472,5 +1545,518 @@ public class AppConfigMutationService {
         }
         placeAt(copy, index < 0 ? null : index + 1);
         return copy.getId();
+    }
+
+    // ── The designer's D3 steps (formDesigner.md DS4.3, DS4.6, DS4.13; phase D3a) ──
+
+    /** A kind in the admin's words: an Input for {@code DataFormElement}, else its code. */
+    private static String kindWord(AppConfigObjectEntity row) {
+        String type = row.getType() == null ? "row" : row.getType().getCode();
+        return switch (type) {
+            case "DataFormElement" -> "Input";
+            case "DataForm" -> "form";
+            default -> type;
+        };
+    }
+
+    private static String kindOf(AppConfigObjectEntity row) {
+        return row.getType() == null ? null : row.getType().getCode();
+    }
+
+    /**
+     * Deletes several pieces in one change (formDesigner.md DS4.13; phase
+     * D3a, a3): {@link #deleteNode} for each, so the reload entries naming
+     * every deleted subtree are cleaned; an id inside another given id goes
+     * with it.
+     */
+    @Transactional
+    public void deleteNodes(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) throw new IllegalArgumentException("Nothing to delete");
+        for (AppConfigObjectEntity row : outermost(ids)) deleteNode(row.getId());
+    }
+
+    /**
+     * Sets the same values on several pieces in one change (formDesigner.md
+     * DS4.13; phase D3a, a3): each value names a property by its
+     * <b>name</b> ({@code editable}, {@code mandatory}), written as the row
+     * type of each piece's kind ({@code Editable}, {@code TableEditable},
+     * {@code FormRefEditable}). A piece whose kind lacks the property refuses
+     * the whole step ("staff is a Table: it has no mandatory").
+     */
+    @Transactional
+    public void setNodesValues(List<Long> ids, List<ChildValue> values) {
+        if (ids == null || ids.isEmpty()) throw new IllegalArgumentException("Nothing selected");
+        List<AppConfigObjectEntity> rows = new ArrayList<>();
+        for (Long id : ids) {
+            rows.add(objectRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("Node not found: " + id)));
+        }
+        Map<Long, List<ChildValue>> mapped = new LinkedHashMap<>();
+        for (AppConfigObjectEntity row : rows) {
+            requireType(row);
+            mapped.put(row.getId(), byName(row, kindOf(row), values));
+        }
+        for (Map.Entry<Long, List<ChildValue>> e : mapped.entrySet()) setChildValues(e.getKey(), null, e.getValue());
+    }
+
+    /**
+     * Values named by property name for a row of {@code kind}: each becomes
+     * a value of that property's row type. A multi-valued property takes one
+     * value per member, or one value "1 : 2" split at ":" or ","; an enum
+     * property given only as code gets it as its enum value too.
+     */
+    private List<ChildValue> byName(AppConfigObjectEntity row, String kind, List<ChildValue> values) {
+        List<ChildValue> out = new ArrayList<>();
+        for (ChildValue v : values == null ? List.<ChildValue>of() : values) {
+            PropertyDescriptor p = metamodel.kind(kind).flatMap(k -> k.property(v.typeCode())).orElseThrow(() ->
+                    structureRule("'" + row.getCode() + "' is " + article(kind) + " " + kindWord(row)
+                            + ": it has no " + v.typeCode()));
+            if (p.multiValued() && v.code() != null && v.code().matches(".*[:,].*")) {
+                for (String part : v.code().split("[:,]")) {
+                    if (!part.isBlank()) out.add(new ChildValue(p.typeCode(), part.strip(), null));
+                }
+            } else if (p.enumValued() && v.enumValue() == null && v.code() != null && !v.code().isEmpty()) {
+                out.add(new ChildValue(p.typeCode(), v.code(), v.code()));
+            } else {
+                out.add(new ChildValue(p.typeCode(), v.code(), v.enumValue()));
+            }
+        }
+        return out;
+    }
+
+    private static String article(String kind) {
+        return kind != null && "AEIOU".indexOf(Character.toUpperCase(kindWordOf(kind).charAt(0))) >= 0 ? "an" : "a";
+    }
+
+    private static String kindWordOf(String kind) {
+        return "DataFormElement".equals(kind) ? "Input" : kind;
+    }
+
+    /** The value named {@code name} in {@code values} (code, else enum value), or null. */
+    private static String valueNamed(List<ChildValue> values, String name) {
+        if (values == null) return null;
+        for (ChildValue v : values) {
+            if (name.equals(v.typeCode())) {
+                String s = v.code() != null && !v.code().isBlank() ? v.code() : v.enumValue();
+                return s == null || s.isBlank() ? null : s.strip();
+            }
+        }
+        return null;
+    }
+
+    // ── Wrap (formDesigner.md DS4.3; FD26 A, FD44 A; phase D3a, a1) ──
+
+    /** The admin's words for wrapping: Grid is a Box with a GridLayout. */
+    static final Set<String> WRAP_KINDS = Set.of("Group", "Box", "Grid", "Tabs");
+
+    /**
+     * Wraps sibling pieces {@code ids} in a new container in one change
+     * (formDesigner.md DS4.3; phase D3a, a1): {@code kind} Group, Box, Grid
+     * (a Box with a GridLayout, {@code columns} required, 2 by default) or
+     * Tabs (one Tab {@code tab<n>}, the smallest free number from 1, its label
+     * optional); the container, coded {@code code} (chosen by the screen,
+     * unique in the form), takes the place of the first piece (sibling
+     * order) and the pieces move into it in their sibling order through
+     * {@link #moveNodes}, so the whole-chain check and the renumbering are
+     * the move's. A Group with a {@code title} value gets its title slot with
+     * one Literal {@code <code>_label}. Refused with the admin's words
+     * (pieces not side by side, a Tab or Step, the Wizard, a column, the form).
+     *
+     * @return the new container's id
+     */
+    @Transactional
+    public Long wrapNodes(List<Long> ids, String kind, String code, List<ChildValue> values) {
+        if (ids == null || ids.isEmpty()) throw structureRule("Nothing to wrap: select the pieces first");
+        if (!WRAP_KINDS.contains(kind)) {
+            throw new IllegalArgumentException("Wrap in Group, Box, Grid or Tabs, not " + kind);
+        }
+        List<AppConfigObjectEntity> rows = new ArrayList<>();
+        for (Long id : new java.util.LinkedHashSet<>(ids)) {
+            AppConfigObjectEntity row = objectRepo.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
+            requireType(row);
+            rows.add(row);
+        }
+        for (AppConfigObjectEntity row : rows) {
+            String type = kindOf(row);
+            if ("DataForm".equals(type)) throw structureRule("the form itself cannot be wrapped");
+            if ("Tab".equals(type)) throw structureRule("a tab stands only in a tab bar: " + row.getCode() + " cannot be wrapped");
+            if ("Step".equals(type)) throw structureRule("a step stands only in a wizard: " + row.getCode() + " cannot be wrapped");
+            if ("Wizard".equals(type)) throw structureRule("a wizard must stay alone in its form: " + row.getCode() + " cannot be wrapped");
+            if ("GridTableColumn".equals(type) || "TableColumn".equals(type)) {
+                throw structureRule("a column belongs to its table: " + row.getCode() + " cannot be wrapped");
+            }
+            if (!isPiece(row) || row.getParentObject() == null) {
+                throw structureRule("only pieces can be wrapped: " + row.getCode() + " is " + article(type) + " " + kindWord(row));
+            }
+        }
+        AppConfigObjectEntity parent = rows.get(0).getParentObject();
+        for (AppConfigObjectEntity row : rows) {
+            if (!Objects.equals(row.getParentObject().getId(), parent.getId())) {
+                throw structureRule("not side by side in one place: " + row.getCode() + " stands in "
+                        + placeWords(row.getParentObject()) + ", " + rows.get(0).getCode() + " in " + placeWords(parent));
+            }
+        }
+        List<AppConfigObjectEntity> siblings = pieceSiblings(parent, null);
+        rows.sort(Comparator.comparingInt(siblings::indexOf));
+        int index = siblings.indexOf(rows.get(0));
+        String type = "Grid".equals(kind) ? "Box" : kind;
+        Long containerId = insertOne(parent.getId(), null, type, code, index, null);
+        AppConfigObjectEntity container = objectRepo.findById(containerId).orElseThrow();
+        AppConfigObjectEntity into = container;
+        switch (kind) {
+            case "Group" -> {
+                into = slotRow(container, "content");
+                String title = valueNamed(values, "title");
+                if (title != null) {
+                    insertOne(container.getId(), "title", "Literal", code + "_label", null,
+                            List.of(new ChildValue(propertyType("Literal", "value"), title, null)));
+                }
+            }
+            case "Grid" -> {
+                String columns = valueNamed(values, "columns");
+                writeLayout(container, "GridLayout", List.of(new ChildValue("columns", columns == null ? "2" : columns, null)));
+            }
+            case "Tabs" -> {
+                Set<String> taken = new HashSet<>();
+                List<AppConfigObjectEntity> all = new ArrayList<>();
+                descendants(ownerOf(container), all);
+                for (AppConfigObjectEntity r : all) if (isPiece(r) && r.getCode() != null) taken.add(r.getCode());
+                int n = 1;
+                while (taken.contains("tab" + n)) n++;
+                String label = valueNamed(values, "label");
+                Long tabId = insertOne(container.getId(), null, "Tab", "tab" + n, null, label == null ? null
+                        : List.of(new ChildValue(propertyType("Tab", "label"), label, null)));
+                into = slotRow(objectRepo.findById(tabId).orElseThrow(), "content");
+            }
+            default -> { }
+        }
+        moveNodes(rows.stream().map(AppConfigObjectEntity::getId).toList(), into.getId(), null, 0);
+        return containerId;
+    }
+
+    /** A place in the admin's words: "the Box name_row", "the Tab tabDetails", "the form contactForm". */
+    private String placeWords(AppConfigObjectEntity place) {
+        AppConfigObjectEntity shown = place;
+        if (!isPiece(place) && place.getParentObject() != null && !isFormRow(place)) shown = place.getParentObject();
+        return "the " + kindWord(shown) + " " + shown.getCode();
+    }
+
+    // ── Unwrap (formDesigner.md DS4.3; FD51 A, FD56 A; phase D3a, a2) ──
+
+    /**
+     * Unwraps a Group, Box, Tabs or Wizard in one change (formDesigner.md
+     * DS4.3; phase D3a, a2): its pieces (a Group's content, a Box's children,
+     * every Tab's or Step's content in page order) take the container's
+     * place in their order; the container goes with its title slot, layout
+     * rows, pages and their labels, a Wizard's summary and after-Finish.
+     * With {@code keepRule} (FD56 A; null means kept, the confirmation's tick
+     * is on by default) the container's visibility rule, or a page's, is
+     * written on every piece without a rule of its own, with the rule's
+     * reload entries as reload rows of the piece's kind where it lacks them
+     * (rubber duck 16: the reverse of the tidy-up); a piece with a rule of
+     * its own keeps it. A Tabs and a Tab (a Wizard and a Step) both with a
+     * rule are refused with the tick: "two rules cannot stand on one piece".
+     * A single Tab or Step is refused (use Move to tab or Delete).
+     */
+    @Transactional
+    public void unwrapNode(Long id, Boolean keepRule) {
+        AppConfigObjectEntity container = objectRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
+        requireType(container);
+        String type = kindOf(container);
+        if ("Tab".equals(type)) {
+            throw structureRule("a tab's pieces cannot stand in a tab bar: use Move to tab or Delete");
+        }
+        if ("Step".equals(type)) {
+            throw structureRule("a step's pieces cannot stand in a wizard: use Move to step or Delete");
+        }
+        if (!Set.of("Group", "Box", "Tabs", "Wizard").contains(type) || container.getParentObject() == null) {
+            throw structureRule("only a Group, a Box, a Tabs or a Wizard can be unwrapped, not "
+                    + article(type) + " " + kindWord(container) + " (" + container.getCode() + ")");
+        }
+        boolean keep = keepRule == null || keepRule;
+        RuleRows.RuleKey own = RuleRows.of(objectRepo, container);
+        // the pieces in order, each with the container (or page) whose rule it would take
+        List<AppConfigObjectEntity> pieces = new ArrayList<>();
+        Map<Long, AppConfigObjectEntity> ruleSource = new java.util.HashMap<>();
+        switch (type) {
+            case "Group" -> {
+                AppConfigObjectEntity content = singleChild(container, "GroupContent");
+                if (content != null) pieces.addAll(pieceSiblings(content, null));
+                pieces.forEach(p -> ruleSource.put(p.getId(), container));
+            }
+            case "Box" -> {
+                pieces.addAll(pieceSiblings(container, null));
+                pieces.forEach(p -> ruleSource.put(p.getId(), container));
+            }
+            default -> {
+                String pageContent = "Tabs".equals(type) ? "TabContent" : "StepContent";
+                for (AppConfigObjectEntity page : pieceSiblings(container, null)) {
+                    RuleRows.RuleKey pageRule = RuleRows.of(objectRepo, page);
+                    if (keep && own != null && pageRule != null) {
+                        throw structureRule("two rules cannot stand on one piece: the " + kindWord(container) + " "
+                                + container.getCode() + " (" + RuleRows.name(own) + ") and its " + kindWord(page)
+                                + " " + page.getCode() + " (" + RuleRows.name(pageRule) + ") both have a rule;"
+                                + " remove one first");
+                    }
+                    AppConfigObjectEntity content = singleChild(page, pageContent);
+                    List<AppConfigObjectEntity> inPage = content == null ? List.of() : pieceSiblings(content, null);
+                    for (AppConfigObjectEntity p : inPage) ruleSource.put(p.getId(), pageRule != null ? page : container);
+                    pieces.addAll(inPage);
+                }
+            }
+        }
+        if (keep) {
+            for (AppConfigObjectEntity piece : pieces) {
+                AppConfigObjectEntity source = ruleSource.get(piece.getId());
+                RuleRows.RuleKey rule = RuleRows.of(objectRepo, source);
+                if (rule == null || RuleRows.ruleRow(objectRepo, piece) != null) continue;
+                if (!metamodel.allowsChild(kindOf(piece), RuleRows.RULE)) continue;
+                RuleRows.write(objectRepo, typeRepo, piece, rule);
+                String reloadType = ConfigReferenceIndex.reloadTypeOf(metamodel, kindOf(piece));
+                if (reloadType == null) continue;
+                Set<String> has = new HashSet<>();
+                for (AppConfigObjectEntity r : reloadRows(piece)) has.add(r.getCode());
+                for (AppConfigObjectEntity entry : reloadRows(source)) {
+                    if (entry.getCode() != null && has.add(entry.getCode())) {
+                        add(new AddNodeRequest(piece.getId(), reloadType, entry.getCode(), null));
+                    }
+                }
+            }
+        }
+        AppConfigObjectEntity parent = container.getParentObject();
+        int index = pieceSiblings(parent, null).indexOf(container);
+        if (!pieces.isEmpty()) moveNodes(pieces.stream().map(AppConfigObjectEntity::getId).toList(), parent.getId(), null, index);
+        deleteRecursive(container);
+        renumber(pieceSiblings(parent, container));
+    }
+
+    /** The reload rows of {@code row} (its {@code …ReloadOnChangeOf} children), in list order. */
+    private List<AppConfigObjectEntity> reloadRows(AppConfigObjectEntity row) {
+        Set<String> types = reloadTypes();
+        return objectRepo.findByParentObject(row).stream()
+                .filter(c -> c.getType() != null && types.contains(c.getType().getCode()))
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER).toList();
+    }
+
+    // ── Layout and hints (formDesigner.md DS4.6; phase D3a, a4 and a5) ──
+
+    /** The layouts a Box or a slot may have (the relation {@code layout}). */
+    static final Set<String> LAYOUT_KINDS = Set.of("HBoxLayout", "VBoxLayout", "GridLayout", "FormLayout");
+
+    /**
+     * Sets the layout of a Box ({@code slot} null) or of the slot
+     * {@code slot} ("content") of a Group, Tab, Step or the form (created
+     * when missing) in one change (formDesigner.md DS4.6; phase D3a, a4): the
+     * same kind updates the values of its row; another kind replaces the row
+     * by a new {@code <owner or slot>_layout} with {@code values}. Values by
+     * property name: {@code columns} (a GridLayout gets 2 when none is
+     * given), {@code columnsWhenCompact}, {@code columnWeights} ("1 : 1"),
+     * {@code keepInOneLine}, {@code spacing} …
+     */
+    @Transactional
+    public void setLayout(Long ownerId, String slot, String kind, List<ChildValue> values) {
+        AppConfigObjectEntity owner = objectRepo.findById(ownerId)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + ownerId));
+        requireType(owner);
+        if (!LAYOUT_KINDS.contains(kind)) {
+            throw new IllegalArgumentException("A layout is an HBoxLayout, VBoxLayout, GridLayout or FormLayout, not " + kind);
+        }
+        AppConfigObjectEntity place = slot == null || slot.isBlank() ? owner : slotRow(owner, slot);
+        writeLayout(place, kind, values);
+    }
+
+    private void writeLayout(AppConfigObjectEntity place, String kind, List<ChildValue> values) {
+        var relation = metamodel.kind(kindOf(place)).flatMap(k -> k.relation("layout")).orElse(null);
+        if (relation == null || !relation.allowedKinds().contains(kind)) {
+            throw structureRule("'" + place.getCode() + "' (" + kindWord(place) + ") has no layout of its own"
+                    + (relation == null ? "" : " of kind " + kind));
+        }
+        AppConfigObjectEntity existing = null;
+        for (AppConfigObjectEntity c : objectRepo.findByParentObject(place)) {
+            if (c.getType() != null && relation.allowedKinds().contains(c.getType().getCode())) existing = c;
+        }
+        List<ChildValue> given = values == null ? new ArrayList<>() : new ArrayList<>(values);
+        if (existing != null && kind.equals(kindOf(existing))) {
+            setChildValues(existing.getId(), null, byName(existing, kind, given));
+            return;
+        }
+        if (existing != null) deleteRecursive(existing);
+        if ("GridLayout".equals(kind) && valueNamed(given, "columns") == null) given.add(new ChildValue("columns", "2", null));
+        String code = place.getCode() + "_layout";
+        checkPlacement(place, kind, code, null);
+        AppConfigObjectEntity layout = add(new AddNodeRequest(place.getId(), kind, code, null));
+        if (!given.isEmpty()) setChildValues(layout.getId(), null, byName(layout, kind, given));
+    }
+
+    /**
+     * Sets the layout hints of piece {@code id} in one change
+     * (formDesigner.md DS4.6; phase D3a, a5): values by property name
+     * ({@code stretch}, {@code columnSpan}, {@code alignment}, {@code label},
+     * {@code spanBothColumns}; an empty value removes it) on its
+     * {@code <code>_hints} row, created when missing and removed when no
+     * value is left.
+     */
+    @Transactional
+    public void setHints(Long id, List<ChildValue> values) {
+        AppConfigObjectEntity piece = objectRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + id));
+        requireType(piece);
+        if (!isPiece(piece)) throw structureRule("only pieces have layout hints, not '" + piece.getCode() + "'");
+        AppConfigObjectEntity hints = singleChild(piece, "LayoutHints");
+        boolean anyValue = values != null && values.stream().anyMatch(v -> !v.isDelete());
+        if (hints == null && !anyValue) return;
+        if (hints == null) hints = slotRow(piece, "hints");
+        setChildValues(hints.getId(), null, byName(hints, "LayoutHints", values));
+        if (objectRepo.findByParentObject(hints).isEmpty()) objectRepo.delete(hints);
+    }
+
+    // ── The rule tidy-up (formDesigner.md DS4.3; FD52 A, FD82 A, FD85 A; phase D3a, a6) ──
+
+    /** What the tidy-up writes: the answer, the rows that go, the reload entries the container gets. */
+    private record TidyPlan(sciens.cyrodracs.appconfig.RuleTidyUp answer, List<AppConfigObjectEntity> out,
+                            AppConfigObjectEntity container, String reloadType, List<String> in) {}
+
+    /** The tidy-up proposal under container {@code containerId}, without a write (the query {@code configRuleTidyUp}). */
+    @Transactional(readOnly = true)
+    public sciens.cyrodracs.appconfig.RuleTidyUp tidyUp(Long containerId) {
+        return planTidyUp(containerId).answer();
+    }
+
+    /**
+     * Applies the tidy-up under container {@code containerId} in one change
+     * (formDesigner.md DS4.3; phase D3a, a6): recomputed here, never from a
+     * list of the client; the same code as {@link #tidyUp}.
+     */
+    @Transactional
+    public void applyTidyUp(Long containerId) {
+        TidyPlan plan = planTidyUp(containerId);
+        for (AppConfigObjectEntity row : plan.out()) deleteRecursive(row);
+        for (String trigger : plan.in()) add(new AddNodeRequest(plan.container().getId(), plan.reloadType(), trigger, null));
+    }
+
+    /** The kind of a container that has a tidy-up (FD82 A). */
+    static final Set<String> TIDY_KINDS = Set.of("Group", "Box", "Tab", "Step");
+
+    /**
+     * The tidy-up after a container got a rule (FD52 A, FD82 A, FD85 A):
+     * <ul>
+     *   <li>the pieces inside whose nearest container with a rule is this
+     *       one and whose own rule is the same ({@link RuleRows#same}): their
+     *       rule rows go;</li>
+     *   <li>the trigger: a path-form rule's first field; for a rule by
+     *       expression the reload entries every such piece has (none in
+     *       common: no reload goes in or out, the note says so);</li>
+     *   <li>a piece's reload entries on the trigger go only when it has no
+     *       other rule (check, editability rule) and reloads nothing else for
+     *       itself (a Table its rows, inline forms, an Input with a list):
+     *       else they are kept, with the reason;</li>
+     *   <li>the container gets its own reload entries on the trigger it lacks
+     *       (its kind's reload row type).</li>
+     * </ul>
+     */
+    private TidyPlan planTidyUp(Long containerId) {
+        AppConfigObjectEntity container = objectRepo.findById(containerId)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + containerId));
+        requireType(container);
+        RuleRows.RuleKey rule = TIDY_KINDS.contains(kindOf(container)) ? RuleRows.of(objectRepo, container) : null;
+        sciens.cyrodracs.appconfig.RuleTidyUp none = sciens.cyrodracs.appconfig.RuleTidyUp.none(RuleRows.name(rule));
+        if (rule == null) return new TidyPlan(none, List.of(), container, null, List.of());
+        List<AppConfigObjectEntity> same = new ArrayList<>();
+        collectSameRule(container, rule, same);
+        if (same.isEmpty()) return new TidyPlan(none, List.of(), container, null, List.of());
+        String ruleName = RuleRows.name(rule);
+        List<sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow> outRows = new ArrayList<>();
+        List<sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow> inRows = new ArrayList<>();
+        List<sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow> kept = new ArrayList<>();
+        List<AppConfigObjectEntity> out = new ArrayList<>();
+        for (AppConfigObjectEntity piece : same) {
+            out.add(RuleRows.ruleRow(objectRepo, piece));
+            outRows.add(new sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow(piece.getCode(), "rule " + ruleName, null));
+        }
+        // the trigger
+        List<String> triggers = new ArrayList<>();
+        if (rule.pathField() != null) {
+            triggers.add(rule.pathField());
+        } else {
+            java.util.LinkedHashSet<String> common = null;
+            for (AppConfigObjectEntity piece : same) {
+                java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
+                for (AppConfigObjectEntity r : reloadRows(piece)) if (r.getCode() != null) codes.add(r.getCode());
+                if (common == null) common = codes; else common.retainAll(codes);
+            }
+            if (common != null) triggers.addAll(common);
+        }
+        String note = triggers.isEmpty() ? "no common trigger: reloads kept" : null;
+        for (AppConfigObjectEntity piece : same) {
+            String reason = keepsReloads(piece);
+            for (AppConfigObjectEntity r : reloadRows(piece)) {
+                if (!triggers.contains(r.getCode())) continue;
+                var row = new sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow(piece.getCode(), "reload " + r.getCode(), reason);
+                if (reason == null) {
+                    out.add(r);
+                    outRows.add(row);
+                } else {
+                    kept.add(row);
+                }
+            }
+        }
+        String reloadType = ConfigReferenceIndex.reloadTypeOf(metamodel, kindOf(container));
+        List<String> in = new ArrayList<>();
+        if (reloadType != null) {
+            Set<String> has = new HashSet<>();
+            for (AppConfigObjectEntity r : reloadRows(container)) has.add(r.getCode());
+            for (String t : triggers) {
+                if (has.add(t)) {
+                    in.add(t);
+                    inRows.add(new sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow(container.getCode(), "reload " + t, null));
+                }
+            }
+        }
+        return new TidyPlan(new sciens.cyrodracs.appconfig.RuleTidyUp(ruleName, List.copyOf(outRows), List.copyOf(inRows),
+                List.copyOf(kept), note), out, container, reloadType, in);
+    }
+
+    /**
+     * The pieces below {@code node} with the rule {@code rule} whose nearest
+     * container with a rule is the one asked for: a piece with another rule
+     * is not looked into; one with the same rule is (its rule goes too).
+     */
+    private void collectSameRule(AppConfigObjectEntity node, RuleRows.RuleKey rule, List<AppConfigObjectEntity> out) {
+        for (AppConfigObjectEntity c : objectRepo.findByParentObject(node).stream()
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER).toList()) {
+            if (isPiece(c)) {
+                RuleRows.RuleKey own = RuleRows.of(objectRepo, c);
+                if (own != null && !RuleRows.same(own, rule)) continue;
+                if (own != null) out.add(c);
+                collectSameRule(c, rule, out);
+            } else if (isKindRow(c) && !RuleRows.RULE.equals(kindOf(c))) {
+                collectSameRule(c, rule, out); // a slot (content, title …)
+            }
+        }
+    }
+
+    /**
+     * Why piece {@code piece} keeps its reload entries on the trigger (FD85
+     * A), or null when they may go: another rule (a check, an editability
+     * rule), or it reloads something for itself (a Table its rows, inline
+     * forms, an Input its list).
+     */
+    private String keepsReloads(AppConfigObjectEntity piece) {
+        for (AppConfigObjectEntity c : objectRepo.findByParentObject(piece)) {
+            String t = kindOf(c);
+            if ("ValidityRule".equals(t)) return "has the check " + ruleExpression(c, "ValidityExpressionRef");
+            if ("EditabilityRule".equals(t)) return "has the editability rule " + ruleExpression(c, "EditabilityExpressionRef");
+        }
+        String type = kindOf(piece);
+        if ("Table".equals(type)) return "reloads its rows";
+        if ("FormRef".equals(type)) return "reloads its inline forms";
+        if ("DataFormElement".equals(type) && singleChild(piece, "EntityProviderRef") != null) return "reloads its list";
+        return null;
+    }
+
+    private String ruleExpression(AppConfigObjectEntity rule, String refType) {
+        AppConfigObjectEntity ref = singleChild(rule, refType);
+        return ref == null || ref.getCode() == null ? rule.getCode() : ref.getCode();
     }
 }

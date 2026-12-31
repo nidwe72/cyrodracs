@@ -242,6 +242,78 @@ public class AppConfigMutationController {
         return mutationService.kindChange(id, kind);
     }
 
+    // ── The designer's D3 steps (formDesigner.md DS4.3, DS4.6, DS4.13; phase D3a) ──
+
+    /** Deletes several pieces, one step (DS4.13; phase D3a, a3); see AppConfigMutationService.deleteNodes. */
+    @MutationMapping
+    public AppConfig deleteConfigNodes(@Argument List<Long> ids, @Argument Map<String, Object> edit) {
+        return change(edit, "delete " + ids.size() + (ids.size() == 1 ? " piece" : " pieces"),
+                () -> mutationService.deleteNodes(ids));
+    }
+
+    /** The same values (by property name: editable, mandatory) on several pieces, one step (DS4.13; phase D3a, a3). */
+    @MutationMapping
+    public AppConfig setConfigNodesValues(@Argument List<Long> ids, @Argument List<Map<String, Object>> values,
+                                          @Argument Map<String, Object> edit) {
+        return change(edit, "set values of " + ids.size() + (ids.size() == 1 ? " piece" : " pieces"),
+                () -> mutationService.setNodesValues(ids, childValues(values)));
+    }
+
+    /** Wraps sibling pieces in a new Group, Box, Grid or Tabs, one step (DS4.3; phase D3a, a1). */
+    @MutationMapping
+    public AppConfig wrapConfigNodes(@Argument List<Long> ids, @Argument String kind, @Argument String code,
+                                     @Argument List<Map<String, Object>> values, @Argument Map<String, Object> edit) {
+        return change(edit, "wrap in " + kind, () -> mutationService.wrapNodes(ids, kind, code, childValues(values)));
+    }
+
+    /** Unwraps a Group, Box, Tabs or Wizard, one step; keepRule (FD56 A) on unless false (DS4.3; phase D3a, a2). */
+    @MutationMapping
+    public AppConfig unwrapConfigNode(@Argument Long id, @Argument Boolean keepRule, @Argument Map<String, Object> edit) {
+        return change(edit, "unwrap " + mutationService.codeOf(id), () -> mutationService.unwrapNode(id, keepRule));
+    }
+
+    /** The layout of a Box or of a slot ("content"), one step (DS4.6; phase D3a, a4). */
+    @MutationMapping
+    public AppConfig setConfigLayout(@Argument Long ownerId, @Argument String slot, @Argument String kind,
+                                     @Argument List<Map<String, Object>> values, @Argument Map<String, Object> edit) {
+        return change(edit, "layout of " + mutationService.codeOf(ownerId) + " → " + layoutWord(kind),
+                () -> mutationService.setLayout(ownerId, slot, kind, childValues(values)));
+    }
+
+    private static String layoutWord(String kind) {
+        return kind == null ? "?" : switch (kind) {
+            case "HBoxLayout" -> "side by side";
+            case "VBoxLayout" -> "one below the other";
+            case "GridLayout" -> "grid";
+            case "FormLayout" -> "form";
+            default -> kind;
+        };
+    }
+
+    /** The layout hints of a piece (stretch, column span …), one step (DS4.6; phase D3a, a5). */
+    @MutationMapping
+    public AppConfig setConfigNodeHints(@Argument Long id, @Argument List<Map<String, Object>> values,
+                                        @Argument Map<String, Object> edit) {
+        List<ChildValue> hints = childValues(values);
+        boolean span = hints.stream().anyMatch(v -> "columnSpan".equals(v.typeCode()));
+        return change(edit, (span ? "span of " : "width of ") + mutationService.codeOf(id),
+                () -> mutationService.setHints(id, hints));
+    }
+
+    /** The rule tidy-up under a container, recomputed and applied, one step (DS4.3; FD52 A; phase D3a, a6). */
+    @MutationMapping
+    public AppConfig applyConfigRuleTidyUp(@Argument Long containerId, @Argument Map<String, Object> edit) {
+        String kind = objectRepo.findById(containerId).map(r -> r.getType() == null ? "?" : r.getType().getCode()).orElse("?");
+        return change(edit, "tidy rules under " + kind + " " + mutationService.codeOf(containerId),
+                () -> mutationService.applyTidyUp(containerId));
+    }
+
+    /** What the rule tidy-up under a container would do, without a write (DS4.3; phase D3a, a6). */
+    @QueryMapping
+    public sciens.cyrodracs.appconfig.RuleTidyUp configRuleTidyUp(@Argument Long containerId) {
+        return mutationService.tidyUp(containerId);
+    }
+
     /** Undoes the session's newest step (formDesigner.md DS5.4, FD24 A). */
     @MutationMapping
     public AppConfig undoConfigEdit(@Argument Map<String, Object> edit) {

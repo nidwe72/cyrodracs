@@ -67,6 +67,9 @@ public class GraphQLSchemaConfig {
         gen.addType(sciens.cyrodracs.appconfig.service.ConfigEditLog.ConfigEditStep.class);
         // formDesigner.md DS4.19, phase D2a (a6)
         gen.addType(sciens.cyrodracs.appconfig.StepHurt.class);
+        // formDesigner.md DS4.3, phase D3a (a6): the rule tidy-up
+        gen.addType(sciens.cyrodracs.appconfig.RuleTidyUp.class);
+        gen.addType(sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -127,6 +130,9 @@ public class GraphQLSchemaConfig {
                 # formDesigner.md DS4.17, phase D2a: what changing a Table to
                 # inline forms (kind FormRef) or back would do, without a write
                 configKindChange(id: Int!, kind: String!): KindChange!
+                # formDesigner.md DS4.3, phase D3a (a6): what the rule tidy-up
+                # under a container would do, without a write
+                configRuleTidyUp(containerId: Int!): RuleTidyUp!
                 providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
@@ -176,6 +182,17 @@ public class GraphQLSchemaConfig {
                 changeConfigNodeKind(id: Int!, kind: String!, edit: ConfigEditInput): AppConfig
                 moveConfigNodes(ids: [Int!]!, parentId: Int!, slot: String, position: Int,
                                 edit: ConfigEditInput): AppConfig
+                # formDesigner.md DS4.3, DS4.6, DS4.13, phase D3a: the designer's
+                # D3 steps, one step each; values by property name
+                deleteConfigNodes(ids: [Int!]!, edit: ConfigEditInput): AppConfig
+                setConfigNodesValues(ids: [Int!]!, values: [ChildValueInput!]!, edit: ConfigEditInput): AppConfig
+                wrapConfigNodes(ids: [Int!]!, kind: String!, code: String!, values: [ChildValueInput!],
+                                edit: ConfigEditInput): AppConfig
+                unwrapConfigNode(id: Int!, keepRule: Boolean, edit: ConfigEditInput): AppConfig
+                setConfigLayout(ownerId: Int!, slot: String, kind: String!, values: [ChildValueInput!],
+                                edit: ConfigEditInput): AppConfig
+                setConfigNodeHints(id: Int!, values: [ChildValueInput!]!, edit: ConfigEditInput): AppConfig
+                applyConfigRuleTidyUp(containerId: Int!, edit: ConfigEditInput): AppConfig
                 undoConfigEdit(edit: ConfigEditInput!): AppConfig
                 redoConfigEdit(edit: ConfigEditInput!): AppConfig
                 restoreConfigEditSession(edit: ConfigEditInput!): AppConfig
