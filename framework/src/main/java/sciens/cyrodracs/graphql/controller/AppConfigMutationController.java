@@ -327,6 +327,14 @@ public class AppConfigMutationController {
                 () -> paste.paste(ids, parentId, slot, position));
     }
 
+    /** Copies the form a place opens and points only that place at the copy, one step (DS4.11; phase D4a, K3). */
+    @MutationMapping
+    public AppConfig duplicateFormForPlace(@Argument Long useRowId, @Argument String newCode,
+                                           @Argument Map<String, Object> edit) {
+        return change(edit, mutationService.duplicateStepName(useRowId),
+                () -> mutationService.duplicateFormForPlace(useRowId, newCode));
+    }
+
     /** What a paste would do, with the "please check" lines; nothing written (DS4.12; phase D4a, K2). */
     @QueryMapping
     public sciens.cyrodracs.appconfig.PastePlan configPastePlan(@Argument List<Long> ids, @Argument Long parentId,

@@ -209,6 +209,7 @@ public class GraphQLSchemaConfig {
                 # designer's D4 steps, one step each
                 pasteConfigNodes(ids: [Int!]!, parentId: Int!, slot: String, position: Int,
                                  edit: ConfigEditInput): AppConfig
+                duplicateFormForPlace(useRowId: Int!, newCode: String, edit: ConfigEditInput): AppConfig
                 undoConfigEdit(edit: ConfigEditInput!): AppConfig
                 redoConfigEdit(edit: ConfigEditInput!): AppConfig
                 restoreConfigEditSession(edit: ConfigEditInput!): AppConfig

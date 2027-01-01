@@ -2242,4 +2242,60 @@ public class AppConfigMutationService {
         for (AppConfigObjectEntity r = row; r != null; r = r.getParentObject()) out.add(0, r);
         return out;
     }
+    // ── Duplicate for this place (formDesigner.md DS4.11; FD15 A, FD44 A; phase D4a, K3) ──
+
+    /** The rows that name the form a place opens: a table's row form, inline forms, a menu entry, a list's ＋ Add, after Finish. */
+    static final Set<String> FORM_USE_TYPES = Set.of("GridDataFormRef", "FormRefForm", "ViewNodeDataFormRef",
+            "ViewNodeAddFormRef", "WizardAfterFinish");
+
+    /**
+     * Copies the form that row {@code useRowId} names ({@code ConfigUse.nodeId}
+     * of a use of kind FORM: one of {@link #FORM_USE_TYPES}) as
+     * {@code newCode} (null: the smallest free number among the forms,
+     * {@code employmentForm2}; a taken code is refused), its slots renamed with
+     * it, and points only that row at the copy, in one change
+     * (formDesigner.md DS4.11; phase D4a, K3). The step targets the new form
+     * (D2's rule: a step that makes a form targets it); the form it started
+     * from is kept by the screen.
+     *
+     * @return the new form's id
+     */
+    @Transactional
+    public Long duplicateFormForPlace(Long useRowId, String newCode) {
+        AppConfigObjectEntity use = objectRepo.findById(useRowId)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + useRowId));
+        requireType(use);
+        if (!FORM_USE_TYPES.contains(kindOf(use))) throw structureRule("this row does not open a form");
+        String formCode = value(use) != null ? value(use) : use.getEnumValue();
+        AppConfigObjectEntity form = null;
+        AppConfigObjectEntity root = null;
+        for (AppConfigObjectEntity r = use; r != null; r = r.getParentObject()) root = r;
+        for (AppConfigObjectEntity f : objectRepo.findByParentObject(root)) {
+            if (isFormRow(f) && Objects.equals(f.getCode(), formCode)) form = f;
+        }
+        if (form == null) throw structureRule("the form " + formCode + " does not exist");
+        if (newCode != null) {
+            for (AppConfigObjectEntity f : objectRepo.findByParentObject(form.getParentObject())) {
+                if (isFormRow(f) && newCode.equals(f.getCode())) {
+                    throw structureRule("the form " + newCode + " exists already");
+                }
+            }
+        }
+        Long copyId = copyNode(form.getId(), newCode);
+        String copyCode = objectRepo.findById(copyId).orElseThrow().getCode();
+        if (use.getCode() != null) use.setCode(copyCode);
+        if (use.getEnumValue() != null) use.setEnumValue(copyCode);
+        objectRepo.save(use);
+        return copyId;
+    }
+
+    /** The step name of {@link #duplicateFormForPlace}: "duplicate employmentForm for staff". */
+    @Transactional(readOnly = true)
+    public String duplicateStepName(Long useRowId) {
+        AppConfigObjectEntity use = objectRepo.findById(useRowId).orElse(null);
+        if (use == null) return "duplicate a form for #" + useRowId;
+        String form = value(use) != null ? value(use) : use.getEnumValue();
+        AppConfigObjectEntity place = use.getParentObject();
+        return "duplicate " + form + " for " + (place == null ? "?" : place.getCode());
+    }
 }
