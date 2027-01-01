@@ -1504,25 +1504,51 @@ public class AppConfigMutationService {
      */
     private Long copyPiece(AppConfigObjectEntity source, String newCode) {
         AppConfigObjectEntity owner = ownerOf(source);
-        List<AppConfigObjectEntity> all = new java.util.ArrayList<>();
-        if (owner != null) descendants(owner, all);
-        Set<String> ownerCodes = new HashSet<>();
-        for (AppConfigObjectEntity r : all) if (isPiece(r) && r.getCode() != null) ownerCodes.add(r.getCode());
+        Set<String> ownerCodes = pieceCodes(owner);
         String code = newCode != null ? newCode : freeCode(source.getCode(), ownerCodes);
         requireUniqueCode(owner, code, null);
         int index = pieceSiblings(source.getParentObject(), null).indexOf(source);
-        AppConfigObjectEntity copy = copyRecursive(source, source.getParentObject(), code, null);
-        List<AppConfigObjectEntity> inside = new java.util.ArrayList<>();
-        descendants(copy, inside);
-        Set<String> taken = new HashSet<>(ownerCodes);
+        Map<String, String> renamed = new java.util.HashMap<>();
+        List<AppConfigObjectEntity> inside = new ArrayList<>();
+        AppConfigObjectEntity copy = copyInto(source, source.getParentObject(), code, new HashSet<>(ownerCodes), renamed, inside);
+        followRenamed(inside, renamed);
+        placeAt(copy, index < 0 ? null : index + 1);
+        return copy.getId();
+    }
+
+    /** The codes of the pieces of form or renderer {@code owner} (empty without one). */
+    private Set<String> pieceCodes(AppConfigObjectEntity owner) {
+        List<AppConfigObjectEntity> all = new ArrayList<>();
+        if (owner != null) descendants(owner, all);
+        Set<String> codes = new HashSet<>();
+        for (AppConfigObjectEntity r : all) if (isPiece(r) && r.getCode() != null) codes.add(r.getCode());
+        return codes;
+    }
+
+    /**
+     * Copies piece {@code source} (with everything below it) under
+     * {@code parent} as {@code code} (Duplicate, paste, a new wizard; phase
+     * D4a, K2): its derived codes follow it ({@code organiser_title} →
+     * {@code organiser2_title}); a piece inside whose code is in {@code taken}
+     * gets the smallest free number ({@code jobs} → {@code jobs2}; P92) with
+     * its own slots. {@code taken} grows by the codes the copy uses,
+     * {@code renamed} by every renamed piece (old → new), {@code inside} by
+     * the rows below the copy. The reload entries are left as they are:
+     * {@link #followRenamed} after all copies of one step.
+     */
+    private AppConfigObjectEntity copyInto(AppConfigObjectEntity source, AppConfigObjectEntity parent, String code,
+                                           Set<String> taken, Map<String, String> renamed,
+                                           List<AppConfigObjectEntity> inside) {
+        AppConfigObjectEntity copy = copyRecursive(source, parent, code, null);
+        List<AppConfigObjectEntity> below = new ArrayList<>();
+        descendants(copy, below);
         taken.add(code);
         String old = source.getCode();
-        Map<String, String> renamed = new java.util.HashMap<>();
-        renamed.put(old, code);
-        for (AppConfigObjectEntity r : inside) {
+        if (!code.equals(old)) renamed.put(old, code);
+        for (AppConfigObjectEntity r : below) {
             if (!isKindRow(r) || r.getCode() == null) continue;
             String c = r.getCode();
-            if (c.startsWith(old + "_")) {
+            if (old != null && c.startsWith(old + "_") && !code.equals(old)) {
                 c = code + c.substring(old.length());
             } else if (isPiece(r) && taken.contains(c)) {
                 c = freeCode(c, taken);
@@ -1539,16 +1565,19 @@ public class AppConfigMutationService {
             }
             if (isPiece(r)) taken.add(c);
         }
-        // reload entries inside the copy naming a renamed piece follow it
+        inside.addAll(below);
+        return copy;
+    }
+
+    /** Reload entries among {@code rows} naming a renamed piece follow it (D2's a9, duck 12 X7). */
+    private void followRenamed(List<AppConfigObjectEntity> rows, Map<String, String> renamed) {
         Set<String> reloadTypes = reloadTypes();
-        for (AppConfigObjectEntity r : inside) {
+        for (AppConfigObjectEntity r : rows) {
             if (r.getType() != null && reloadTypes.contains(r.getType().getCode()) && renamed.containsKey(r.getCode())) {
                 r.setCode(renamed.get(r.getCode()));
                 objectRepo.save(r);
             }
         }
-        placeAt(copy, index < 0 ? null : index + 1);
-        return copy.getId();
     }
 
     // ── The designer's D3 steps (formDesigner.md DS4.3, DS4.6, DS4.13; phase D3a) ──
@@ -2062,5 +2091,155 @@ public class AppConfigMutationService {
     private String ruleExpression(AppConfigObjectEntity rule, String refType) {
         AppConfigObjectEntity ref = singleChild(rule, refType);
         return ref == null || ref.getCode() == null ? rule.getCode() : ref.getCode();
+    }
+    // ── Paste (formDesigner.md DS4.12; FD20 A, FD44 A; phase D4a, K2) ──
+
+    /**
+     * What a paste wrote: each pasted piece (the outermost ones and every
+     * piece inside them) with its source row, the reload entries removed
+     * ("price: reload on priceKind removed (not in eventSeriesForm)") and the
+     * target form.
+     */
+    public record PasteResult(List<PastedPiece> pieces, List<String> removedReloads, AppConfigObjectEntity targetForm) {}
+
+    /** A pasted piece: the row it was copied from and the copy (which has its code and the copied values). */
+    public record PastedPiece(AppConfigObjectEntity source, AppConfigObjectEntity copy) {}
+
+    /**
+     * Pastes copies of rows {@code ids} (pieces of any form) under
+     * {@code parentId} (its slot {@code slot} when given, created when
+     * missing; a form or a piece with a content slot means that slot) as one
+     * block at {@code position} among the pieces there (null: the end), in
+     * tree order; an id inside another given id goes with it (formDesigner.md
+     * DS4.12; phase D4a, K2). One change: all or nothing.
+     * <ul>
+     *   <li>codes: a code the target form has already gets the smallest free
+     *       number (P92), its derived rows follow, reload entries inside the
+     *       copies naming a renamed piece follow it;</li>
+     *   <li>a reload entry naming a piece outside the copies is kept when the
+     *       target form has a piece with that code, else removed and named;</li>
+     *   <li>every copy passes the placement rules as a moved row (its inside
+     *       too); the build check of the change refuses the rest
+     *       ({@code WIZARD_NOT_ALONE}, {@code FORM_EMBEDS_ITSELF} …).</li>
+     * </ul>
+     * A row that no longer exists is refused ("row 1234 no longer exists").
+     */
+    @Transactional
+    public PasteResult pasteNodes(List<Long> ids, Long parentId, String slot, Integer position) {
+        if (ids == null || ids.isEmpty()) throw new IllegalArgumentException("Nothing to paste");
+        for (Long id : ids) {
+            if (objectRepo.findById(id).isEmpty()) throw new IllegalArgumentException("row " + id + " no longer exists");
+        }
+        AppConfigObjectEntity target = pasteTarget(parentId, slot);
+        AppConfigObjectEntity form = ownerOf(target);
+        if (form == null || !isFormRow(form)) {
+            throw structureRule("pieces are pasted into a form, not into '" + target.getCode() + "'");
+        }
+        List<AppConfigObjectEntity> sources = new ArrayList<>(outermost(ids));
+        for (AppConfigObjectEntity row : sources) {
+            if (!isPiece(row) || row.getParentObject() == null) {
+                throw structureRule("only pieces are copied; '" + row.getCode() + "' is " + article(kindOf(row)) + " "
+                        + kindWord(row));
+            }
+        }
+        sources.sort(this::treeOrder);
+        Set<String> before = pieceCodes(form);
+        Set<String> taken = new HashSet<>(before);
+        Map<String, String> renamed = new java.util.HashMap<>();
+        List<AppConfigObjectEntity> inside = new ArrayList<>();
+        List<AppConfigObjectEntity> copies = new ArrayList<>();
+        List<PastedPiece> pieces = new ArrayList<>();
+        for (AppConfigObjectEntity source : sources) {
+            String code = taken.contains(source.getCode()) ? freeCode(source.getCode(), taken) : source.getCode();
+            List<AppConfigObjectEntity> below = new ArrayList<>();
+            AppConfigObjectEntity copy = copyInto(source, target, code, taken, renamed, below);
+            copies.add(copy);
+            inside.add(copy);
+            inside.addAll(below);
+            pieces.add(new PastedPiece(source, copy));
+            pieces.addAll(pairPieces(source, copy));
+        }
+        followRenamed(inside, renamed);
+        // reload entries naming a piece outside the copies
+        Set<String> copied = new HashSet<>();
+        for (AppConfigObjectEntity r : inside) if (isPiece(r) && r.getCode() != null) copied.add(r.getCode());
+        Set<String> reloadTypes = reloadTypes();
+        List<String> removed = new ArrayList<>();
+        for (AppConfigObjectEntity r : inside) {
+            if (r.getType() == null || !reloadTypes.contains(r.getType().getCode()) || r.getCode() == null) continue;
+            if (copied.contains(r.getCode()) || before.contains(r.getCode())) continue;
+            AppConfigObjectEntity piece = r.getParentObject();
+            removed.add((piece == null ? "?" : piece.getCode()) + ": reload on " + r.getCode() + " removed (not in "
+                    + form.getCode() + ")");
+            objectRepo.delete(r);
+        }
+        for (AppConfigObjectEntity copy : copies) checkPlacement(target, kindOf(copy), copy.getCode(), copy);
+        Set<Long> copyIds = new HashSet<>();
+        for (AppConfigObjectEntity c : copies) copyIds.add(c.getId());
+        List<AppConfigObjectEntity> rest = piecesWithout(target, copyIds);
+        int at = position == null || position > rest.size() ? rest.size() : Math.max(0, position);
+        rest.addAll(at, copies);
+        renumber(rest);
+        return new PasteResult(pieces, removed, form);
+    }
+
+    /** The step name of a paste: "paste 2 pieces into contactForm" (rows that no longer exist not counted). */
+    @Transactional(readOnly = true)
+    public String pasteStepName(List<Long> ids, Long parentId) {
+        List<Long> existing = (ids == null ? List.<Long>of() : ids).stream()
+                .filter(id -> objectRepo.findById(id).isPresent()).toList();
+        int n = existing.isEmpty() ? 0 : outermost(existing).size();
+        AppConfigObjectEntity form = objectRepo.findById(parentId).map(this::ownerOf).orElse(null);
+        return "paste " + n + (n == 1 ? " piece" : " pieces") + " into " + (form == null ? "#" + parentId : form.getCode());
+    }
+
+    /** The place a paste goes: the slot when given; a form's content slot; a piece's content slot. */
+    private AppConfigObjectEntity pasteTarget(Long parentId, String slot) {
+        AppConfigObjectEntity target = objectRepo.findById(parentId)
+                .orElseThrow(() -> new IllegalArgumentException("Parent object not found: " + parentId));
+        requireType(target);
+        if (slot != null && !slot.isBlank()) return slotRow(target, slot);
+        if (isFormRow(target)) {
+            AppConfigObjectEntity content = contentSlotFor(target);
+            return content == null ? target : content;
+        }
+        if (isPiece(target) && relationFor(target, "DataFormElement") == null
+                && metamodel.kind(target.getType().getCode()).flatMap(k -> k.relation("content")).isPresent()) {
+            return slotRow(target, "content");
+        }
+        return target;
+    }
+
+    /** The pieces inside {@code copy} paired with those inside {@code source} (same shape, sibling order). */
+    private List<PastedPiece> pairPieces(AppConfigObjectEntity source, AppConfigObjectEntity copy) {
+        List<PastedPiece> out = new ArrayList<>();
+        List<AppConfigObjectEntity> a = objectRepo.findByParentObject(source).stream()
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER).toList();
+        List<AppConfigObjectEntity> b = objectRepo.findByParentObject(copy).stream()
+                .sorted(AppConfigObjectEntity.SIBLING_ORDER).toList();
+        for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
+            if (isPiece(b.get(i))) out.add(new PastedPiece(a.get(i), b.get(i)));
+            out.addAll(pairPieces(a.get(i), b.get(i)));
+        }
+        return out;
+    }
+
+    /** Tree order: the rows' chains of sibling places from the root compared one by one. */
+    private int treeOrder(AppConfigObjectEntity x, AppConfigObjectEntity y) {
+        List<AppConfigObjectEntity> a = chain(x);
+        List<AppConfigObjectEntity> b = chain(y);
+        for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
+            if (Objects.equals(a.get(i).getId(), b.get(i).getId())) continue;
+            int c = AppConfigObjectEntity.SIBLING_ORDER.compare(a.get(i), b.get(i));
+            if (c != 0) return c;
+            return Long.compare(a.get(i).getId(), b.get(i).getId());
+        }
+        return Integer.compare(a.size(), b.size());
+    }
+
+    private static List<AppConfigObjectEntity> chain(AppConfigObjectEntity row) {
+        List<AppConfigObjectEntity> out = new ArrayList<>();
+        for (AppConfigObjectEntity r = row; r != null; r = r.getParentObject()) out.add(0, r);
+        return out;
     }
 }

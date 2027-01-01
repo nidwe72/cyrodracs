@@ -28,13 +28,16 @@ public class AppConfigMutationController {
     private final AppConfigObjectRepository objectRepo;
     private final AppConfigChangeService changes;
     private final ConfigEditLog editLog;
+    private final sciens.cyrodracs.appconfig.service.PasteService paste;
 
     public AppConfigMutationController(AppConfigMutationService mutationService,
                                         AppConfigStore store,
                                         AppConfigObjectRepository objectRepo,
                                         AppConfigChangeService changes,
-                                        ConfigEditLog editLog) {
+                                        ConfigEditLog editLog,
+                                        sciens.cyrodracs.appconfig.service.PasteService paste) {
         this.editLog = editLog;
+        this.paste = paste;
         this.mutationService = mutationService;
         this.store = store;
         this.objectRepo = objectRepo;
@@ -312,6 +315,23 @@ public class AppConfigMutationController {
     @QueryMapping
     public sciens.cyrodracs.appconfig.RuleTidyUp configRuleTidyUp(@Argument Long containerId) {
         return mutationService.tidyUp(containerId);
+    }
+
+    // ── The designer's D4 steps (formDesigner.md DS4.9–DS4.12, DS4.21, DS4.22; phase D4a) ──
+
+    /** Pastes copies of pieces (any form) at a place, one step, all or nothing (DS4.12; phase D4a, K2). */
+    @MutationMapping
+    public AppConfig pasteConfigNodes(@Argument List<Long> ids, @Argument Long parentId, @Argument String slot,
+                                      @Argument Integer position, @Argument Map<String, Object> edit) {
+        return change(edit, mutationService.pasteStepName(ids, parentId),
+                () -> paste.paste(ids, parentId, slot, position));
+    }
+
+    /** What a paste would do, with the "please check" lines; nothing written (DS4.12; phase D4a, K2). */
+    @QueryMapping
+    public sciens.cyrodracs.appconfig.PastePlan configPastePlan(@Argument List<Long> ids, @Argument Long parentId,
+                                                               @Argument String slot, @Argument Integer position) {
+        return paste.plan(ids, parentId, slot, position);
     }
 
     /** Undoes the session's newest step (formDesigner.md DS5.4, FD24 A). */

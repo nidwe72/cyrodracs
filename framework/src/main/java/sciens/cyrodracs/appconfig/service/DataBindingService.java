@@ -286,6 +286,38 @@ public class DataBindingService {
         }
     }
 
+    /** The class name of an entity type for people ({@code CONTACT} → Contact); the name itself when unknown. */
+    public String entityLabel(String entityType) {
+        try {
+            return resolveClass(entityType).getSimpleName();
+        } catch (RuntimeException e) {
+            return entityType;
+        }
+    }
+
+    /**
+     * Whether {@code path} ({@code country.callingCode}) names an attribute of
+     * {@code entityType}, through related records (phase D4a, K2: a piece
+     * pasted into another entity's form is matched by name).
+     */
+    public boolean hasPath(String entityType, String path) {
+        if (entityType == null || path == null || path.isBlank()) return false;
+        try {
+            jakarta.persistence.metamodel.ManagedType<?> type = entityManager.getMetamodel().managedType(resolveClass(entityType));
+            String[] segments = path.split("\\.");
+            for (int i = 0; i < segments.length; i++) {
+                Attribute<?, ?> attr = type.getAttribute(segments[i]);
+                if (i == segments.length - 1) return true;
+                Class<?> next = attr instanceof jakarta.persistence.metamodel.PluralAttribute<?, ?, ?> plural
+                        ? plural.getElementType().getJavaType() : attr.getJavaType();
+                type = entityManager.getMetamodel().managedType(next);
+            }
+            return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private Map<Class<?>, List<String>> linksByEntity(Class<?> target) {
         Map<Class<?>, List<String>> linksByEntity = new LinkedHashMap<>();
         for (EntityType<?> et : entityManager.getMetamodel().getEntities()) {

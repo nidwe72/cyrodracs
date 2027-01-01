@@ -72,6 +72,9 @@ public class GraphQLSchemaConfig {
         gen.addType(sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow.class);
         // formDesigner.md DS4.9, DS4.10, DS4.21, phase D4a (K1): choices per property
         gen.addType(sciens.cyrodracs.appconfig.ConfigChoice.class);
+        // formDesigner.md DS4.12, phase D4a (K2): the paste plan
+        gen.addType(sciens.cyrodracs.appconfig.PastePlan.class);
+        gen.addType(sciens.cyrodracs.appconfig.PastePlan.PasteLine.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -139,6 +142,9 @@ public class GraphQLSchemaConfig {
                 # formDesigner.md DS4.3, phase D3a (a6): what the rule tidy-up
                 # under a container would do, without a write
                 configRuleTidyUp(containerId: Int!): RuleTidyUp!
+                # formDesigner.md DS4.12, phase D4a (K2): what a paste would do,
+                # with the "please check" lines per piece, without a write
+                configPastePlan(ids: [Int!]!, parentId: Int!, slot: String, position: Int): PastePlan!
                 providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
@@ -199,6 +205,10 @@ public class GraphQLSchemaConfig {
                                 edit: ConfigEditInput): AppConfig
                 setConfigNodeHints(id: Int!, values: [ChildValueInput!]!, edit: ConfigEditInput): AppConfig
                 applyConfigRuleTidyUp(containerId: Int!, edit: ConfigEditInput): AppConfig
+                # formDesigner.md DS4.9-DS4.12, DS4.21, DS4.22, phase D4a: the
+                # designer's D4 steps, one step each
+                pasteConfigNodes(ids: [Int!]!, parentId: Int!, slot: String, position: Int,
+                                 edit: ConfigEditInput): AppConfig
                 undoConfigEdit(edit: ConfigEditInput!): AppConfig
                 redoConfigEdit(edit: ConfigEditInput!): AppConfig
                 restoreConfigEditSession(edit: ConfigEditInput!): AppConfig
