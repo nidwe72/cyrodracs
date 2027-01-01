@@ -95,7 +95,52 @@ public final class FormChecks {
         frameworkActionCodes(form, issues);
         tableSlots(form, issues);
         labels(form, issues);
+        stepOrder(form, issues);
         return issues;
+    }
+
+    /**
+     * {@code STEP_ORDER} (formDesigner.md DS4.10, G13; phase D4a, K7): a piece
+     * inside a Step whose reload entry names a piece of a <b>later</b> Step of
+     * the same Wizard: picking that value later empties what was entered
+     * before. A checker warning, never blocking (not a build issue).
+     */
+    private static void stepOrder(DataForm form, List<ConfigIssue> issues) {
+        for (Object node : drawnNodes(form)) {
+            if (!(node instanceof Wizard wizard)) continue;
+            Map<String, Integer> stepOf = new HashMap<>();
+            List<Step> steps = wizard.getChildren();
+            for (int i = 0; i < steps.size(); i++) {
+                if (steps.get(i).getContent() == null) continue;
+                for (Object n : RendererChecks.nodesBelow(steps.get(i).getContent())) {
+                    String code = codeOf(n);
+                    if (code != null) stepOf.putIfAbsent(code, i);
+                }
+            }
+            for (int i = 0; i < steps.size(); i++) {
+                if (steps.get(i).getContent() == null) continue;
+                for (Object n : RendererChecks.nodesBelow(steps.get(i).getContent())) {
+                    for (String trigger : reloadsOf(n)) {
+                        Integer later = stepOf.get(trigger);
+                        if (later == null || later <= i) continue;
+                        issues.add(ConfigIssue.warning("STEP_ORDER", RendererChecks.idOfNode(n), "Form '" + form.getCode()
+                                + "', '" + codeOf(n) + "' (step " + (i + 1) + ") reloads on '" + trigger + "' (step "
+                                + (later + 1) + "): picking the " + trigger + " empties it"));
+                    }
+                }
+            }
+        }
+    }
+
+    /** The reload entries of a piece (its {@code reloadOnChangeOf}), empty when it has none. */
+    @SuppressWarnings("unchecked")
+    private static List<String> reloadsOf(Object node) {
+        try {
+            Object v = node.getClass().getMethod("getReloadOnChangeOf").invoke(node);
+            return v instanceof List<?> l ? (List<String>) l : List.of();
+        } catch (ReflectiveOperationException e) {
+            return List.of();
+        }
     }
 
     /**
