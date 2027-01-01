@@ -344,6 +344,27 @@ public class AppConfigMutationController {
         return change(edit, listFor.stepName(inputId), () -> listFor.createListFor(inputId));
     }
 
+    /** A new wizard form from a form, one step (DS4.22; FD54 A; phase D4a, K6). */
+    @MutationMapping
+    @SuppressWarnings("unchecked")
+    public AppConfig newWizardFromForm(@Argument Long formId, @Argument String code, @Argument String label,
+                                       @Argument List<Map<String, Object>> steps, @Argument Map<String, Object> edit) {
+        List<AppConfigMutationService.StepPlan> plans = new java.util.ArrayList<>();
+        for (Map<String, Object> step : steps == null ? List.<Map<String, Object>>of() : steps) {
+            List<Long> ids = new java.util.ArrayList<>();
+            for (Object id : (List<Object>) step.getOrDefault("ids", List.of())) ids.add(((Number) id).longValue());
+            plans.add(new AppConfigMutationService.StepPlan((String) step.get("label"), ids));
+        }
+        return change(edit, "new wizard " + code + " from " + mutationService.codeOf(formId),
+                () -> mutationService.newWizardFromForm(formId, code, label, plans));
+    }
+
+    /** The proposal of "New wizard from this form", without a write (DS4.22; phase D4a, K6). */
+    @QueryMapping
+    public sciens.cyrodracs.appconfig.WizardProposal configWizardProposal(@Argument Long formId) {
+        return mutationService.proposeWizard(formId);
+    }
+
     /** What a paste would do, with the "please check" lines; nothing written (DS4.12; phase D4a, K2). */
     @QueryMapping
     public sciens.cyrodracs.appconfig.PastePlan configPastePlan(@Argument List<Long> ids, @Argument Long parentId,

@@ -75,6 +75,10 @@ public class GraphQLSchemaConfig {
         // formDesigner.md DS4.12, phase D4a (K2): the paste plan
         gen.addType(sciens.cyrodracs.appconfig.PastePlan.class);
         gen.addType(sciens.cyrodracs.appconfig.PastePlan.PasteLine.class);
+        // formDesigner.md DS4.22, phase D4a (K6): the new wizard's proposal
+        gen.addType(sciens.cyrodracs.appconfig.WizardProposal.class);
+        gen.addType(sciens.cyrodracs.appconfig.WizardProposal.WizardStepProposal.class);
+        gen.addType(sciens.cyrodracs.appconfig.WizardProposal.WizardPieceProposal.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -145,6 +149,9 @@ public class GraphQLSchemaConfig {
                 # formDesigner.md DS4.12, phase D4a (K2): what a paste would do,
                 # with the "please check" lines per piece, without a write
                 configPastePlan(ids: [Int!]!, parentId: Int!, slot: String, position: Int): PastePlan!
+                # formDesigner.md DS4.22, phase D4a (K6): the proposal of "New
+                # wizard from this form", without a write
+                configWizardProposal(formId: Int!): WizardProposal!
                 providerList(input: ProviderListInput!): ProviderListPage!
                 entitySelectCandidates(input: EntitySelectCandidatesInput!): EntitySelectCandidates!
                 viewData(viewNodeCode: String!, page: Int, size: Int,
@@ -211,6 +218,8 @@ public class GraphQLSchemaConfig {
                                  edit: ConfigEditInput): AppConfig
                 duplicateFormForPlace(useRowId: Int!, newCode: String, edit: ConfigEditInput): AppConfig
                 createListFor(inputId: Int!, edit: ConfigEditInput): AppConfig
+                newWizardFromForm(formId: Int!, code: String!, label: String, steps: [WizardStepInput!]!,
+                                  edit: ConfigEditInput): AppConfig
                 undoConfigEdit(edit: ConfigEditInput!): AppConfig
                 redoConfigEdit(edit: ConfigEditInput!): AppConfig
                 restoreConfigEditSession(edit: ConfigEditInput!): AppConfig
@@ -225,6 +234,11 @@ public class GraphQLSchemaConfig {
             # formDesigner.md DS4.19, phase D2a (a6): the fields (nodeIds of
             # pieces moved, or bindings of a piece being added) and the target
             # (parentId, slot), or a container (containerId) with its new rule
+            # formDesigner.md DS4.22, phase D4a (K6): a step of a new wizard
+            input WizardStepInput {
+                label: String
+                ids: [Int!]!
+            }
             input StepHurtInput {
                 formCode: String!
                 nodeIds: [Int!]

@@ -2298,4 +2298,301 @@ public class AppConfigMutationService {
         AppConfigObjectEntity place = use.getParentObject();
         return "duplicate " + form + " for " + (place == null ? "?" : place.getCode());
     }
+    // ── New wizard from this form (formDesigner.md DS4.22; FD54 A; phase D4a, K6) ──
+
+    /** A step of {@link #newWizardFromForm}: its label (null: from its code) and the pieces it gets. */
+    public record StepPlan(String label, List<Long> ids) {}
+
+    /** A part of a form that becomes a step: a Tab, an outermost Group, or the loose pieces (part null). */
+    private record WizardPart(AppConfigObjectEntity part, AppConfigObjectEntity content, String label,
+                              List<AppConfigObjectEntity> pieces) {}
+
+    /**
+     * The proposal of "New wizard from this form" (DS4.22; phase D4a, K6), read
+     * only: one step per part (each Tab of an outermost Tabs, each outermost
+     * Group; loose pieces before the first part make a first step named by the
+     * form's label, loose pieces after a part join the step before them). A
+     * Table is never ticked ("left out: a table needs a saved record"), nor is
+     * a read-only Input ("set by the server"); a step that keeps nothing is
+     * unticked ("only tables"). {@code leftOut}: the reload entries of the
+     * ticked pieces naming a piece that is not copied.
+     */
+    @Transactional(readOnly = true)
+    public sciens.cyrodracs.appconfig.WizardProposal proposeWizard(Long formId) {
+        AppConfigObjectEntity form = formById(formId);
+        List<sciens.cyrodracs.appconfig.WizardProposal.WizardStepProposal> steps = new ArrayList<>();
+        Set<String> stepCodes = new HashSet<>();
+        List<AppConfigObjectEntity> ticked = new ArrayList<>();
+        for (WizardPart part : wizardParts(form)) {
+            List<sciens.cyrodracs.appconfig.WizardProposal.WizardPieceProposal> pieces = new ArrayList<>();
+            List<AppConfigObjectEntity> mine = new ArrayList<>();
+            boolean allTables = !part.pieces().isEmpty();
+            for (AppConfigObjectEntity piece : part.pieces()) {
+                String why = wizardLeaves(piece);
+                if (!"Table".equals(kindOf(piece))) allTables = false;
+                pieces.add(new sciens.cyrodracs.appconfig.WizardProposal.WizardPieceProposal(piece.getId(), piece.getCode(),
+                        why == null, why));
+                if (why == null) mine.add(piece);
+            }
+            String code = stepCode(part.label(), stepCodes);
+            stepCodes.add(code);
+            boolean on = !mine.isEmpty();
+            if (on) ticked.addAll(mine);
+            steps.add(new sciens.cyrodracs.appconfig.WizardProposal.WizardStepProposal(part.label(), code, on,
+                    on ? null : allTables ? "only tables" : "nothing to enter", pieces));
+        }
+        Set<String> copied = new HashSet<>();
+        List<AppConfigObjectEntity> rows = new ArrayList<>();
+        for (AppConfigObjectEntity piece : ticked) {
+            rows.add(piece);
+            descendants(piece, rows);
+        }
+        for (AppConfigObjectEntity r : rows) if (isPiece(r) && r.getCode() != null) copied.add(r.getCode());
+        List<sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow> leftOut = new ArrayList<>();
+        Set<String> reloadTypes = reloadTypes();
+        for (AppConfigObjectEntity r : rows) {
+            if (r.getType() == null || !reloadTypes.contains(r.getType().getCode()) || r.getCode() == null) continue;
+            if (copied.contains(r.getCode())) continue;
+            leftOut.add(new sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow(r.getParentObject().getCode(),
+                    "reload on " + r.getCode() + " removed", r.getCode() + " not copied"));
+        }
+        Set<String> forms = new HashSet<>();
+        for (AppConfigObjectEntity f : objectRepo.findByParentObject(form.getParentObject())) {
+            if (isFormRow(f)) forms.add(f.getCode());
+        }
+        String code = form.getCode() + "Wizard";
+        if (forms.contains(code)) code = freeCode(code, forms);
+        return new sciens.cyrodracs.appconfig.WizardProposal(code, "New " + formLabel(form), steps, leftOut);
+    }
+
+    /**
+     * Makes a new wizard form from form {@code formId} in one change (DS4.22;
+     * FD54 A; phase D4a, K6): a form {@code code} (refused when taken) of the
+     * same entity with {@code label}, its content holding a Wizard
+     * {@code <code>Steps} whose after Finish is the source form (the summary
+     * stays on by default), one Step per plan ({@code priceAndCapacity} from
+     * "Price and capacity", page {@code <step>_content}) with copies of its
+     * pieces (codes unique in the new form, D2's renaming; reload entries
+     * naming a piece not copied removed). When all of a step's pieces come from
+     * one Tab or Group, its visibility rule with its reload entries and its
+     * content's layout go onto the Step. The source form is unchanged; its
+     * title is not copied. A Table, a Tab, a Step or a Wizard among the ids is
+     * refused.
+     *
+     * @return the new form's id
+     */
+    @Transactional
+    public Long newWizardFromForm(Long formId, String code, String label, List<StepPlan> steps) {
+        AppConfigObjectEntity source = formById(formId);
+        if (code == null || code.isBlank()) throw structureRule("the new wizard form needs a code");
+        for (AppConfigObjectEntity f : objectRepo.findByParentObject(source.getParentObject())) {
+            if (isFormRow(f) && code.equals(f.getCode())) throw structureRule("the form " + code + " exists already");
+        }
+        if (steps == null || steps.isEmpty()) throw structureRule("a wizard needs a step");
+        // the pieces per step, checked against the rule
+        List<List<AppConfigObjectEntity>> piecesPerStep = new ArrayList<>();
+        for (StepPlan plan : steps) {
+            List<AppConfigObjectEntity> rows = plan.ids() == null || plan.ids().isEmpty() ? List.of()
+                    : new ArrayList<>(outermost(plan.ids()));
+            for (AppConfigObjectEntity row : rows) {
+                AppConfigObjectEntity owner = ownerOf(row);
+                if (owner == null || !Objects.equals(owner.getId(), source.getId()) || !isPiece(row)) {
+                    throw structureRule("'" + row.getCode() + "' is no piece of " + source.getCode());
+                }
+                String kind = kindOf(row);
+                if (Set.of("Tab", "Tabs", "Step", "Wizard").contains(kind)) {
+                    throw structureRule("a " + kindWordOf(kind) + " does not go into a wizard's step as a piece: '"
+                            + row.getCode() + "' (its pieces do)");
+                }
+                List<AppConfigObjectEntity> below = new ArrayList<>();
+                below.add(row);
+                descendants(row, below);
+                for (AppConfigObjectEntity r : below) {
+                    if ("Table".equals(kindOf(r))) {
+                        throw structureRule("left out: a table needs a saved record ('" + r.getCode() + "')");
+                    }
+                }
+            }
+            rows.sort(this::treeOrder);
+            piecesPerStep.add(rows);
+        }
+        AppConfigObjectEntity form = add(new AddNodeRequest(source.getParentObject().getId(), "DataForm", code, null));
+        AppConfigObjectEntity entity = singleChild(source, "DataFormEntityType");
+        if (entity != null) add(new AddNodeRequest(form.getId(), "DataFormEntityType", entity.getCode(), entity.getEnumValue()));
+        if (label != null && !label.isBlank()) {
+            add(new AddNodeRequest(form.getId(), propertyType("DataForm", "label"), label, null));
+        }
+        AppConfigObjectEntity content = contentSlotFor(form);
+        Set<String> taken = new HashSet<>();
+        String wizardCode = code + "Steps";
+        Long wizardId = insertOne(content.getId(), null, "Wizard", wizardCode, null, null);
+        taken.add(wizardCode);
+        AppConfigObjectEntity wizard = objectRepo.findById(wizardId).orElseThrow();
+        add(new AddNodeRequest(wizard.getId(), propertyType("Wizard", "afterFinish"), source.getCode(), null));
+        for (List<AppConfigObjectEntity> rows : piecesPerStep) {
+            for (AppConfigObjectEntity r : rows) {
+                List<AppConfigObjectEntity> all = new ArrayList<>();
+                all.add(r);
+                descendants(r, all);
+                for (AppConfigObjectEntity a : all) if (isPiece(a) && a.getCode() != null) taken.add(a.getCode());
+            }
+        }
+        Map<String, String> renamed = new java.util.HashMap<>();
+        List<AppConfigObjectEntity> inside = new ArrayList<>();
+        Set<String> used = new HashSet<>(List.of(wizardCode)); // the codes of the new form so far
+        Set<String> stepCodes = new HashSet<>();
+        for (int i = 0; i < steps.size(); i++) {
+            StepPlan plan = steps.get(i);
+            String stepLabel = plan.label() == null || plan.label().isBlank() ? null : plan.label().strip();
+            String stepCode = stepCode(stepLabel != null ? stepLabel : "step " + (i + 1), stepCodes);
+            if (taken.contains(stepCode)) stepCode = freeCode(stepCode, taken);
+            stepCodes.add(stepCode);
+            taken.add(stepCode);
+            used.add(stepCode);
+            Long stepId = insertOne(wizard.getId(), null, "Step", stepCode, null, stepLabel == null ? null
+                    : List.of(new ChildValue(propertyType("Step", "label"), stepLabel, null)));
+            AppConfigObjectEntity step = objectRepo.findById(stepId).orElseThrow();
+            AppConfigObjectEntity page = slotRow(step, "content");
+            List<AppConfigObjectEntity> rows = piecesPerStep.get(i);
+            WizardPart from = commonPart(source, rows);
+            if (from != null && from.part() != null) carryPart(from, step, page);
+            List<AppConfigObjectEntity> copies = new ArrayList<>();
+            for (AppConfigObjectEntity row : rows) {
+                String pieceCode = used.contains(row.getCode()) ? freeCode(row.getCode(), used) : row.getCode();
+                AppConfigObjectEntity copy = copyInto(row, page, pieceCode, used, renamed, inside);
+                inside.add(copy);
+                copies.add(copy);
+            }
+            renumber(copies);
+        }
+        followRenamed(inside, renamed);
+        Set<String> copiedCodes = new HashSet<>();
+        for (AppConfigObjectEntity r : inside) if (isPiece(r) && r.getCode() != null) copiedCodes.add(r.getCode());
+        Set<String> reloadTypes = reloadTypes();
+        for (AppConfigObjectEntity r : inside) {
+            if (r.getType() == null || !reloadTypes.contains(r.getType().getCode()) || r.getCode() == null) continue;
+            if (!copiedCodes.contains(r.getCode())) objectRepo.delete(r);
+        }
+        return form.getId();
+    }
+
+    private AppConfigObjectEntity formById(Long formId) {
+        AppConfigObjectEntity form = objectRepo.findById(formId)
+                .orElseThrow(() -> new IllegalArgumentException("Node not found: " + formId));
+        if (!isFormRow(form)) throw new IllegalArgumentException("Row " + formId + " is no form");
+        return form;
+    }
+
+    private String formLabel(AppConfigObjectEntity form) {
+        AppConfigObjectEntity label = singleChild(form, propertyType("DataForm", "label"));
+        return label != null && value(label) != null ? value(label) : form.getCode();
+    }
+
+    /** Why a piece is not proposed for a wizard's step, or null. */
+    private String wizardLeaves(AppConfigObjectEntity piece) {
+        String kind = kindOf(piece);
+        if ("Table".equals(kind)) return "left out: a table needs a saved record";
+        if ("DataFormElement".equals(kind)) {
+            AppConfigObjectEntity editable = singleChild(piece, "Editable");
+            if (editable != null && "false".equals(editable.getCode())) return "set by the server";
+        }
+        return null;
+    }
+
+    /** The parts of a form that become steps, in page order. */
+    private List<WizardPart> wizardParts(AppConfigObjectEntity form) {
+        List<WizardPart> parts = new ArrayList<>();
+        AppConfigObjectEntity content = singleChild(form, "FormContent");
+        if (content == null) return parts;
+        WizardPart current = null;
+        for (AppConfigObjectEntity piece : pieceSiblings(content, null)) {
+            String kind = kindOf(piece);
+            if ("Tabs".equals(kind)) {
+                for (AppConfigObjectEntity tab : pieceSiblings(piece, null)) {
+                    AppConfigObjectEntity page = singleChild(tab, "TabContent");
+                    AppConfigObjectEntity label = singleChild(tab, propertyType("Tab", "label"));
+                    current = new WizardPart(tab, page, label != null && value(label) != null ? value(label)
+                            : FieldLabels.fromFieldName(tab.getCode()),
+                            page == null ? new ArrayList<>() : pieceSiblings(page, null));
+                    parts.add(current);
+                }
+            } else if ("Group".equals(kind)) {
+                AppConfigObjectEntity page = singleChild(piece, "GroupContent");
+                String title = groupTitle(piece);
+                current = new WizardPart(piece, page, title != null ? title : FieldLabels.fromFieldName(piece.getCode()),
+                        page == null ? new ArrayList<>() : pieceSiblings(page, null));
+                parts.add(current);
+            } else {
+                if (current == null) {
+                    current = new WizardPart(null, content, formLabel(form), new ArrayList<>());
+                    parts.add(current);
+                }
+                current.pieces().add(piece);
+            }
+        }
+        return parts;
+    }
+
+    /** A Group's title: the value of the Literal in its title slot, or null. */
+    private String groupTitle(AppConfigObjectEntity group) {
+        var relation = metamodel.kind("Group").flatMap(k -> k.relation("title")).orElse(null);
+        if (relation == null || relation.allowedKinds().isEmpty()) return null;
+        AppConfigObjectEntity slot = singleChild(group, relation.allowedKinds().get(0));
+        if (slot == null) return null;
+        for (AppConfigObjectEntity c : pieceSiblings(slot, null)) {
+            if ("Literal".equals(kindOf(c))) {
+                AppConfigObjectEntity v = singleChild(c, propertyType("Literal", "value"));
+                if (v != null && value(v) != null) return value(v);
+            }
+        }
+        return null;
+    }
+
+    /** The part all {@code rows} stand in directly, or null. */
+    private WizardPart commonPart(AppConfigObjectEntity form, List<AppConfigObjectEntity> rows) {
+        if (rows.isEmpty()) return null;
+        for (WizardPart part : wizardParts(form)) {
+            Set<Long> ids = new HashSet<>();
+            for (AppConfigObjectEntity p : part.pieces()) ids.add(p.getId());
+            boolean all = true;
+            for (AppConfigObjectEntity r : rows) all &= ids.contains(r.getId());
+            if (all) return part;
+        }
+        return null;
+    }
+
+    /** A Tab's or Group's visibility rule (with its reload entries) and its content's layout onto the Step and its page. */
+    private void carryPart(WizardPart from, AppConfigObjectEntity step, AppConfigObjectEntity page) {
+        RuleRows.RuleKey rule = RuleRows.of(objectRepo, from.part());
+        if (rule != null && metamodel.allowsChild("Step", RuleRows.RULE)) {
+            RuleRows.write(objectRepo, typeRepo, step, rule);
+            String reloadType = ConfigReferenceIndex.reloadTypeOf(metamodel, "Step");
+            if (reloadType != null) {
+                for (AppConfigObjectEntity entry : reloadRows(from.part())) {
+                    if (entry.getCode() != null) add(new AddNodeRequest(step.getId(), reloadType, entry.getCode(), null));
+                }
+            }
+        }
+        if (from.content() == null) return;
+        for (AppConfigObjectEntity c : objectRepo.findByParentObject(from.content())) {
+            if (isPiece(c) || !isKindRow(c) || !metamodel.allowsChild(kindOf(page), kindOf(c))) continue;
+            String c0 = c.getCode();
+            String code = c0 != null && c0.startsWith(from.content().getCode())
+                    ? page.getCode() + c0.substring(from.content().getCode().length()) : c0;
+            copyRecursive(c, page, code, null);
+        }
+    }
+
+    /** A step's code from its label: "Price and capacity" → priceAndCapacity; the smallest free number when taken. */
+    static String stepCode(String label, Set<String> taken) {
+        StringBuilder b = new StringBuilder();
+        for (String word : (label == null ? "step" : label).split("[^\\p{Alnum}]+")) {
+            if (word.isEmpty()) continue;
+            String w = word.toLowerCase(java.util.Locale.ROOT);
+            b.append(b.length() == 0 ? w : Character.toUpperCase(w.charAt(0)) + w.substring(1));
+        }
+        String code = b.length() == 0 ? "step" : b.toString();
+        if (Character.isDigit(code.charAt(0))) code = "step" + code;
+        return taken.contains(code) ? freeCode(code, taken) : code;
+    }
 }
