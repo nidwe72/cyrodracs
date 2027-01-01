@@ -1031,12 +1031,16 @@ public class AppConfigMutationService {
     private void checkPlacement(AppConfigObjectEntity parent, String typeCode, String code, AppConfigObjectEntity moving) {
         // what the parent holds (formDesigner.md DS3.8; phase D2a): read from the kind descriptions
         Holds holds = parent.getType() == null ? Holds.NONE : Places.holds(parent.getType().getCode());
-        if (holds == Holds.TABS && !"Tab".equals(typeCode)) {
+        // a Tabs holds only Tabs, a Wizard only Steps, among the pieces; its
+        // settings rows (a visibility rule, layout hints) go through the
+        // normal slot checks below (formDesigner.md, FD86 A)
+        boolean piece = FORM_PIECE_TYPES.contains(typeCode) || pieceKinds().contains(typeCode);
+        if (piece && holds == Holds.TABS && !"Tab".equals(typeCode)) {
             throw structureRule("The Tabs '" + parent.getCode() + "' holds only Tabs, not "
                     + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode) + " '" + code
                     + "': put it into a Tab's content");
         }
-        if (holds == Holds.STEPS && !"Step".equals(typeCode)) {
+        if (piece && holds == Holds.STEPS && !"Step".equals(typeCode)) {
             throw structureRule("The Wizard '" + parent.getCode() + "' holds only Steps, not "
                     + ("DataFormElement".equals(typeCode) ? "an Input" : "a " + typeCode) + " '" + code
                     + "': put it into a Step's content");
