@@ -235,6 +235,58 @@ public class DataBindingService {
      */
     private List<ReverseLinkProposal> reverseLinks(Class<?> target, DataForm form) {
         AppConfig config = store == null ? null : store.getAppConfig();
+        Map<Class<?>, List<String>> linksByEntity = linksByEntity(target);
+        List<Class<?>> ordered = new ArrayList<>(linksByEntity.keySet());
+        ordered.sort(java.util.Comparator.comparing(c -> entityTypes.nameOf(c)));
+        List<ReverseLinkProposal> out = new ArrayList<>();
+        for (Class<?> source : ordered) {
+            String name = entityTypes.nameOf(source);
+            List<String> forms = new ArrayList<>();
+            if (config != null) {
+                // a wizard form is no row form (formDesigner.md DS4.10, FD84 A; phase D4a)
+                for (DataForm f : config.getDataForms().values()) {
+                    if (name.equals(f.getEntity()) && !sciens.cyrodracs.form.FormChecks.isWizardForm(f)) forms.add(f.getCode());
+                }
+            }
+            List<String> links = linksByEntity.get(source);
+            for (String link : links) {
+                String code = plural(lowerFirst(source.getSimpleName()))
+                        + (links.size() > 1 ? "By" + Character.toUpperCase(link.charAt(0)) + link.substring(1) : "");
+                out.add(new ReverseLinkProposal(code, name, source.getSimpleName(), link, List.copyOf(forms),
+                        suggestedForm(config, forms), suggestedColumns(source, link),
+                        form != null && hasTable(config, form, name, link), forms.size() >= 2));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The entity types with a many-to-one link to {@code entityType}, each
+     * with its links in declaration order, the entity types by name
+     * (formDesigner.md DS4.21; phase D4a: the forms a FormRef may embed).
+     */
+    public Map<String, List<String>> linksTo(String entityType) {
+        Map<Class<?>, List<String>> byClass = linksByEntity(resolveClass(entityType));
+        Map<String, List<String>> out = new java.util.TreeMap<>();
+        byClass.forEach((c, links) -> out.put(entityTypes.nameOf(c), links));
+        return out;
+    }
+
+    /**
+     * The entity type a many-to-one path of {@code entityType} leads to
+     * ({@code workplace} of EMPLOYMENT → ADDRESS; phase D4a, the lists of a
+     * select); null when the path is no link or unknown.
+     */
+    public String referencedEntity(String entityType, String path) {
+        if (entityType == null || path == null || path.isBlank()) return null;
+        try {
+            return resolveEntityTypeName(walkPrefix(resolveClass(entityType), path));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private Map<Class<?>, List<String>> linksByEntity(Class<?> target) {
         Map<Class<?>, List<String>> linksByEntity = new LinkedHashMap<>();
         for (EntityType<?> et : entityManager.getMetamodel().getEntities()) {
             Class<?> source = et.getJavaType();
@@ -249,25 +301,7 @@ public class DataBindingService {
             }
             if (!links.isEmpty()) linksByEntity.put(source, links);
         }
-        List<Class<?>> ordered = new ArrayList<>(linksByEntity.keySet());
-        ordered.sort(java.util.Comparator.comparing(c -> entityTypes.nameOf(c)));
-        List<ReverseLinkProposal> out = new ArrayList<>();
-        for (Class<?> source : ordered) {
-            String name = entityTypes.nameOf(source);
-            List<String> forms = new ArrayList<>();
-            if (config != null) {
-                for (DataForm f : config.getDataForms().values()) if (name.equals(f.getEntity())) forms.add(f.getCode());
-            }
-            List<String> links = linksByEntity.get(source);
-            for (String link : links) {
-                String code = plural(lowerFirst(source.getSimpleName()))
-                        + (links.size() > 1 ? "By" + Character.toUpperCase(link.charAt(0)) + link.substring(1) : "");
-                out.add(new ReverseLinkProposal(code, name, source.getSimpleName(), link, List.copyOf(forms),
-                        suggestedForm(config, forms), suggestedColumns(source, link),
-                        form != null && hasTable(config, form, name, link), forms.size() >= 2));
-            }
-        }
-        return out;
+        return linksByEntity;
     }
 
     /**

@@ -70,6 +70,8 @@ public class GraphQLSchemaConfig {
         // formDesigner.md DS4.3, phase D3a (a6): the rule tidy-up
         gen.addType(sciens.cyrodracs.appconfig.RuleTidyUp.class);
         gen.addType(sciens.cyrodracs.appconfig.RuleTidyUp.TidyRow.class);
+        // formDesigner.md DS4.9, DS4.10, DS4.21, phase D4a (K1): choices per property
+        gen.addType(sciens.cyrodracs.appconfig.ConfigChoice.class);
 
         // Expression types
         gen.addType(ExpressionTypeResolver.MethodInfo.class);
@@ -127,6 +129,10 @@ public class GraphQLSchemaConfig {
                 # formDesigner.md DS3.6, D2-19, phase D2a: the codes a property
                 # naming a form / provider / renderer / expression may take
                 configChoices(refersTo: String!, ownerId: Int): [String!]!
+                # formDesigner.md DS4.9, DS4.10, DS4.21, phase D4a (K1): the
+                # choices of one property, each offered or not, with a grey line
+                configChoiceList(kind: String!, property: String!, formId: Int!, pieceId: Int,
+                                 binding: String): [ConfigChoice!]!
                 # formDesigner.md DS4.17, phase D2a: what changing a Table to
                 # inline forms (kind FormRef) or back would do, without a write
                 configKindChange(id: Int!, kind: String!): KindChange!

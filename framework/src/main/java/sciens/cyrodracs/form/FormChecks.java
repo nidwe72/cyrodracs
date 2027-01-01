@@ -266,6 +266,58 @@ public final class FormChecks {
         return issues;
     }
 
+    /**
+     * A wizard form (formDesigner.md DS4.10, FD84 A; phase D4a): its content
+     * holds a Wizard. It opens only from ＋ Add of a list, so the designer's
+     * choices of a row form, of inline forms and of the form after Finish
+     * leave it out.
+     */
+    public static boolean isWizardForm(DataForm form) {
+        if (form == null || form.getContent() == null) return false;
+        for (Object n : RendererChecks.nodesBelow(form.getContent())) if (n instanceof Wizard) return true;
+        return false;
+    }
+
+    /**
+     * The chain of forms from {@code target} through {@code from} back to
+     * {@code target} along FormRefs (formDesigner.md DS4.21; phase D4a): with
+     * {@code from} as the form of a FormRef of {@code target}, the forms that
+     * would show themselves ({@code [contactForm, contactForm]}); null when
+     * {@code from} does not lead back. The words of {@code FORM_EMBEDS_ITSELF}.
+     */
+    public static List<String> embedChain(Map<String, DataForm> forms, String from, String target) {
+        if (from == null || target == null) return null;
+        Map<String, List<FormRef>> refs = new LinkedHashMap<>();
+        for (DataForm form : forms.values()) {
+            List<FormRef> own = new ArrayList<>();
+            if (form.getContent() != null) {
+                for (Object n : RendererChecks.nodesBelow(form.getContent())) if (n instanceof FormRef r) own.add(r);
+            }
+            refs.put(form.getCode(), own);
+        }
+        List<String> path = pathBack(from, target, refs, new HashSet<>());
+        if (path == null) return null;
+        List<String> shown = new ArrayList<>();
+        shown.add(target);
+        shown.addAll(path);
+        return shown;
+    }
+
+    /**
+     * What an embedded form leaves out (the words of {@code FORM_REF_LEFT_OUT};
+     * formDesigner.md DS4.21, phase D4a): its drawn Tables and FormRefs as
+     * "table employees", "inline forms phones", in tree order.
+     */
+    public static List<String> leftOutWhenEmbedded(DataForm form) {
+        List<String> out = new ArrayList<>();
+        if (form == null) return out;
+        for (Object node : drawnNodes(form)) {
+            if (node instanceof Table t) out.add("table " + t.getCode());
+            else if (node instanceof FormRef r) out.add("inline forms " + r.getCode());
+        }
+        return out;
+    }
+
     /** The forms from {@code from} to {@code target} along FormRefs (both included), or null when there is no way. */
     private static List<String> pathBack(String from, String target, Map<String, List<FormRef>> refs, Set<String> seen) {
         if (from.equals(target)) return new ArrayList<>(List.of(from));

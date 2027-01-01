@@ -22,13 +22,16 @@ public class EntityQueryController {
     private final RecordPickerService recordPicker;
     private final AppConfigStore store;
     private final sciens.cyrodracs.appconfig.service.StepHurtService stepHurt;
+    private final sciens.cyrodracs.appconfig.service.ConfigChoiceService choices;
 
     public EntityQueryController(ProviderListService providerLists,
                                   DataBindingService dataBindingService,
                                   RecordPickerService recordPicker,
                                   AppConfigStore store,
-                                  sciens.cyrodracs.appconfig.service.StepHurtService stepHurt) {
+                                  sciens.cyrodracs.appconfig.service.StepHurtService stepHurt,
+                                  sciens.cyrodracs.appconfig.service.ConfigChoiceService choices) {
         this.stepHurt = stepHurt;
+        this.choices = choices;
         this.providerLists = providerLists;
         this.dataBindingService = dataBindingService;
         this.recordPicker = recordPicker;
@@ -97,6 +100,17 @@ public class EntityQueryController {
     @QueryMapping
     public List<String> configChoices(@Argument String refersTo, @Argument Long ownerId) {
         return sciens.cyrodracs.appconfig.ConfigChoices.of(store.getAppConfig(), refersTo, ownerId);
+    }
+
+    /**
+     * The choices of one property with a grey line each (formDesigner.md DS4.9,
+     * DS4.10, DS4.21; FD84 A, FD87 D; phase D4a, K1); see ConfigChoiceService.
+     */
+    @QueryMapping
+    public List<sciens.cyrodracs.appconfig.ConfigChoice> configChoiceList(@Argument String kind, @Argument String property,
+                                                                         @Argument Long formId, @Argument Long pieceId,
+                                                                         @Argument String binding) {
+        return choices.list(kind, property, formId, pieceId, binding);
     }
 
     private static Long id(Object o) {
