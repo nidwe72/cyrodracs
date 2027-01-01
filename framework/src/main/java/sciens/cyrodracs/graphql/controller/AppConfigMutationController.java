@@ -29,15 +29,18 @@ public class AppConfigMutationController {
     private final AppConfigChangeService changes;
     private final ConfigEditLog editLog;
     private final sciens.cyrodracs.appconfig.service.PasteService paste;
+    private final sciens.cyrodracs.appconfig.service.ListForService listFor;
 
     public AppConfigMutationController(AppConfigMutationService mutationService,
                                         AppConfigStore store,
                                         AppConfigObjectRepository objectRepo,
                                         AppConfigChangeService changes,
                                         ConfigEditLog editLog,
-                                        sciens.cyrodracs.appconfig.service.PasteService paste) {
+                                        sciens.cyrodracs.appconfig.service.PasteService paste,
+                                        sciens.cyrodracs.appconfig.service.ListForService listFor) {
         this.editLog = editLog;
         this.paste = paste;
+        this.listFor = listFor;
         this.mutationService = mutationService;
         this.store = store;
         this.objectRepo = objectRepo;
@@ -333,6 +336,12 @@ public class AppConfigMutationController {
                                            @Argument Map<String, Object> edit) {
         return change(edit, mutationService.duplicateStepName(useRowId),
                 () -> mutationService.duplicateFormForPlace(useRowId, newCode));
+    }
+
+    /** Creates the list (and renderer) a select lacks and sets it, one step (DS4.9; FD87 D; phase D4a, K4). */
+    @MutationMapping
+    public AppConfig createListFor(@Argument Long inputId, @Argument Map<String, Object> edit) {
+        return change(edit, listFor.stepName(inputId), () -> listFor.createListFor(inputId));
     }
 
     /** What a paste would do, with the "please check" lines; nothing written (DS4.12; phase D4a, K2). */

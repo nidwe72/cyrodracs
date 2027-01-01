@@ -318,6 +318,34 @@ public class DataBindingService {
         }
     }
 
+    /**
+     * The first plain text field of {@code entityType} in declaration order
+     * (not its id): what a new list sorts by and a new renderer shows
+     * (formDesigner.md DS4.9; phase D4a, K4); null when it has none.
+     */
+    public String firstTextField(String entityType) {
+        Class<?> c = resolveClass(entityType);
+        EntityType<?> et = entityManager.getMetamodel().entity(c);
+        for (Field f : declaredFields(c)) {
+            SingularAttribute<?, ?> attr = singular(et, f.getName());
+            if (attr != null && !attr.isId() && attr.getPersistentAttributeType() == Attribute.PersistentAttributeType.BASIC
+                    && attr.getJavaType() == String.class) return attr.getName();
+        }
+        return null;
+    }
+
+    /** The default code of a new list of {@code entityType}: {@code allAddresses} (phase D4a, K4). */
+    public String listCode(String entityType) {
+        String name = resolveClass(entityType).getSimpleName();
+        String plural = plural(name);
+        return "all" + plural;
+    }
+
+    /** The default code of a new renderer of {@code entityType}: {@code addressCaption} (phase D4a, K4). */
+    public String rendererCode(String entityType) {
+        return lowerFirst(resolveClass(entityType).getSimpleName()) + "Caption";
+    }
+
     private Map<Class<?>, List<String>> linksByEntity(Class<?> target) {
         Map<Class<?>, List<String>> linksByEntity = new LinkedHashMap<>();
         for (EntityType<?> et : entityManager.getMetamodel().getEntities()) {
