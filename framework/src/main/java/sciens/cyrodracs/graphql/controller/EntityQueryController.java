@@ -93,7 +93,8 @@ public class EntityQueryController {
         return stepHurt.recordsAStepWouldHurt(new sciens.cyrodracs.appconfig.service.StepHurtService.Input(
                 (String) input.get("formCode"), ids(input.get("nodeIds")), (List<String>) input.get("bindings"),
                 id(input.get("parentId")), (String) input.get("slot"), id(input.get("containerId")),
-                (String) input.get("expressionRef"), (String) input.get("path"), (Boolean) input.get("not")));
+                (String) input.get("expressionRef"), (String) input.get("path"), (Boolean) input.get("not"),
+                id(input.get("formRefId")), (Integer) input.get("min"), (Integer) input.get("max")));
     }
 
     /** The codes a property naming a form, provider, renderer or expression may take (D2-19; phase D2a). */

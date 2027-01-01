@@ -235,6 +235,11 @@ public class GraphQLSchemaConfig {
                 expressionRef: String
                 path: String
                 not: Boolean
+                # formDesigner.md DS4.21, FD60 A, phase D4a (K5): the limit
+                # mode: records outside new limits of inline forms
+                formRefId: Int
+                min: Int
+                max: Int
             }
             input EvaluateInput {
                 dataFormCode: String!

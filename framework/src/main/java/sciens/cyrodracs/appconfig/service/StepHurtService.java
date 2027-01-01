@@ -81,7 +81,15 @@ public class StepHurtService {
 
     /** The question's input (GraphQL {@code StepHurtInput}). */
     public record Input(String formCode, List<Long> nodeIds, List<String> bindings, Long parentId, String slot,
-                        Long containerId, String expressionRef, String path, Boolean not) {}
+                        Long containerId, String expressionRef, String path, Boolean not,
+                        Long formRefId, Integer min, Integer max) {
+
+        /** The visibility mode (phase D2a). */
+        public Input(String formCode, List<Long> nodeIds, List<String> bindings, Long parentId, String slot,
+                     Long containerId, String expressionRef, String path, Boolean not) {
+            this(formCode, nodeIds, bindings, parentId, slot, containerId, expressionRef, path, not, null, null, null);
+        }
+    }
 
     /** A field the step concerns: an Input of the form, or a binding of a piece being added (element null). */
     private record Target(String name, String binding, DataFormElement element, List<VisibilityRule> newRules) {}
@@ -91,6 +99,7 @@ public class StepHurtService {
         AppConfig config = store.getAppConfig();
         DataForm form = config == null || in.formCode() == null ? null : config.getDataForms().get(in.formCode());
         if (form == null) throw new IllegalArgumentException("Unknown form '" + in.formCode() + "'");
+        if (in.formRefId() != null) return outsideLimits(config, form, in.formRefId(), in.min(), in.max());
         Map<Long, VisibilityRule> ruleOfRow = rulesByRowId(form);
         Map<Long, DataFormElement> elementById = new HashMap<>();
         for (DataFormElement e : form.getElements().values()) if (e.getId() != null) elementById.put(e.getId(), e);
@@ -159,6 +168,70 @@ public class StepHurtService {
         Long exampleId = example == null ? null : idOf(example);
         return new StepHurt(List.copyOf(ruleNames), targets.stream().map(Target::name).toList(), count, capped,
                 exampleId, example == null ? null : label(config, form.getEntity(), example, exampleId));
+    }
+
+    /**
+     * The limit mode (formDesigner.md DS4.21; FD60 A, FD66 A; phase D4a, K5):
+     * the stored records of the form's entity whose number of child records
+     * through inline forms {@code formRefId}'s link is above {@code max} or
+     * below {@code min} (a record without children counts for {@code min > 0}).
+     * The children are read through the app's data access on the embedded
+     * form's entity (link IS_NOT_NULL, pages of 200) and grouped by their
+     * parent's id, the parents likewise; at most {@link StepHurt#CAP} counted;
+     * the example is the first counted record by id with its child count.
+     * Both limits null: the empty answer.
+     */
+    private StepHurt outsideLimits(AppConfig config, DataForm form, Long formRefId, Integer min, Integer max) {
+        sciens.cyrodracs.form.FormRef ref = null;
+        for (Object n : form.getContent() == null ? List.of()
+                : sciens.cyrodracs.renderer.RendererChecks.nodesBelow(form.getContent())) {
+            if (n instanceof sciens.cyrodracs.form.FormRef r && Objects.equals(r.getId(), formRefId)) ref = r;
+        }
+        if (ref == null) throw new IllegalArgumentException("Form '" + form.getCode() + "' has no inline forms with id " + formRefId);
+        if (min == null && max == null) return StepHurt.NONE;
+        DataForm embedded = ref.getForm() == null ? null : config.getDataForms().get(ref.getForm());
+        if (embedded == null || embedded.getEntity() == null || ref.getLink() == null) return StepHurt.NONE;
+        // the children per parent id
+        Map<Long, Integer> children = new HashMap<>();
+        FilterNode linked = new FilterNode();
+        linked.setType(FilterNodeType.COMPARISON);
+        linked.setField(ref.getLink());
+        linked.setOperator(FilterOperator.IS_NOT_NULL);
+        EntityProvider childRecords = new EntityProvider();
+        childRecords.setCode("stepHurt:" + embedded.getCode());
+        childRecords.setEntityType(embedded.getEntity());
+        Class<?> childClass = entityTypes.classOf(embedded.getEntity());
+        for (int offset = 0; ; offset += PAGE) {
+            FilterExecutor.PagedResult page = filterExecutor.executePagedQuery(childRecords, childClass, offset, PAGE, linked, null);
+            for (Object child : page.items()) {
+                Object parent = PathValues.valueAt(child, ref.getLink());
+                if (parent != null) children.merge(idOf(parent), 1, Integer::sum);
+            }
+            if (page.items().size() < PAGE) break;
+        }
+        // the parents outside the limits
+        EntityProvider records = new EntityProvider();
+        records.setCode("stepHurt:" + form.getCode());
+        records.setEntityType(form.getEntity());
+        Class<?> entityClass = entityTypes.classOf(form.getEntity());
+        java.util.TreeMap<Long, Object> counted = new java.util.TreeMap<>();
+        boolean capped = false;
+        for (int offset = 0; !capped; offset += PAGE) {
+            FilterExecutor.PagedResult page = filterExecutor.executePagedQuery(records, entityClass, offset, PAGE, null, null);
+            for (Object record : page.items()) {
+                if (!visibleToAdmin(record)) continue;
+                int n = children.getOrDefault(idOf(record), 0);
+                if ((max == null || n <= max) && (min == null || n >= min)) continue;
+                if (counted.size() == StepHurt.CAP) { capped = true; break; }
+                counted.put(idOf(record), record);
+            }
+            if (page.items().size() < PAGE) break;
+        }
+        if (counted.isEmpty()) return new StepHurt(List.of(), List.of(ref.getCode()), 0, false, null, null, null);
+        Map.Entry<Long, Object> first = counted.firstEntry();
+        return new StepHurt(List.of(), List.of(ref.getCode()), counted.size(), capped, first.getKey(),
+                label(config, form.getEntity(), first.getValue(), first.getKey()),
+                children.getOrDefault(first.getKey(), 0));
     }
 
     /** The hook of FD60 A: may the admin see this record? Every record while the framework has no permissions. */

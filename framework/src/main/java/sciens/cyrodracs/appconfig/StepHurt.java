@@ -16,12 +16,20 @@ import java.util.List;
  * @param capped       more records than {@link #CAP}
  * @param exampleId    the first such record by id, or null
  * @param exampleLabel its label (the entity's first renderer, else "#id"), or null
+ * @param exampleCount the limit mode (FD60 A; phase D4a, K5): the example's number of child records
+ *                     ("Austrian Chess Federation (2 phones)"); null in the visibility mode
  */
 public record StepHurt(List<String> rules, List<String> fields, int count, boolean capped, Long exampleId,
-                       String exampleLabel) {
+                       String exampleLabel, Integer exampleCount) {
+
+    /** The visibility mode's answer (no child count). */
+    public StepHurt(List<String> rules, List<String> fields, int count, boolean capped, Long exampleId,
+                    String exampleLabel) {
+        this(rules, fields, count, capped, exampleId, exampleLabel, null);
+    }
 
     /** The most records counted (the question's mock-up: "more than 500"). */
     public static final int CAP = 500;
 
-    public static final StepHurt NONE = new StepHurt(List.of(), List.of(), 0, false, null, null);
+    public static final StepHurt NONE = new StepHurt(List.of(), List.of(), 0, false, null, null, null);
 }
